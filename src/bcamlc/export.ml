@@ -37,10 +37,36 @@ module Includes = struct
 end
 
 module OCamlclean = struct
+  (* ocamlc prefixes the code of a function or of a module with
+       CONSTINT n; C_CALL1 caml_ensure_stack_capacity
+     when its frame may be large, to let ocamlrun grow the stack.  The stack
+     of a BreadCaml program has a fixed size, so the call does nothing, apart
+     from loading () into ACCU.  ocamlc never reads ACCU there, but the pair is
+     removed only if the next instruction loads ACCU without reading it. *)
+  let drop_stack_checks code prim =
+    let open OByteLib.Normalised_instr in
+    let n = Array.length code in
+    let rec accu_dead j depth =
+      j < n && depth < 8 &&
+      match code.(j) with
+      | ACC _ | ENVACC _ | CONSTINT _ | GETGLOBAL _ | ATOM _
+      | OFFSETCLOSURE _ -> true
+      | PUSH_RETADDR _ | POP _ -> accu_dead (j + 1) (depth + 1)
+      | _ -> false in
+    for i = 0 to n - 2 do
+      match code.(i), code.(i + 1) with
+      | CONSTINT _, C_CALL (1, p)
+        when prim.(p) = "caml_ensure_stack_capacity" && accu_dead (i + 2) 0 ->
+        code.(i) <- Step1.nop;
+        code.(i + 1) <- Step1.nop
+      | _ -> ()
+    done
+
   let rec compress_loop (orig_code, prim, data) =
     let code = Step1.clean orig_code data in
     Step2.clean code prim;
     Step3.clean code;
+    drop_stack_checks code prim;
     let data = Data.clean code data in
     Cleanbra.clean code;
     let code = Rmnop.clean code in
