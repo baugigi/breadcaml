@@ -126,9 +126,16 @@ let for_all f s =
    copy, but String.mli spells out some cases where we are not allowed
    to make a copy. *)
 
+(*--
 let is_space = function
   | ' ' | '\012' | '\n' | '\r' | '\t' -> true
   | _ -> false
+--*)
+(*++ PETSCII whitespace characters: see the Ascii module for the ASCII ones *)
+let is_space = function
+  | ' ' | '\r' -> true
+  | _ -> false
+(* ++*)
 
 let trim s =
   if s = "" then s
@@ -288,6 +295,35 @@ let capitalize s =
   B.capitalize (bos s) |> bts
 let uncapitalize s =
   B.uncapitalize (bos s) |> bts
+
+(*++ *)
+module Ascii = struct
+  let is_space = function
+    | '\032' | '\012' | '\010' | '\013' | '\009' -> true
+    | _ -> false
+
+  let trim s =
+    if s = "" then s
+    else if is_space (unsafe_get s 0) || is_space (unsafe_get s (length s - 1))
+      then bts (B.Ascii.trim (bos s))
+    else s
+
+  let escaped = escaped
+  let uppercase_ascii s = B.Ascii.uppercase_ascii (bos s) |> bts
+  let lowercase_ascii s = B.Ascii.lowercase_ascii (bos s) |> bts
+  let capitalize_ascii s = B.Ascii.capitalize_ascii (bos s) |> bts
+  let uncapitalize_ascii s = B.Ascii.uncapitalize_ascii (bos s) |> bts
+  let to_petscii s = B.Ascii.to_petscii (bos s) |> bts
+  let of_petscii s = B.Ascii.of_petscii (bos s) |> bts
+
+  (* Deprecated functions implemented via other deprecated functions *)
+  [@@@ocaml.warning "-3"]
+  let uppercase s = B.Ascii.uppercase (bos s) |> bts
+  let lowercase s = B.Ascii.lowercase (bos s) |> bts
+  let capitalize s = B.Ascii.capitalize (bos s) |> bts
+  let uncapitalize s = B.Ascii.uncapitalize (bos s) |> bts
+end
+(* ++*)
 
 type t = string
 

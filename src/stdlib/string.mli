@@ -277,7 +277,7 @@ val trim : string -> string
     characters are the PETSCII characters [' '] and ['\r'].  Use {!Ascii.trim}
     to trim according to ASCII whitespace characters. *)
 (* ++*)
-
+(*-- Moved to the "Deprecated functions" section, copied to Ascii module
 val escaped : string -> string
 (** [escaped s] is [s] with special characters represented by escape
     sequences, following the lexical conventions of OCaml.
@@ -291,7 +291,8 @@ val escaped : string -> string
 
     @raise Invalid_argument if the result is longer than
     {!Sys.max_string_length} bytes. *)
-
+--*)
+(*-- Moved to the "Deprecated functions" section, copied to Ascii module
 val uppercase_ascii : string -> string
 (** [uppercase_ascii s] is [s] with all lowercase letters
     translated to uppercase, using the US-ASCII character set.
@@ -315,6 +316,28 @@ val uncapitalize_ascii : string -> string
     using the US-ASCII character set.
 
     @since 4.03.0 (4.05.0 in StringLabels) *)
+--*)
+(*++ *)
+val uppercase_petscii : string -> string
+(** [uppercase_petscii s] is [s] with all lowercase letters translated to
+    uppercase, using the PETSCII character set.  Use {!Ascii.uppercase_ascii} to
+    translate according to the ASCII character set. *)
+
+val lowercase_petscii : string -> string
+(** [lowercase_petscii s] is [s] with all uppercase letters translated to
+    lowercase, using the PETSCII character set.  Use {!Ascii.lowercase_ascii} to
+    translate according to the ASCII character set. *)
+
+val capitalize_petscii : string -> string
+(** [capitalize_petscii s] is [s] with the first character set to uppercase,
+    using the PETSCII character set.  Use {!Ascii.capitalize_ascii} to translate
+    according to the ASCII character set. *)
+
+val uncapitalize_petscii : string -> string
+(** [uncapitalize_petscii s] is [s] with the first character set to lowercase,
+    using the PETSCII character set.  Use {!Ascii.uncapitalize_ascii} to
+    translate according to the ASCII character set. *)
+(* ++*)
 
 (** {1:traversing Traversing} *)
 
@@ -478,6 +501,7 @@ val fill : bytes -> int -> int -> char -> unit
     @deprecated This is a deprecated alias of
     {!Bytes.fill}/{!BytesLabels.fill}. *)
 
+(*--
 val uppercase : string -> string
   [@@ocaml.deprecated
     "Use String.uppercase_ascii/StringLabels.uppercase_ascii instead."]
@@ -511,6 +535,210 @@ val uncapitalize : string -> string
     using the ISO Latin-1 (8859-1) character set.
 
     @deprecated Functions operating on Latin-1 character set are deprecated. *)
+--*)
+(*++ *)
+val escaped : string -> string
+  [@@ocaml.deprecated
+    "Use [String.Ascii.escaped] or [StringLabels.Ascii.escaped] instead."]
+(** [escaped s] is [s] with special characters represented by escape
+    sequences, following the lexical conventions of OCaml.
+
+    All characters outside the US-ASCII printable range \[0x20;0x7E\] are
+    escaped, as well as backslash (0x2F) and double-quote (0x22).
+
+    The function {!Scanf.unescaped} is a left inverse of [escaped],
+    i.e. [Scanf.unescaped (escaped s) = s] for any string [s] (unless
+    [escaped s] fails).
+
+    @raise Invalid_argument if the result is longer than
+    {!Sys.max_string_length} bytes.
+    @deprecated Use the functions in the {!Ascii} module to operate on the ASCII
+      character set. *)
+
+val lowercase : string -> string
+  [@@ocaml.deprecated "Use [lowercase_petscii] instead."]
+(** [lowercase] is an alias for {!lowercase_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on
+      the Latin-1 extension of the ASCII character set. *)
+
+val uppercase : string -> string
+  [@@ocaml.deprecated "Use [uppercase_petscii] instead."]
+(** [uppercase] is an alias for {!uppercase_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on
+      the Latin-1 extension of the ASCII character set. *)
+
+val lowercase_ascii : string -> string
+  [@@ocaml.deprecated "Use [lowercase_petscii] instead."]
+(** [lowercase_ascii] is an alias for {!lowercase_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on the
+      ASCII character set. *)
+
+val uppercase_ascii : string -> string
+  [@@ocaml.deprecated "Use [uppercase_petscii] instead."]
+(** [uppercase_ascii] is an alias for {!uppercase_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on the
+      ASCII character set. *)
+
+val capitalize : string -> string
+  [@@ocaml.deprecated "Use [capitalize_petscii] instead."]
+(** [capitalize] is an alias for {!capitalize_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on
+      the Latin-1 extension of the ASCII character set. *)
+
+val uncapitalize : string -> string
+  [@@ocaml.deprecated "Use [uncapitalize_petscii] instead."]
+(** [uncapitalize] is an alias for {!uncapitalize_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on
+      the Latin-1 extension of the ASCII character set. *)
+
+val capitalize_ascii : string -> string
+  [@@ocaml.deprecated "Use [capitalize_petscii] instead."]
+(** [capitalize_ascii] is an alias for {!capitalize_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on the
+      ASCII character set. *)
+
+val uncapitalize_ascii : string -> string
+  [@@ocaml.deprecated "Use [uncapitalize_petscii] instead."]
+(** [uncapitalize_ascii] is an alias for {!uncapitalize_petscii}, which operates on the PETSCII
+    character set.
+    @deprecated Use the functions in the {!Ascii} module to operate on the
+      ASCII character set. *)
+(* ++*)
+
+(*++ *)
+(** {1 Operations on the ASCII character set} *)
+
+(** Operations on the ASCII character set and its Latin-1 extension.
+
+    Useful for data conversion and communication outside the Commodore world. *)
+module Ascii: sig
+
+  val trim : string -> string
+  (** [trim s] is [s] without leading and trailing whitespace.  Whitespace
+      characters are the ASCII characters [' '], ['\x0C'] (form feed),
+      ['\n'], ['\r'], and ['\t']. *)
+
+  val escaped : string -> string
+  (** [escaped s] is [s] with special characters represented by escape
+      sequences, following the lexical conventions of OCaml.
+
+      All characters outside the US-ASCII printable range \[0x20;0x7E\] are
+      escaped, as well as backslash (0x2F) and double-quote (0x22).
+
+      The function {!Scanf.unescaped} is a left inverse of [escaped],
+      i.e. [Scanf.unescaped (escaped s) = s] for any string [s] (unless
+      [escaped s] fails).
+
+      @raise Invalid_argument if the result is longer than
+      {!Sys.max_string_length} bytes. *)
+
+  val uppercase : string -> string
+(*--
+  [@@ocaml.deprecated
+    "Use String.uppercase_ascii/StringLabels.uppercase_ascii instead."]
+--*)
+(*++ *)
+  [@@ocaml.deprecated
+   "Use String.Ascii.uppercase_ascii/StringLabels.Ascii.uppercase_ascii instead."]
+(* ++*)
+  (** Return a copy of the argument, with all lowercase letters
+      translated to uppercase, including accented letters of the ISO
+      Latin-1 (8859-1) character set.
+      @deprecated Functions operating on Latin-1 character set are deprecated. *)
+
+  val lowercase : string -> string
+(*--
+  [@@ocaml.deprecated
+    "Use String.lowercase_ascii/StringLabels.lowercase_ascii instead."]
+--*)
+(*++ *)
+  [@@ocaml.deprecated
+   "Use String.Ascii.lowercase_ascii/StringLabels.Ascii.lowercase_ascii instead."]
+(* ++*)
+  (** Return a copy of the argument, with all uppercase letters
+      translated to lowercase, including accented letters of the ISO
+      Latin-1 (8859-1) character set.
+      @deprecated Functions operating on Latin-1 character set are deprecated. *)
+
+  val capitalize : string -> string
+(*--
+  [@@ocaml.deprecated
+    "Use String.capitalize_ascii/StringLabels.capitalize_ascii instead."]
+--*)
+(*++ *)
+  [@@ocaml.deprecated
+   "Use String.Ascii.capitalize_ascii/StringLabels.Ascii.capitalize_ascii instead."]
+(* ++*)
+  (** Return a copy of the argument, with the first character set to uppercase,
+      using the ISO Latin-1 (8859-1) character set.
+      @deprecated Functions operating on Latin-1 character set are deprecated. *)
+
+  val uncapitalize : string -> string
+(*--
+  [@@ocaml.deprecated
+    "Use String.uncapitalize_ascii/StringLabels.uncapitalize_ascii instead."]
+--*)
+(*++ *)
+  [@@ocaml.deprecated
+   "Use String.Ascii.uncapitalize_ascii/StringLabels.Ascii.uncapitalize_ascii instead."]
+(* ++*)
+  (** Return a copy of the argument, with the first character set to lowercase,
+      using the ISO Latin-1 (8859-1) character set.
+      @deprecated Functions operating on Latin-1 character set are deprecated. *)
+
+  val uppercase_ascii : string -> string
+  (** [uppercase_ascii s] is [s] with all lowercase letters
+      translated to uppercase, using the US-ASCII character set.
+
+      @since 4.03.0 (4.05.0 in StringLabels) *)
+
+  val lowercase_ascii : string -> string
+  (** [lowercase_ascii s] is [s] with all uppercase letters translated
+      to lowercase, using the US-ASCII character set.
+
+      @since 4.03.0 (4.05.0 in StringLabels) *)
+
+  val capitalize_ascii : string -> string
+  (** [capitalize_ascii s] is [s] with the first character set to
+      uppercase, using the US-ASCII character set.
+
+      @since 4.03.0 (4.05.0 in StringLabels) *)
+
+  val uncapitalize_ascii : string -> string
+  (** [uncapitalize_ascii s] is [s] with the first character set to lowercase,
+      using the US-ASCII character set.
+
+      @since 4.03.0 (4.05.0 in StringLabels) *)
+
+  val to_petscii: string -> string
+  (** [to_petscii s] is [s] with each character translated from the US-ASCII
+      coding to the PETSCII one, according to the following mapping:
+      - if the character is a letter, it is mapped to the {b typeable} character
+      with the corresponding glyph;
+      - if the character is ['_'], ['|'], or ['\163'] (Latin-1 Pound sign), it
+      is mapped to ['\164'] (LOWER ONE EIGHTH BLOCK [▁]), ['\221'] (BOX DRAWINGS
+      LIGHT VERTICAL [│]), or ['\092'] (POUND SIGN [£]), respectively;
+      - otherwise, the character is mapped to itself. *)
+
+  val of_petscii: string -> string
+  (** [of_petscii s] is [s] with each character translated from the PETSCII
+      coding to the US-ASCII one, according to the following mapping:
+      - if the character is a letter, it is mapped to the ASCII character with
+      the corresponding glyph;
+      - if the character is ['\164'] (LOWER ONE EIGHTH BLOCK [▁]), ['\221']
+      (BOX DRAWINGS LIGHT VERTICAL [│]), or ['\092'] (POUND SIGN [£]), it is
+      mapped to ['_'], ['|'], or ['\163'] (Latin-1 Pound sign), respectively;
+      - otherwise, the character is mapped to itself. *)
+
+end
+(* ++*)
 
 (** {1 Binary decoding of integers} *)
 

@@ -129,8 +129,8 @@ module Ascii = struct
 
 (*++ *)
   let to_petscii = function
-    | [%ascii? 'a' .. 'z'] as c -> unsafe_chr(code c + 0x80)
-    | [%ascii? 'A' .. 'Z'] as c -> unsafe_chr(code c - 0x20)
+    | [%ascii? 'a' .. 'z'] as c -> unsafe_chr(code c - 0x20)
+    | [%ascii? 'A' .. 'Z'] as c -> unsafe_chr(code c + 0x80)
     | [%ascii '_'] -> '\xA4'
     | [%ascii '|'] -> '\xDD'
     | c -> c

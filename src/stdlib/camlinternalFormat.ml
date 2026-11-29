@@ -284,7 +284,7 @@ external fmt_float : int -> float -> string = "caml_nonstd_fmt_float"
 
 (* Escape a string according to the OCaml lexing convention. *)
 let string_to_caml_string str =
-  let str = String.escaped str in
+  let str = String.Ascii.escaped str in
   let l = String.length str in
   let res = Bytes.make (l + 2) '\"' in
   String.unsafe_blit str 0 res 1 l;
