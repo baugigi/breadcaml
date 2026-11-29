@@ -18,18 +18,15 @@
 
 !zone caml_ARRAYS {
 
-!ifndef caml_arrays_warn {
-!set caml_arrays_warn = 1
-  !warn "TODO: caml_array_fill"
-}
         
 !ifdef caml_PRIM__caml_make_vect {
 caml_make_vect
         ;; allocate and initialize an array
         ;; ACCU = length
         ;; SP[0] = init
-@NFLO2  = TMP                           ;set by caml_floatarray_create
-@INIT   = TMP + 1
+@NFLO2  = TMP                           ;set by caml_floatarray_create, then
+@LEN    = TMP                           ; the no. of elements to fill in
+@INIT   = TMP + 1                       ;(= @NEW of caml_fill_*)
         ;; check init type
         LDA (SP),Y
         STA @INIT
@@ -66,51 +63,63 @@ caml_make_vect
         INY
         LDA (SP),Y
         STA @INIT + 1
-+       LSR @NFLO2
+        LDY # 0
++       LSR @NFLO2                      ;@LEN = no. of array elements
         BEQ +                           ;exit if empty array
-        LDX @NFLO2                      ;X = no. of array elements
-        ;; initialize the floatarray
--       +caml_move_float @INIT, BLK
-        DEX
-        BEQ +
-        LDA BLK
-        CLC
-        ADC # 2 * Double_wosize        ;next float = 6 bytes ahead
-        STA BLK
-        BCC -
-        INC BLK + 1
-        BCS -
-+       LDY # 0
-        RTS
+        JMP caml_fill_floats            ;BLK = block, {Y = 0}
++       RTS
         ;; init is int or non-float block
 @noflo  TAX                             ;X = Int_val(lenght)
         TYA                             ;A = tag = 0
         JSR caml_alloc                  ;allocate a non-float array
-        JSR caml_load_newblk   
-        LDA (SP),Y
-        BCC +                           ;branch if no GC occurred
-        BIT caml_is_block
-        BNE +                           ;branch if init is int
-        ;; GC occurred and init is a block, reload SP[0]
+        JSR caml_load_newblk
+        STX @LEN
+        LDA (SP),Y                      ;reload SP[0] (a GC may have occurred)
         STA @INIT
         INY
         LDA (SP),Y
         STA @INIT + 1
         DEY
-        ;; initialize the array
--       LDA @INIT
-+       STA (BLK),Y
-        INY
-        LDA @INIT + 1
+        JMP caml_fill_words             ;BLK = block, {Y = 0}
+}
+
+!ifdef caml_AUX__caml_fill_words {
+        ;; Store @NEW in @LEN consecutive words, from the address in BLK.
+        ;; @LEN > 0, Y = 0. Return Y = 0.
+caml_fill_words
+@LEN    = TMP
+@NEW    = TMP + 1
+-       LDA @NEW
         STA (BLK),Y
-        DEX
-        BEQ +
         INY
-        BNE -
+        LDA @NEW + 1
+        STA (BLK),Y
+        DEY
+        INC BLK                         ;BLK is even: no carry out of the
+        INC BLK                         ; first INC
+        BNE +
         INC BLK + 1
++       DEC @LEN
         BNE -
-+       LDY # 0
-        RTS
+        RTS                             ;{Y = 0}
+}
+
+!ifdef caml_AUX__caml_fill_floats {
+        ;; Copy the float block pointed by @NEW in @LEN consecutive float array
+        ;; elements, from the address in BLK. @LEN > 0, Y = 0. Return Y = 0.
+caml_fill_floats
+@LEN    = TMP
+@NEW    = TMP + 1
+-       +caml_move_float @NEW, BLK      ;{Y = 0}
+        LDA BLK
+        CLC
+        ADC # 2 * Double_wosize         ;next float = 6 bytes ahead
+        STA BLK
+        BCC +
+        INC BLK + 1
++       DEC @LEN
+        BNE -
+        RTS                             ;{Y = 0}
 }
 
 !ifdef caml_PRIM__caml_floatarray_create {
@@ -572,6 +581,9 @@ caml_floatarray_unsafe_set
         ;; SP[2] = ofs2
         ;; SP[3] = n
 caml_array_blit
+@SRC    = TMP                           ;the 3 operands of caml_memcpy
+@DST    = TMP + 2
+@NBY    = TMP + 4
         ;; load tag
         LDY # -2
         DEC ACCU + 1
@@ -625,14 +637,24 @@ caml_array_blit
         BNE +
         DEC @NBY + 1
 +       DEC @NBY
-	JMP caml_array_blit_copy
+        ;; copy: ACCU = source, @DST = destination, @NBY = no. of bytes
+        LDA ACCU
+        STA @SRC
+        LDA ACCU + 1
+        STA @SRC + 1
+        JSR caml_memcpy                 ;source and dest may overlap. {Y = 0}
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
+        RTS
 }
 	
 !ifdef caml_PRIM__caml_floatarray_blit {
         ;; array of floats, compute source start address
 caml_floatarray_blit
-@DST	= TMP				;shared with caml_[float]array_blit_*
-@NBY    = TMP + 2			;shared with caml_[float]array_blit_*
+@SRC    = TMP                           ;the 3 operands of caml_memcpy
+@DST    = TMP + 2
+@NBY    = TMP + 4
         STY @NBY + 1
         LDA (SP),Y                      ;ofs1, ignore hi byte
         JSR caml_IntValx3
@@ -668,76 +690,17 @@ caml_floatarray_blit
         STA @NBY
         BCC +
         INC @NBY + 1
-+       JMP caml_array_blit_copy
++       LDA ACCU
+        STA @SRC
+        LDA ACCU + 1
+        STA @SRC + 1
+        JSR caml_memcpy                 ;source and dest may overlap. {Y = 0}
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
+        RTS
 }
 
-!ifdef caml_AUX__caml_array_blit_copy {
-        ;; ACCU = source, @DST = destination, @NBY = no. of bytes (exact)
-caml_array_blit_copy
-@DST	= TMP				;shared with caml_[float]array_blit_*
-@NBY    = TMP + 2			;shared with caml_[float]array_blit_*
-@copy   LDA @NBY
-        ORA @NBY + 1
-        BEQ @done0                      ;nothing to copy
-        LDA ACCU
-        CMP @DST
-        LDA ACCU + 1
-        SBC @DST + 1
-        BCS @cpydn
-        ;; source < dest: copy from the end (safe if the ranges overlap).
-        ;; (blkcpy is not used: it copies to BLK, not to @DST)
-        CLC
-        LDA ACCU + 1
-        ADC @NBY + 1
-        STA ACCU + 1
-        CLC
-        LDA @DST + 1
-        ADC @NBY + 1
-        STA @DST + 1
-        LDY @NBY
-        BEQ @uppg
--       DEY
-        LDA (ACCU),Y
-        STA (@DST),Y
-        CPY # 0
-        BNE -
-@uppg   LDX @NBY + 1                    ;Y = 0 here
-        BEQ @done0
---      DEC ACCU + 1
-        DEC @DST + 1
--       DEY                             ;Y: 0 -> 255 -> ... -> 0
-        LDA (ACCU),Y
-        STA (@DST),Y
-        CPY # 0
-        BNE -
-        DEX
-        BNE --
-@done0  LDY # 0
-@done   STY ACCU + 1                    ;Y = 0
-        LDA # <Val_unit
-        STA ACCU			;ACCU <- ()
-        RTS                             ;Exit.
-        ;; source >= dest: copy from the start
-@cpydn  LDY # 0
-        LDX @NBY + 1
-        BEQ @dnlo
--       LDA (ACCU),Y                    ;a whole page
-        STA (@DST),Y
-        INY
-        BNE -
-        INC ACCU + 1
-        INC @DST + 1
-        DEX
-        BNE -
-@dnlo   LDX @NBY
-        BEQ @done0
--       LDA (ACCU),Y                    ;the remaining bytes
-        STA (@DST),Y
-        INY
-        DEX
-        BNE -
-        BEQ @done0
-}
 
 !ifdef caml_PRIM__caml_array_sub {
 caml_array_sub
@@ -1032,93 +995,69 @@ caml_array_concat
 
 !ifdef caml_PRIM__caml_array_fill {
 caml_array_fill
-        ;; a.(ofs) <- v; ...; a.(ofs+len-1) <- v (unsafe)
+        ;; a.(ofs) <- v; ...; a.(ofs+len-1) <- v (unsafe: ofs and len are
+        ;; already checked by Array.fill, so they fit in a byte)
         ;; ACCU = array
-	;; SP[0] = ofs
-	;; SP[1] = len
-	;; SP[2] = v
-@NFLO2  = TMP                           ;set by caml_floatarray_create
-@INIT   = TMP + 1
-        ;; check init type
+        ;; SP[0] = ofs
+        ;; SP[1] = len
+        ;; SP[2] = v
+        ;; No allocation: the GC cannot run.
+@LEN    = TMP                           ;the operands of caml_fill_*
+@NEW    = TMP + 1
+@OFS    = TMP + 3
+        ;; load len; exit if zero
+        LDY # 3
         LDA (SP),Y
-        STA @INIT
-        INY
-        LDA (SP),Y
-        STA @INIT + 1                   ;hi byte needed also if init is an int
-        LDY # 0
-        LDA @INIT
         LSR
-        BCS @chklen
-        ;; block: check if float
-        LDY # -2
-        DEC @INIT + 1
-        LDA (@INIT),Y
-        INC @INIT + 1
-        LDY # 0
-        CMP # Double_tag
-        BEQ @float
-        ;; check array length
-@chklen LDA ACCU + 1
-        LSR
-        BNE @error
-        LDA ACCU
-        ROR
-        BNE @noflo
-        JMP caml_mkatom0
-@error  +caml_raise Invalid_argument, "Array.make"
-        ;; init is a float
-@float  JSR caml_floatarray_create      ;allocate a floatarray, set @NFLO2
-        BCC +
-        ;; GC occurred, reload SP[0]
-        LDA (SP),Y
-        STA @INIT
-        INY
-        LDA (SP),Y
-        STA @INIT + 1
-+       LSR @NFLO2
-        BEQ +                           ;exit if empty array
-        LDX @NFLO2                      ;X = no. of array elements
-        ;; initialize the floatarray
--       +caml_move_float @INIT, BLK
-        DEX
-        BEQ +
-        LDA BLK
-        CLC
-        ADC # 2 * Double_wosize        ;next float = 6 bytes ahead
-        STA BLK
-        BCC -
-        INC BLK + 1
-        BCS -
-+       LDY # 0
-        RTS
-        ;; init is int or non-float block
-@noflo  TAX                             ;X = Int_val(lenght)
-        TYA                             ;A = tag = 0
-        JSR caml_alloc                  ;allocate a non-float array
-        JSR caml_load_newblk   
-        LDA (SP),Y
-        BCC +                           ;branch if no GC occurred
-        BIT caml_is_block
-        BNE +                           ;branch if init is int
-        ;; GC occurred and init is a block, reload SP[0]
-        STA @INIT
-        INY
-        LDA (SP),Y
-        STA @INIT + 1
         DEY
-        ;; initialize the array
--       LDA @INIT
-+       STA (BLK),Y
-        INY
-        LDA @INIT + 1
-        STA (BLK),Y
-        DEX
-        BEQ +
-        INY
-        BNE -
-        INC BLK + 1
-        BNE -
-+       LDY # 0
+        LDA (SP),Y
+        ROR                             ;A = len (Val_int(len) >> 1)
+        STA @LEN
+        BEQ @done
+        ;; load v
+        LDY # 5
+        LDA (SP),Y
+        STA @NEW + 1
+        DEY
+        LDA (SP),Y
+        STA @NEW
+        ;; load the array tag
+        LDY # -2
+        DEC ACCU + 1
+        LDA (ACCU),Y
+        INC ACCU + 1
+        TAX
+        ;; BLK <- array
+        LDA ACCU
+        STA BLK
+        LDA ACCU + 1
+        STA BLK + 1
+        ;; load ofs
+        LDY # 1
+        LDA (SP),Y
+        LSR
+        DEY
+        LDA (SP),Y
+        ROR                             ;A = ofs
+        CPX # Double_array_tag
+        BEQ @float
+        ;; ordinary array: BLK <- &a[ofs]
+        LDX # BLK
+        JSR caml_ptr_add2A              ;{Y = 0}
+        JSR caml_fill_words
+        BEQ @done                       ;Z = 1 (@LEN = 0 after the loop)
+        ;; array of floats: BLK <- &a[ofs] = a + 3 * ofs words
+@float  STA @OFS
+        ASL
+        CLC
+        ADC @OFS                        ;A = 3 * ofs (ofs <= 85)
+        LDX # BLK
+        JSR caml_ptr_add2A              ;{Y = 0}
+        JSR caml_fill_floats
+@done   LDY # 0
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
         RTS
 }
 
