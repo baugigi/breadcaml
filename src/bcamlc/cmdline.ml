@@ -18,7 +18,7 @@
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem]
             [-gc mark_and_compact | stop_and_copy]
-            [-o size | otime] (bcamlopt only)
+            [-O size | time] (bcamlopt only)
 *)
 
 (* The type for the result of command line parsing *)
@@ -141,7 +141,8 @@ let speclist = Arg.(
           "size|time"
           ^ " Enable native-code optimizations for size (omit speed-oriented"
           ^+ "fast paths in runtime) or speed (use direct calls to functions"
-          ^+ "known at compile time).")] else [])
+          ^+ "known at compile time); both fuse constant operands into the"
+          ^+ "instructions that use them.")] else [])
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
       ("-where", Unit (show Where),
@@ -180,7 +181,7 @@ let check_args () =
       (!stack_arg > 0,
        "the -stack option requires an argument greater than 0.");
       (List.mem !big_o_arg [None; Some "size"; Some "time"],
-       "t he argument to the -O option is invalid.");
+       "the argument to the -O option is invalid.");
       (List.mem !gc_arg ["mark_and_compact"; "stop_and_copy"],
        "the argument to the -gc option is invalid.");
       (0x1000 <= !mem_arg && !mem_arg < 0xD000,
@@ -241,7 +242,8 @@ let parse () =
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
         ^ (if !verbose                 then " -v9"              else "")
         ^ " " ^ String.concat " " !acme_opts in
-      Opcodes.direct_calls := !big_o_arg = Some "time";
+      Peephole.direct_calls := !big_o_arg = Some "time";
+      Peephole.fusions := !big_o_arg <> None;
       Fullprocess
         { ocamlc_cmdline; acme_cmdline; prgfile; externs; top_of_mem = !mem_arg;
           stack_pages = !stack_arg; verbose = !verbose }

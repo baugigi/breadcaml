@@ -1,0 +1,328 @@
+(* ——————————————————————————————————————————————————————————————————————
+   The BreadCaml Project / Progetto BreadCaml
+   Copyright (C) 21-Apr-2026 Piero Furiesi
+   
+   This program is  free software; you can redistribute  it and/or modify
+   it under the terms of the  GNU GENERAL PUBLIC LICENSE (GPL) version 2,
+   as specified in the LICENSE-en file in the project root folder.
+   
+   Questo  programma  è software  libero;  può  essere ridistribuito  e/o
+   modificato nei termini della GNU GENERAL PUBLIC LICENSE (GPL) versione
+   2, come specificato nel file  LICENZA-it nella cartella principale del
+   progetto.
+   —————————————————————————————————————————————————————————————————————— *)
+
+(* Peephole optimizations of the bytecode, for native-code generation.
+   Each pass looks for sequences of instructions that can be replaced by
+   cheaper ones, and fills a [Opcodes.peephole_t] record that
+   [Opcodes.export] applies while writing the assembly code. A sequence can be
+   rewritten only if no instruction in it, except the first, is the target of
+   a pointer (branch, closure, trap, ...). *)
+
+open OByteLib.Instr
+open Opcodes
+
+(* OPTIMIZATION OF KNOWN FUNCTIONS (bcamlopt -O time).  A global g is a known
+   function when its only SETGLOBAL g immediately follows the CLOSURE (or the
+   one-function CLOSUREREC) that builds it.  The following sequences, whose
+   callee is known at compile time and whose arity is exactly the number of
+   arguments, are replaced by specific opcodes 0xA0-0xA3 which jump straight to
+   the closure's code, skipping the code pointer read and the callee's GRAB:
+     PUSHOFFSETCLOSURE0; APPLYn      ->  PUSH; APPLYD n,t
+     PUSHOFFSETCLOSURE0; APPTERMn s  ->  PUSH; APPTERMD n,s,t
+     [PUSH]GETGLOBAL g;  APPLYn      ->  ...;  APPLYG n,t
+     [PUSH]GETGLOBAL g;  APPTERMn s  ->  ...;  APPTERMG n,s,t
+   where t is the callee's entry, past its GRAB.
+ *)
+
+let direct_calls = ref false (* bcamlopt -O time sets it to true *)
+
+type dc_t = APPLYD | APPTERMD | APPLYG | APPTERMG
+
+let opc_of_dc = function
+  | APPLYD   -> 0xA0
+  | APPTERMD -> 0xA1
+  | APPLYG   -> 0xA2
+  | APPTERMG -> 0xA3
+
+(* Return (repl. table, targets) to optimize code, given test is_pointed *)
+let find_direct_calls code is_pointed =
+  let n = Array.length code in
+  (* is_entry.(p) is true iif p is an entry of a function *)
+  let is_entry = Array.make n false in
+  let mark p = if 0 <= p && p < n then is_entry.(p) <- true in
+  Array.iter (function
+      | CLOSURE (_, p) -> mark p
+      | CLOSUREREC (_, _, o, t) -> mark o; Array.iter mark t
+      | _ -> ()) code;
+
+  (* encl.(i) is the entry of the function that encloses instruction i *)
+  let encl = Array.make n (-1) in
+  let j = ref (-1) in
+  Array.iteri (fun i _ -> (if is_entry.(i) then j := i); encl.(i) <- !j) code;
+
+  (* The key in setcount is a global g; the value is the no. of SETGLOBAL g *)
+  let setcount = Hashtbl.create 64 in
+  Array.iter (function
+      | SETGLOBAL g -> let c = try Hashtbl.find setcount g with Not_found -> 0
+                       in Hashtbl.replace setcount g (c + 1)
+      | _ -> ()) code;
+
+  (* The key in known is a known function; the value is its entry *)
+  let known = Hashtbl.create 64 in
+  let add_known g e =
+    if Hashtbl.find_opt setcount g = Some 1 then Hashtbl.replace known g e in
+  for i = 0 to n - 3 do
+    match code.(i), code.(i + 1), code.(i + 2) with
+    | CLOSURE (_, e), SETGLOBAL g, _
+      when not (is_pointed (i + 1)) -> add_known g e
+    | CLOSUREREC (1, _, e, [||]), ACC0, SETGLOBAL g
+      when not (is_pointed (i + 1) || is_pointed (i + 2)) -> add_known g e
+    | _ -> ()
+  done;
+
+  (* Function calls: arity, tail *)
+  let call_of = function
+    | APPLY1 -> Some (1, None)
+    | APPLY2 -> Some (2, None)
+    | APPLY3 -> Some (3, None)
+    | APPTERM1 s -> Some (1, Some s)
+    | APPTERM2 s -> Some (2, Some s)
+    | APPTERM3 s -> Some (3, Some s)
+    | _ -> None in
+
+  (* Target address for callee i when called with arity args: i+1 if i is a GRAB
+     matching arity; i if not GRAB and arity=1; else none. *)
+  let get_target i arity =
+    if i < 0 || i >= n then None else
+      match code.(i) with
+      | GRAB m -> if arity = m + 1 && i + 1 < n then Some (i + 1) else None
+      | _ -> if arity = 1 then Some i else None in
+
+  (* Build the replacement table and the list of targets *)
+  let (repl, targets) = Hashtbl.create 64, ref [] in
+  for i = 0 to n - 2 do
+    match call_of code.(i + 1) with
+    | Some (arity, tail) when not (is_pointed (i + 1)) ->
+       let optimize ~caller ~target ~self =
+         let (instr, args) = match self, tail with
+           | true,  None   -> APPLYD,   [Num arity; Ptr target]
+           | true,  Some s -> APPTERMD, [Num arity; Num s; Ptr target]
+           | false, None   -> APPLYG,   [Num arity; Ptr target]
+           | false, Some s -> APPTERMG, [Num arity; Num s; Ptr target] in
+         targets := target :: !targets;
+         if self then Hashtbl.replace repl caller (opc_of PUSH, []);
+         Hashtbl.replace repl (caller + 1) (opc_of_dc instr, args) in
+       (match code.(i) with
+        | PUSHOFFSETCLOSURE0 when encl.(i) >= 0 ->
+           (match get_target encl.(i) arity with
+            | Some target -> optimize ~caller:i ~target ~self:true
+            | None -> ())
+        | GETGLOBAL g | PUSHGETGLOBAL g ->
+           (match get_target (Hashtbl.find known g) arity with
+            | Some target -> optimize ~caller:i ~target ~self:false
+            | None | exception Not_found -> ())
+        | _ -> ())
+    | _ -> ()
+  done;
+  (repl, !targets)
+
+(* ___________________________ Fusions ______________________________________ *)
+(* FUSION OF OPERANDS AND OF COMPARES (bcamlopt -O size|time).  A constant
+   operand is pushed by PUSHCONST n, which also loads n into ACCU; the following
+   operation then computes n op x, where x is the former ACCU, now on top of the
+   stack.  The sequences
+     PUSHCONST n; ADDINT              ->  OFFSETINT n
+     PUSHCONST n; SUBINT              ->  NEGINT; OFFSETINT n
+     PUSHCONST n; ANDINT|ORINT|XORINT ->  ANDI|ORI|XORI n            (0xA6-0xA8)
+     PUSHCONST n; EQ|NEQ              ->  EQI|NEQI n                 (0xA4, 0xA5)
+   and, when ocamlc pushes the right operand first and ACC k reads below the
+   constant (the stack holds the constant and the former ACCU):
+     [PUSH]CONST n; PUSHACC k; ADDINT|SUBINT|ANDINT|ORINT|XORINT
+                                      ->  [PUSH;] ACC (k-1); OFFSETINT n|-n
+                                          or ANDI|ORI|XORI n
+   need no stack. n must fit the argument of the new instruction:
+   -0x4000 <= n <= 0x3FFF.
+
+   A compare followed by BRANCHIF or BRANCHIFNOT is fused into one instruction
+   that jumps if the (possibly negated) relation holds:
+     cmp; BRANCHIF|BRANCHIFNOT p      ->  BREQ|BRNE|BRLT|BRGE|BRGT|BRLE p m
+                                                                    (0xB0-0xB5)
+     PUSHCONST n; cmp; BRANCHIF|BRANCHIFNOT p
+                                      ->  BCEQ|BCNE|BCLT|BCLE|BCGT|BCGE n p m
+                                                                    (0xC0-0xC5)
+   The original sequence leaves a boolean in ACCU, and ocamlc relies on it when
+   the code that follows reads ACCU (as in "if c then 1 else 0", or in the
+   second test of "&&").  The mode m tells the fused instruction on which path
+   to load that boolean: 0 none (ACCU is dead on both paths), 1 or 2 if the
+   jump is taken (true or false), 3 or 4 if it is not (true or false). If ACCU
+   is live on both paths the sequence is left alone. *)
+
+let fusions = ref false (* bcamlopt -O size|time sets it to true *)
+
+(* The constant pushed by a PUSHCONST instruction *)
+let pushed_const = function
+  | PUSHCONST0 -> Some 0 | PUSHCONST1 -> Some 1 | PUSHCONST2 -> Some 2
+  | PUSHCONST3 -> Some 3 | PUSHCONSTINT n -> Some n | _ -> None
+
+(* The constant loaded by a CONST instruction *)
+let loaded_const = function
+  | CONST0 -> Some 0 | CONST1 -> Some 1 | CONST2 -> Some 2 | CONST3 -> Some 3
+  | CONSTINT n -> Some n | _ -> None
+
+(* The offset k >= 1 of a PUSHACC k instruction *)
+let pushacc_offset = function
+  | PUSHACC1 -> Some 1 | PUSHACC2 -> Some 2 | PUSHACC3 -> Some 3
+  | PUSHACC4 -> Some 4 | PUSHACC5 -> Some 5 | PUSHACC6 -> Some 6
+  | PUSHACC7 -> Some 7 | PUSHACC k when k >= 1 -> Some k | _ -> None
+
+let imm_ok n = -0x4000 <= n && n <= 0x3FFF
+
+(* Opcodes of the synthetic instructions *)
+let opc_eqi = 0xA4 and opc_neqi = 0xA5
+let opc_andi = 0xA6 and opc_ori = 0xA7 and opc_xori = 0xA8
+
+type rel = Eq | Ne | Lt | Le | Gt | Ge
+
+let rel_of_cmp = function
+  | EQ -> Some Eq | NEQ -> Some Ne | LTINT -> Some Lt | LEINT -> Some Le
+  | GTINT -> Some Gt | GEINT -> Some Ge | _ -> None
+
+let negate = function
+  | Eq -> Ne | Ne -> Eq | Lt -> Ge | Ge -> Lt | Gt -> Le | Le -> Gt
+
+(* BREQ, BRNE, BRLT, BRGE, BRGT, BRLE: ACCU rel *SP *)
+let opc_br = function
+  | Eq -> 0xB0 | Ne -> 0xB1 | Lt -> 0xB2 | Ge -> 0xB3 | Gt -> 0xB4 | Le -> 0xB5
+
+(* BCEQ, BCNE, BCLT, BCLE, BCGT, BCGE: n rel ACCU *)
+let opc_bc = function
+  | Eq -> 0xC0 | Ne -> 0xC1 | Lt -> 0xC2 | Le -> 0xC3 | Gt -> 0xC4 | Ge -> 0xC5
+
+(* [dead code j]: the instruction at j loads ACCU without reading it, possibly
+   after instructions that neither read nor write it, or after unconditional
+   branches. *)
+let rec dead code j depth =
+  j < Array.length code && depth < 8 &&
+  match code.(j) with
+  | CONST0 | CONST1 | CONST2 | CONST3 | CONSTINT _
+  | ACC0 | ACC1 | ACC2 | ACC3 | ACC4 | ACC5 | ACC6 | ACC7 | ACC _
+  | ENVACC1 | ENVACC2 | ENVACC3 | ENVACC4 | ENVACC _
+  | GETGLOBAL _ | GETGLOBALFIELD (_, _) | ATOM0 | ATOM _
+  | OFFSETCLOSUREM2 | OFFSETCLOSURE0 | OFFSETCLOSURE2 | OFFSETCLOSURE _ -> true
+  | PUSH_RETADDR _ | POP _ -> dead code (j + 1) (depth + 1)
+  | BRANCH p -> dead code p (depth + 1)
+  | _ -> false
+
+(* The mode of a fused compare-and-branch, given the jump target, the
+   instruction that follows the branch, and the kind of branch; None if ACCU
+   is live on both paths *)
+let accu_mode code ~target ~next ~branchif =
+  match dead code target 0, dead code next 0 with
+  | true, true -> Some 0
+  | false, true -> Some (if branchif then 1 else 2)
+  | true, false -> Some (if branchif then 4 else 3)
+  | false, false -> None
+
+let find_fusions code is_pointed repl removed =
+  let n = Array.length code in
+  let setraw a opc args = Hashtbl.replace repl a (opc, args) in
+  let set a instr args = setraw a (opc_of instr) args in
+  let del a = Hashtbl.replace removed a () in
+  (* [free a]: instruction a exists and can be absorbed by the previous one *)
+  let free a = a < n && not (is_pointed a) in
+  (* The instruction that ANDINT, ORINT, XORINT, ADDINT, SUBINT become when the
+     constant is c: (opcode, argument) *)
+  let alu_imm op c = match op with
+    | ADDINT -> Some (opc_of (OFFSETINT 0), c)
+    | SUBINT -> Some (opc_of (OFFSETINT 0), -c)
+    | ANDINT -> Some (opc_andi, c)
+    | ORINT  -> Some (opc_ori, c)
+    | XORINT -> Some (opc_xori, c)
+    | _ -> None in
+  (* Form B: [PUSH]CONST c; PUSHACC k; ADDINT|SUBINT|ANDINT|ORINT|XORINT *)
+  let form_b i =
+    let const, live = match pushed_const code.(i), loaded_const code.(i) with
+      | Some c, _ -> Some c, true
+      | None, c -> c, false in
+    match const, free (i + 1), free (i + 2) with
+    | Some c, true, true ->
+      (match pushacc_offset code.(i + 1), alu_imm code.(i + 2) c with
+       | Some k, Some (opc, arg) when imm_ok c && imm_ok arg ->
+         if live then begin
+           set i PUSH [];
+           set (i + 1) (ACC 0) [Num (k - 1)];
+           setraw (i + 2) opc [Num arg]
+         end else begin
+           set i (ACC 0) [Num (k - 1)];
+           setraw (i + 1) opc [Num arg];
+           del (i + 2)
+         end;
+         3
+       | _ -> 0)
+    | _ -> 0 in
+  (* Form A: PUSHCONST c; op *)
+  let form_a i =
+    match pushed_const code.(i) with
+    | Some c when imm_ok c && free (i + 1) ->
+      let op = code.(i + 1) in
+      (match op, alu_imm op c with
+       | SUBINT, _ -> set i NEGINT []; set (i + 1) (OFFSETINT 0) [Num c]; 2
+       | _, Some (opc, arg) -> setraw i opc [Num arg]; del (i + 1); 2
+       | _ ->
+         (match rel_of_cmp op with
+          | None -> 0
+          | Some rel ->
+            let fused =
+              if free (i + 2) then
+                (match code.(i + 2) with
+                 | (BRANCHIF p | BRANCHIFNOT p) as br ->
+                   let branchif = (br = BRANCHIF p) in
+                   (match accu_mode code ~target:p ~next:(i + 3) ~branchif with
+                    | Some m ->
+                      let rel = if branchif then rel else negate rel in
+                      setraw i (opc_bc rel) [Num c; Ptr p; Num m];
+                      del (i + 1); del (i + 2); true
+                    | None -> false)
+                 | _ -> false)
+              else false in
+            if fused then 3
+            else match rel with
+              | Eq -> setraw i opc_eqi [Num c]; del (i + 1); 2
+              | Ne -> setraw i opc_neqi [Num c]; del (i + 1); 2
+              | _ -> 0))
+    | _ -> 0 in
+  (* Form C: cmp; BRANCHIF|BRANCHIFNOT p *)
+  let form_c i =
+    match rel_of_cmp code.(i) with
+    | Some rel when free (i + 1) ->
+      (match code.(i + 1) with
+       | (BRANCHIF p | BRANCHIFNOT p) as br ->
+         let branchif = (br = BRANCHIF p) in
+         (match accu_mode code ~target:p ~next:(i + 2) ~branchif with
+          | Some m ->
+            let rel = if branchif then rel else negate rel in
+            setraw i (opc_br rel) [Ptr p; Num m];
+            del (i + 1); 2
+          | None -> 0)
+       | _ -> 0)
+    | _ -> 0 in
+  let i = ref 0 in
+  while !i < n do
+    let used = match form_b !i with
+      | 0 -> (match form_a !i with 0 -> form_c !i | u -> u)
+      | u -> u in
+    i := !i + max 1 used
+  done
+
+(* The pass applied by [Opcodes.export] *)
+let optimize code is_pointed =
+  let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
+  let targets =
+    if !direct_calls then begin
+      let (r, t) = find_direct_calls code is_pointed in
+      Hashtbl.iter (Hashtbl.replace repl) r;
+      t
+    end else [] in
+  if !fusions then find_fusions code is_pointed repl removed;
+  { repl; removed; targets }

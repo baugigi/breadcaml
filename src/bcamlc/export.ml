@@ -94,7 +94,8 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
-    Opcodes.export ch (OByteLib.Normalised_code.to_code code);
+    Opcodes.export ~peephole:Peephole.optimize ch
+      (OByteLib.Normalised_code.to_code code);
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
     Includes.source ch Config.post_code_includes;

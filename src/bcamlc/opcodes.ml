@@ -134,133 +134,35 @@ let emit_asm oc label opcode args =
        (output_string oc ("\n" ^ "" ^... cmd);
         col := tab + len_cmd)
 
-(* ___________________________ Direct calls _________________________________ *)
-(* OPTIMIZATION OF KNOWN FUNCTIONS (bcamlopt -otime).  A global g is a known
-   function when its only SETGLOBAL g immediately follows the CLOSURE (or the
-   one-function CLOSUREREC) that builds it.  The following sequences, whose
-   callee is known at compile time and whose arity is exactly the number of
-   arguments, are replaced by specific opcodes 0xA0-0xA3 which jump straight to
-   the closure's code, skipping the code pointer read and the callee's GRAB:
-     PUSHOFFSETCLOSURE0; APPLYn      ->  PUSH; APPLYD n,t
-     PUSHOFFSETCLOSURE0; APPTERMn s  ->  PUSH; APPTERMD n,s,t
-     [PUSH]GETGLOBAL g;  APPLYn      ->  ...;  APPLYG n,t
-     [PUSH]GETGLOBAL g;  APPTERMn s  ->  ...;  APPTERMG n,s,t
-   where t is the callee's entry, past its GRAB.
- *)
+(* ___________________________ Peephole hook ________________________________ *)
+(* A peephole pass (see the Peephole module) tells [export] how to rewrite the
+   code. [repl] maps the address of an instruction to the opcode and arguments
+   that replace it; [removed] holds the addresses of the instructions that are
+   deleted (they must not be the target of any pointer); [targets] are the
+   addresses that the pass has made pointed. *)
+type peephole_t =
+  { repl    : (int, int * instr_arg list) Hashtbl.t;
+    removed : (int, unit) Hashtbl.t;
+    targets : int list }
 
-let direct_calls = ref false (* bcamlopt -otime sets it to true *)
-
-type dc_t = APPLYD | APPTERMD | APPLYG | APPTERMG
-
-let opc_of_dc = function
-  | APPLYD   -> 0xA0
-  | APPTERMD -> 0xA1
-  | APPLYG   -> 0xA2
-  | APPTERMG -> 0xA3
-
-(* Return (repl. table, targets) to optimize code, given test is_pointed *)
-let find_direct_calls code is_pointed =
-  let n = Array.length code in
-  (* is_entry.(p) is true iif p is an entry of a function *)
-  let is_entry = Array.make n false in
-  let mark p = if 0 <= p && p < n then is_entry.(p) <- true in
-  Array.iter (function
-      | CLOSURE (_, p) -> mark p
-      | CLOSUREREC (_, _, o, t) -> mark o; Array.iter mark t
-      | _ -> ()) code;
-
-  (* encl.(i) is the entry of the function that encloses instruction i *)
-  let encl = Array.make n (-1) in
-  let j = ref (-1) in
-  Array.iteri (fun i _ -> (if is_entry.(i) then j := i); encl.(i) <- !j) code;
-
-  (* The key in setcount is a global g; the value is the no. of SETGLOBAL g *)
-  let setcount = Hashtbl.create 64 in
-  Array.iter (function
-      | SETGLOBAL g -> let c = try Hashtbl.find setcount g with Not_found -> 0
-                       in Hashtbl.replace setcount g (c + 1)
-      | _ -> ()) code;
-
-  (* The key in known is a known function; the value is its entry *)
-  let known = Hashtbl.create 64 in
-  let add_known g e =
-    if Hashtbl.find_opt setcount g = Some 1 then Hashtbl.replace known g e in
-  for i = 0 to n - 3 do
-    match code.(i), code.(i + 1), code.(i + 2) with
-    | CLOSURE (_, e), SETGLOBAL g, _
-      when not (is_pointed (i + 1)) -> add_known g e
-    | CLOSUREREC (1, _, e, [||]), ACC0, SETGLOBAL g
-      when not (is_pointed (i + 1) || is_pointed (i + 2)) -> add_known g e
-    | _ -> ()
-  done;
-
-  (* Function calls: arity, tail *)
-  let call_of = function
-    | APPLY1 -> Some (1, None)
-    | APPLY2 -> Some (2, None)
-    | APPLY3 -> Some (3, None)
-    | APPTERM1 s -> Some (1, Some s)
-    | APPTERM2 s -> Some (2, Some s)
-    | APPTERM3 s -> Some (3, Some s)
-    | _ -> None in
-
-  (* Target address for callee i when called with arity args: i+1 if i is a GRAB
-     matching arity; i if not GRAB and arity=1; else none. *)
-  let get_target i arity =
-    if i < 0 || i >= n then None else
-      match code.(i) with
-      | GRAB m -> if arity = m + 1 && i + 1 < n then Some (i + 1) else None
-      | _ -> if arity = 1 then Some i else None in
-
-  (* Build the replacement table and the list of targets *)
-  let (repl, targets) = Hashtbl.create 64, ref [] in
-  for i = 0 to n - 2 do
-    match call_of code.(i + 1) with
-    | Some (arity, tail) when not (is_pointed (i + 1)) ->
-       let optimize ~caller ~target ~self =
-         let (instr, args) = match self, tail with
-           | true,  None   -> APPLYD,   [Num arity; Ptr target]
-           | true,  Some s -> APPTERMD, [Num arity; Num s; Ptr target]
-           | false, None   -> APPLYG,   [Num arity; Ptr target]
-           | false, Some s -> APPTERMG, [Num arity; Num s; Ptr target] in
-         targets := target :: !targets;
-         if self then Hashtbl.replace repl caller (opc_of PUSH, []);
-         Hashtbl.replace repl (caller + 1) (opc_of_dc instr, args) in
-       (match code.(i) with
-        | PUSHOFFSETCLOSURE0 when encl.(i) >= 0 ->
-           (match get_target encl.(i) arity with
-            | Some target -> optimize ~caller:i ~target ~self:true
-            | None -> ())
-        | GETGLOBAL g | PUSHGETGLOBAL g ->
-           (match get_target (Hashtbl.find known g) arity with
-            | Some target -> optimize ~caller:i ~target ~self:false
-            | None | exception Not_found -> ())
-        | _ -> ())
-    | _ -> ()
-  done;
-  (repl, !targets)
-(* ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾ *)
+(* The identity pass *)
+let no_peephole _code _is_pointed =
+  { repl = Hashtbl.create 0; removed = Hashtbl.create 0; targets = [] }
 
 (* Export to oc the assembly fragment for the given code *)
-let export oc code =
+let export ?(peephole = no_peephole) oc code =
   let module AdrSet = Set.Make(Int) in
   let pointers =
     let init = AdrSet.add 0 AdrSet.empty in
     let add_ptrs instr = List.fold_left #% AdrSet.add (get_ptrs instr) in
     Array.fold_left #% add_ptrs code init in
-(* ___________________________ Direct calls _________________________________ *)
-  let (repl, targets) =
-    if !direct_calls then
-      find_direct_calls code (Fun.flip AdrSet.mem pointers)
-    else Hashtbl.create 0, [] in
+  let { repl; removed; targets } =
+    peephole code (Fun.flip AdrSet.mem pointers) in
   let pointers = List.fold_left #% AdrSet.add targets pointers in
-(* ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾ *)
   let export_lbl_instr adr instr =
     let label = if AdrSet.mem adr pointers then Some adr else None in
     let (opc, args) =
-(* ___________________________ Direct calls _________________________________ *)
       try Hashtbl.find repl adr with Not_found ->
-(* ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾ *)
       (opc_of instr,
        match instr with
        | ACC n | APPLY n | ASSIGN n | CONSTINT n | ENVACC n | GETFIELD n
@@ -284,5 +186,6 @@ let export oc code =
        | _instr_with_no_args -> []) in
     emit_asm oc label opc args in
   output_string oc "\ncaml_program\n";
-  Array.iteri export_lbl_instr code;
+  Array.iteri (fun adr instr ->
+      if not (Hashtbl.mem removed adr) then export_lbl_instr adr instr) code;
   output_string oc "\ncaml_program_end\n"

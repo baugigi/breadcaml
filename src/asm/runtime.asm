@@ -125,6 +125,66 @@ caml_PUSH
             RTS                         ;{X = x, Y = 0}
 }
 
+;; PUSHACC n and PUSHENVACC n for n < 128, in one subroutine each (native code
+;; only). The value to load into ACCU is read first, since the push needs Y = 0.
+;; PUSHACC n reads SP[n] of the stack that results from the push.
+!ifndef caml_INTERP {
+caml_PHACCL
+!ifdef caml_gen_PHACCL {                ;{Y = <2n, n > 0}
+            LDA SP                      ;Read the stack pointer, lo
+            BNE +                       ;If zero then
+            DEC SP + 1                  ;decrement the stack ptr, hi
+            LDA SP + 1
+            CMP # >caml_stack_start
+            BCS +
+            JMP caml_stack_overflow
++           DEC SP                      ;Make room for the old ACCU
+            DEC SP
+            LDA (SP),Y                  ;Read SP[n], lo byte
+            TAX
+            INY
+            LDA (SP),Y                  ;Read SP[n], hi byte
+            STA TMP
+            LDY # 1
+            LDA ACCU + 1                ;Copy ACCU + 1
+            STA (SP),Y                  ;to SP[0], hi byte
+            DEY
+            LDA ACCU                    ;Copy ACCU
+            STA (SP),Y                  ;to SP[0], lo byte
+            STX ACCU                    ;Load the new ACCU
+            LDA TMP
+            STA ACCU + 1
+            RTS                         ;{Y = 0}
+}
+
+caml_PHENV
+!ifdef caml_gen_PHENV {                 ;{Y = <2n}
+            LDA (ENV),Y                 ;Read ENV[n], lo byte
+            TAX
+            INY
+            LDA (ENV),Y                 ;Read ENV[n], hi byte
+            STA TMP
+            LDY # 0
+            LDA SP                      ;Read the stack pointer, lo
+            BNE +                       ;If zero then
+            DEC SP + 1                  ;decrement the stack ptr, hi
+            LDA SP + 1
+            CMP # >caml_stack_start
+            BCS +
+            JMP caml_stack_overflow
++           DEC SP                      ;Push the old ACCU
+            LDA ACCU + 1
+            STA (SP),Y
+            DEC SP
+            LDA ACCU
+            STA (SP),Y
+            STX ACCU                    ;Load the new ACCU
+            LDA TMP
+            STA ACCU + 1
+            RTS                         ;{Y = 0}
+}
+} ;ifndef caml_INTERP
+
 caml_PHACC
 !ifdef caml_gen_PHACC {
                 JSR caml_PUSH
@@ -1832,6 +1892,92 @@ caml_CMP_RES_F
             INC SP + 1
 +           +caml_NEXT                  ;{Y = 0}
 }
+
+;; Subroutines of the fused compare-and-branch and of EQI, NEQI (native code
+;; only). EQF, LTF and GTF compare ACCU with *SP, pop it and return the result
+;; in the carry flag, which INC and RTS preserve: C = 1 if ACCU <> *SP, if
+;; ACCU < *SP (signed), if ACCU > *SP (signed), respectively.
+!ifndef caml_INTERP {
+caml_EQF
+!ifdef caml_gen_EQF {                   ;{Y = 0}
+            LDA (SP),Y
+            EOR ACCU
+            BNE +
+            INY
+            LDA (SP),Y
+            EOR ACCU + 1
+            LDY # 0
++           CMP # 1                     ;C = 1 iff the difference is not zero
+            INC SP                      ;pop(1)
+            INC SP
+            BNE +
+            INC SP + 1
++           RTS                         ;{Y = 0}
+}
+
+;; Macro for LTF, GTF
+!macro caml_CMPF .CMP {                 ;{Y = 0}
+  !if .CMP = "<" {
+            LDA ACCU
+            CMP (SP),Y
+            INC SP
+            LDA ACCU + 1
+            SBC (SP),Y
+  } else {
+            LDA (SP),Y
+            CMP ACCU
+            INC SP
+            LDA (SP),Y
+            SBC ACCU + 1
+  }
+            BVC +
+            EOR # $80
++           CMP # $80                   ;C = N
+            INC SP                      ;pop(1)
+            BNE +
+            INC SP + 1
++           RTS                         ;{Y = 0}
+}
+caml_LTF  !ifdef caml_gen_LTF { +caml_CMPF "<" }
+caml_GTF  !ifdef caml_gen_GTF { +caml_CMPF ">" }
+
+;; EQI0, EQI: ACCU = (ACCU = v) as a boolean, with A = <v and X = >v (EQI0:
+;; >v = 0). NEQI0, NEQI: ACCU = (ACCU <> v).
+caml_EQI0
+!ifdef caml_gen_EQI {                   ;{A = <v, Y = 0}
+            LDX # 0
+}
+caml_EQI
+!ifdef caml_gen_EQI {                   ;{A = <v, X = >v, Y = 0}
+            CMP ACCU
+            BNE caml_EQI_F
+            CPX ACCU + 1
+            BNE caml_EQI_F
+            LDA # Val_true
+            BNE +
+caml_EQI_F  LDA # Val_false
++           STA ACCU
+            STY ACCU + 1
+            RTS                         ;{Y = 0}
+}
+caml_NEQI0
+!ifdef caml_gen_NEQI {                  ;{A = <v, Y = 0}
+            LDX # 0
+}
+caml_NEQI
+!ifdef caml_gen_NEQI {                  ;{A = <v, X = >v, Y = 0}
+            CMP ACCU
+            BNE caml_NEQI_T
+            CPX ACCU + 1
+            BNE caml_NEQI_T
+            LDA # Val_false
+            BNE +
+caml_NEQI_T LDA # Val_true
++           STA ACCU
+            STY ACCU + 1
+            RTS                         ;{Y = 0}
+}
+} ;ifndef caml_INTERP
 
 caml_OFSINT
 !ifdef caml_gen_OFSINT {

@@ -79,14 +79,27 @@
         JSR caml_PUSH
 }
 !macro  i0a     {+i09}                          ;PUSHACC0 -> caml_PUSH
-!macro  i0b     {+i09 : +i08 1}                 ;PUSHACCi -> PUSH; ACC i
-!macro  i0c     {+i09 : +i08 2}
-!macro  i0d     {+i09 : +i08 3}
-!macro  i0e     {+i09 : +i08 4}
-!macro  i0f     {+i09 : +i08 5}
-!macro  i10     {+i09 : +i08 6}
-!macro  i11     {+i09 : +i08 7}
-!macro  i12 .n  {+i09 : +i08 .n}                ;PUSHACC n -> PUSH; ACC n
+;; PUSHACC n (n < 128): PUSH and ACC n in one subroutine, 3 bytes shorter
+!macro  caml_phacc .n {
+        +caml_range 0, .n, $7FFF, "PUSHACC n: n"
+  !if .n = 0 {
+        +i09
+  } elif .n < 128 {
+        !set    caml_gen_PHACCL = 1
+        LDY # 2 * .n
+        JSR caml_PHACCL
+  } else {
+        +i09 : +i08 .n
+  }
+}
+!macro  i0b     {+caml_phacc 1}                 ;PUSHACCi -> PUSH; ACC i
+!macro  i0c     {+caml_phacc 2}
+!macro  i0d     {+caml_phacc 3}
+!macro  i0e     {+caml_phacc 4}
+!macro  i0f     {+caml_phacc 5}
+!macro  i10     {+caml_phacc 6}
+!macro  i11     {+caml_phacc 7}
+!macro  i12 .n  {+caml_phacc .n}                ;PUSHACC n -> PUSH; ACC n
 !macro  i13 .n {                                ;POP n
         +caml_range 0, .n, $7FFF, "POP n: n"
         .n2h = >(2 * .n)
@@ -149,11 +162,24 @@
 !macro  i16     {+i19 2}
 !macro  i17     {+i19 3}
 !macro  i18     {+i19 4}
-!macro  i1a     {+i09 : +i19 1}                 ;PUSHENVACCi -> PUSH; ENVACC i
-!macro  i1b     {+i09 : +i19 2}
-!macro  i1c     {+i09 : +i19 3}
-!macro  i1d     {+i09 : +i19 4}
-!macro  i1e .n  {+i09 : +i19 .n}                ;PUSHENVACC n -> PUSH; ENVACC n
+;; PUSHENVACC n (n < 128): PUSH and ENVACC n in one subroutine
+!macro  caml_phenv .n {
+        +caml_range 0, .n, $FE, "PUSHENVACC n: n"
+  !if .n < 128 {
+        !set    caml_gen_PHENV = 1
+    !if .n > 0 {
+        LDY # 2 * .n
+    }
+        JSR caml_PHENV
+  } else {
+        +i09 : +i19 .n
+  }
+}
+!macro  i1a     {+caml_phenv 1}                 ;PUSHENVACCi -> PUSH; ENVACC i
+!macro  i1b     {+caml_phenv 2}
+!macro  i1c     {+caml_phenv 3}
+!macro  i1d     {+caml_phenv 4}
+!macro  i1e .n  {+caml_phenv .n}                ;PUSHENVACC n -> PUSH; ENVACC n
 !macro  i1f .adr {                              ;PUSHRETADDR adr
         !set    caml_gen_PHRET = 1
         LDA # <.adr
@@ -753,7 +779,7 @@
 !macro  i93     {+i5b}                          ;RAISENOTRACE -> RAISE
 !macro  i94     {+i52}                          ;GETSTRINGCHAR -> GETBYTESCHAR
 
-;; DIRECT CALLS OPTIMIZATION (bcamlopt -otime)
+;; DIRECT CALLS OPTIMIZATION (bcamlopt -O time)
 
 !macro  ia0 .n, .t {                            ;APPLYD n:
         +caml_range 1, .n, 3, "APPLYD n: n"	; direct self-call
@@ -786,6 +812,190 @@
         LDY # 2 * .n - 1
         JSR caml_APPTRMG
         JMP .t
+}
+
+;; ----------------------------------------------------------------------------
+;; PEEPHOLE FUSIONS (bcamlopt -O size|time): see bcamlc/peephole.ml
+;; ----------------------------------------------------------------------------
+
+;; EQI n, NEQI n (opcodes $a4, $a5): ACCU = (ACCU = n) or (ACCU <> n), a boolean
+!macro  caml_eqi .rt0, .rt, .n {
+        +caml_range -$4000, .n, $3FFF, "EQI n: n"
+        +Val_Int ~.v, .n
+  !if >.v = 0 {
+        LDA # <.v
+        JSR .rt0
+  } else {
+        LDA # <.v
+        LDX # >.v
+        JSR .rt
+  }
+}
+!macro  ia4 .n  {                               ;EQI n
+        !set    caml_gen_EQI = 1
+        +caml_eqi caml_EQI0, caml_EQI, .n
+}
+!macro  ia5 .n  {                               ;NEQI n
+        !set    caml_gen_NEQI = 1
+        +caml_eqi caml_NEQI0, caml_NEQI, .n
+}
+
+;; ANDI n, ORI n, XORI n (opcodes $a6-$a8): ACCU = ACCU op n, without the stack
+!macro  ia6 .n  {                               ;ANDI n
+        +caml_range -$4000, .n, $3FFF, "ANDI n: n"
+        +Val_Int ~.v, .n
+        LDA ACCU
+        AND # <.v
+        STA ACCU
+  !if >.v = 0 {
+        STY ACCU + 1
+  } elif >.v < $FF {
+        LDA ACCU + 1
+        AND # >.v
+        STA ACCU + 1
+  }
+}
+!macro  ia7 .n  {                               ;ORI n
+        +caml_range -$4000, .n, $3FFF, "ORI n: n"
+        +Val_Int ~.v, .n
+        LDA ACCU
+        ORA # <.v
+        STA ACCU
+  !if >.v > 0 {
+        LDA ACCU + 1
+        ORA # >.v
+        STA ACCU + 1
+  }
+}
+!macro  ia8 .n  {                               ;XORI n
+        +caml_range -$4000, .n, $3FFF, "XORI n: n"
+        +Val_Int ~.v, .n
+        LDA ACCU
+        EOR # <.v
+        ORA # 1                                 ;keep the tag bit
+        STA ACCU
+  !if >.v > 0 {
+        LDA ACCU + 1
+        EOR # >.v
+        STA ACCU + 1
+  }
+}
+
+;; Fused compare-and-branch. A compare followed by BRANCHIF or BRANCHIFNOT
+;; leaves a boolean in ACCU, and the code that follows may read it; the fused
+;; instruction jumps if the relation holds, and its .mode says where ACCU must
+;; be loaded with the boolean that the original sequence would have left:
+;;   0: nowhere, 1: if the jump is taken -> true, 2: if taken -> false,
+;;   3: if not taken -> true, 4: if not taken -> false.
+!macro  caml_set_accu .mode, .on {              ;{Y = 0}
+  !if .mode = .on {                             ;.on = 1: taken, .on = 3: not taken
+        LDA # Val_true
+        STA ACCU
+        STY ACCU + 1
+  } elif .mode = .on + 1 {
+        LDA # Val_false
+        STA ACCU
+        STY ACCU + 1
+  }
+}
+
+;; BREQ p m, BRNE p m, BRLT p m, BRGE p m, BRGT p m, BRLE p m (opcodes $b0-$b5):
+;; compare ACCU with *SP, pop it, and jump to p if ACCU = *SP, <>, <, >=, >, <=.
+!macro  caml_brs .rt, .skipC, .p, .mode {       ;.skipC = 1: skip the jump if C=1
+        JSR .rt                                 ;C = 1 if ACCU <> *SP, <, >
+  !if .skipC = 1 { BCS + } else { BCC + }
+        +caml_set_accu .mode, 1
+        JMP .p
++       +caml_set_accu .mode, 3
+}
+!macro  ib0 .p, .m  {                           ;BREQ
+        !set    caml_gen_EQF = 1
+        +caml_brs caml_EQF, 1, .p, .m
+}
+!macro  ib1 .p, .m  {                           ;BRNE
+        !set    caml_gen_EQF = 1
+        +caml_brs caml_EQF, 0, .p, .m
+}
+!macro  ib2 .p, .m  {                           ;BRLT
+        !set    caml_gen_LTF = 1
+        +caml_brs caml_LTF, 0, .p, .m
+}
+!macro  ib3 .p, .m  {                           ;BRGE
+        !set    caml_gen_LTF = 1
+        +caml_brs caml_LTF, 1, .p, .m
+}
+!macro  ib4 .p, .m  {                           ;BRGT
+        !set    caml_gen_GTF = 1
+        +caml_brs caml_GTF, 0, .p, .m
+}
+!macro  ib5 .p, .m  {                           ;BRLE
+        !set    caml_gen_GTF = 1
+        +caml_brs caml_GTF, 1, .p, .m
+}
+
+;; BCEQ n p m, BCNE, BCLT, BCLE, BCGT, BCGE (opcodes $c0-$c5): as BEQ, BNEQ,
+;; BLTINT, BLEINT, BGTINT, BGEINT (jump to p if n = ACCU, <>, <, <=, >, >=),
+;; with the mode of the fused compare-and-branch above.
+!macro  ic0 .n, .p, .m {                        ;BCEQ n p m
+        +caml_range -$4000, .n, $3FFF, "BCEQ n p m: n"
+        +Val_Int ~.v, .n
+        LDA ACCU
+        CMP # <.v
+        BNE +
+        LDA ACCU + 1
+  !if >.v > 0 {
+        CMP # >.v
+  }
+        BNE +
+        +caml_set_accu .m, 1
+        JMP .p
++       +caml_set_accu .m, 3
+}
+!macro  ic1 .n, .p, .m {                        ;BCNE n p m
+        +caml_range -$4000, .n, $3FFF, "BCNE n p m: n"
+        +Val_Int ~.v, .n
+        LDA ACCU
+        CMP # <.v
+        BEQ +
+-       +caml_set_accu .m, 1
+        JMP .p
++       LDA ACCU + 1
+  !if >.v > 0 {
+        CMP # >.v
+  }
+        BNE -
+        +caml_set_accu .m, 3
+}
+;; BCLT, BCLE, BCGT, BCGE: signed comparison, shared code in caml_CMP_SGN
+!macro  caml_bcc .lo, .skipN, .p, .m, .n, .name {
+        +caml_range -$4000, .n, $3FFF, .name
+        +Val_Int ~.v, .n
+        !set    caml_gen_CMP_SGN = 1
+        LDA # .lo
+  !if >.v > 0 {
+        LDY # >.v
+  }
+        JSR caml_CMP_SGN
+  !if .skipN = 1 { BPL + } else { BMI + }
+        +caml_set_accu .m, 1
+        JMP .p
++       +caml_set_accu .m, 3
+}
+!macro  ic2 .n, .p, .m {                        ;BCLT n p m
+        +Val_Int ~.v0, .n
+        +caml_bcc <.v0, 1, .p, .m, .n, "BCLT n p m: n"
+}
+!macro  ic3 .n, .p, .m {                        ;BCLE n p m
+        +Val_Int ~.v0, .n
+        +caml_bcc $FE & <.v0, 1, .p, .m, .n, "BCLE n p m: n"
+}
+!macro  ic4 .n, .p, .m {                        ;BCGT n p m
+        +Val_Int ~.v0, .n
+        +caml_bcc $FE & <.v0, 0, .p, .m, .n, "BCGT n p m: n"
+}
+!macro  ic5 .n, .p, .m {                        ;BCGE n p m
+        +Val_Int ~.v0, .n
+        +caml_bcc <.v0, 0, .p, .m, .n, "BCGE n p m: n"
 }
 
 } else { ;caml_INTERP=1
