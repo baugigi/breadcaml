@@ -1122,28 +1122,4 @@ caml_array_fill
         RTS
 }
 
-!ifdef caml_PRIM__caml_floatarray_create {
-        ;; allocate an array of floats
-        ;; ACCU = length
-caml_floatarray_create
-@NFLO2 = TMP                            ;shared with caml_make_vect
-        LDA ACCU + 1                    ;load and check length
-        BNE @error
-        LDA ACCU
-        AND # $FE
-        STA @NFLO2                      ;@NFLO2 = 2 * no. of array elements
-        BNE +
-        CLC                             ;atom0 => no GC, tell caml_make_vect
-        JMP caml_mkatom0
-+       LSR
-       ;CLC
-        ADC @NFLO2
-        BCS @error
-        TAX                             ;X = size = length * 3
-        LDA # Double_array_tag          ;Allocate a floatarray
-        JSR caml_alloc
-        JMP caml_load_newblk   
-@error  +caml_raise Invalid_argument, "Float.Array.create"
-}
-
 }      ;; !zone caml_ARRAYS
