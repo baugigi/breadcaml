@@ -202,14 +202,9 @@ caml_expm1_float
         STA caml_float_loadFAC__addr + 1
         JSR caml_float_loadFAC
 }
-!macro caml_erf_poly .tab, .len, .rom { ;FAC := polynomial in FAC
-        LDX # .len - 1
--       LDA .tab,X
-        STA C64_TBUFFR,X
-        DEX
-        BPL -
-        LDA # <C64_TBUFFR
-        LDY # >C64_TBUFFR
+!macro caml_erf_poly .tab, .rom {       ;FAC := polynomial in FAC
+        LDA # <.tab
+        LDY # >.tab
         +caml_JSR_BASROM .rom
 }
 caml_erf__cpos
@@ -225,7 +220,7 @@ caml_erf__cpos
         LDX # <caml_erf__t              ;T := t
         LDY # >caml_erf__t
         +caml_JSR_BASROM C64_MOVMF
-        +caml_erf_poly @tab, 51, C64_POLY2
+        +caml_erf_poly caml_erf__tab, C64_POLY2
         LDX # <caml_erf__p              ;P := P(t)
         LDY # >caml_erf__p
         +caml_JSR_BASROM C64_MOVMF
@@ -238,22 +233,6 @@ caml_erf__cpos
         +caml_erf_arg caml_erf__t
         +caml_JSR_BASROM C64_FMULT      ;FAC := t * exp(P(t) - z^2)
         RTS
-@tab
-        !byte 9                                  ;degree
-        !byte $7E, $2E, $F9, $45, $7C                ;c9 = +0.17087277
-        !byte $80, $D2, $78, $91, $8C                ;c8 = -0.82215223
-        !byte $81, $3E, $87, $B0, $23                ;c7 = +1.48851587
-        !byte $81, $91, $4E, $5D, $30                ;c6 = -1.13520398
-        !byte $7F, $0E, $C7, $CB, $B1                ;c5 = +0.27886807
-        !byte $7E, $BE, $C2, $4C, $15                ;c4 = -0.18628806
-        !byte $7D, $46, $36, $C8, $BF                ;c3 = +0.09678418
-        !byte $7F, $3F, $88, $FB, $3C                ;c2 = +0.37409196
-        !byte $81, $00, $00, $C6, $A4                ;c1 = +1.00002368
-        !byte $81, $A1, $FC, $4E, $04                ;c0 = -1.26551223
-caml_erf__sgn   !byte 0                 ;sign byte of the argument
-caml_erf__z     !byte 0, 0, 0, 0, 0, 0  ;floats: 5 bytes + flag byte (finite)
-caml_erf__t     !byte 0, 0, 0, 0, 0, 0
-caml_erf__p     !byte 0, 0, 0, 0, 0, 0
 }
 
 ;; erf, erfc: Chebyshev fit (Numerical Recipes, erfcc) of erfc(z), z >= 0, with
@@ -263,8 +242,8 @@ caml_erf__p     !byte 0, 0, 0, 0, 0, 0
 ;; digits. erf(-x) = -erf(x), erfc(-x) = 2 - erfc(x). Only the exponent of |x|
 ;; is compared with the thresholds. Results: erf 1 for |x| >= 8, erfc 0 for
 ;; x >= 16 and 2 for x <= -8 (the true values differ by less than 1e-29).
-;; The ROM reads the polynomial tables from the cassette buffer, where they
-;; are copied (they may lie under the BASIC ROM).
+;; The polynomial tables and the float buffers read by the ROM are in
+;; stdlib_nooverlap.asm, never under the BASIC ROM.
 !ifdef caml_PRIM__caml_erf_float {
 caml_erf_float
         JSR caml_float_unop
@@ -289,23 +268,13 @@ caml_erf_float
         +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
         +caml_JSR_BASROM C64_FSUBT      ;FAC := 1 - FAC
         JMP @sign
-@ser    +caml_erf_poly @sertab, 41, C64_POLY1
+@ser    +caml_erf_poly caml_erf__sertab, C64_POLY1
         JMP @sign
 @one    +caml_erf_fac Ft_ONE + caml_float_ret_tpl__tab
 @sign   LDA caml_erf__sgn
         BPL +
         +caml_JSR_BASROM C64_NEGOP
 +       JMP caml_float_alloc_result
-@sertab
-        !byte 7                                  ;degree in x^2
-        !byte $70, $FA, $69, $2E, $1F                ;x^14: -0.0000149257
-        !byte $73, $7C, $D1, $93, $7D                ;x^12: +0.0001205533
-        !byte $76, $E0, $16, $DA, $00                ;x^10: -0.0008548327
-        !byte $79, $2B, $2D, $E6, $87                ;x^8: +0.0052239776
-        !byte $7B, $DC, $16, $71, $89                ;x^6: -0.0268661706
-        !byte $7D, $67, $17, $90, $D0                ;x^4: +0.1128379167
-        !byte $7F, $C0, $93, $A3, $58                ;x^2: -0.3761263890
-        !byte $81, $10, $6E, $BA, $82                ;x^0: +1.1283791671
 }
 
 !ifdef caml_PRIM__caml_erfc_float {
@@ -371,7 +340,6 @@ caml_log1p_float
 }
 
 !ifdef caml_PRIM__caml_log10_float {
-.ln10m1 !h 7f 5e 5b d8 a9       ;(ln 10)^-1
 caml_log10_float
         ;; log10 x = ln x / ln 10
         JSR caml_float_unop
@@ -381,17 +349,8 @@ caml_log10_float
 @fin    LDX # 0
         JSR caml_float_logdom
         +caml_JSR_BASROM C64_LOG
-  !if caml_log10_float <= C64_BASROM {
-        LDA # <.ln10m1
-        LDY # >.ln10m1
-  } else {
-        LDY # 5
--       LDA .ln10m1 - 1,Y
-        STA TMP - 1,Y
-        DEY
-        BNE -
-        LDA # TMP
-  }
+        LDA # <caml_log10__ln10m1
+        LDY # >caml_log10__ln10m1
         +caml_JSR_BASROM C64_FMUL
         JMP caml_float_alloc_result
 }
@@ -813,8 +772,6 @@ caml_nextafter_float
 @mcr    RTS
 @mcz    LDA # 0
         RTS
-caml_nextafter__x       !byte 0, 0, 0, 0, 0, 0
-caml_nextafter__y       !byte 0, 0, 0, 0, 0, 0
 }
 
 !ifdef caml_PRIM__caml_float_of_string {
@@ -1288,19 +1245,6 @@ caml_float_ret_tpl
         BNE -
         LDY # 0
         JMP caml_load_newblk
-caml_float_ret_tpl__tab
-        !byte $00, $00, $00, $00, $00, $00      ;Ft_ZERO  0.0
-        !byte $81, $00, $00, $00, $00, $00      ;Ft_ONE   1.0
-        !byte $81, $80, $00, $00, $00, $00      ;Ft_M1   -1.0
-        !byte $81, $49, $0F, $DA, $A2, $00      ;Ft_PIH   pi/2
-        !byte $81, $C9, $0F, $DA, $A2, $00      ;Ft_NPIH -pi/2
-        !byte $FF, $7F, $FF, $FF, $FF, Fl_pinf  ;Ft_PINF +infinity
-        !byte $FF, $FF, $FF, $FF, $FF, Fl_ninf  ;Ft_NINF -infinity
-        !byte $00, $00, $00, $00, $00, Fl_nan   ;Ft_NAN  nan
-        !byte $82, $00, $00, $00, $00, $00      ;Ft_TWO  2.0
-        !byte $80, $00, $00, $00, $00, $00      ;Ft_HALF 0.5
-caml_nextafter__res
-        !byte $00, $00, $00, $00, $00, $00      ;Ft_RES  scratch
 }
 
 ;; Unary operation on a special float: .X = Fu_* (operation * 3), ACCU = float
@@ -1323,17 +1267,6 @@ caml_float_special1
         TAX
         LDA caml_float_special1__tab,X
         JMP caml_float_ret_tpl
-caml_float_special1__tab                        ;+inf    -inf    nan
-        !byte Ft_NINF, Ft_PINF, Ft_NAN          ;neg
-        !byte Ft_PINF, Ft_PINF, Ft_NAN          ;abs
-        !byte Ft_PINF, Ft_ZERO, Ft_NAN          ;exp
-        !byte Ft_PINF, Ft_M1,   Ft_NAN          ;expm1
-        !byte Ft_PINF, Ft_NAN,  Ft_NAN          ;log, log1p, log10, sqrt
-        !byte Ft_NAN,  Ft_NAN,  Ft_NAN          ;sin, cos, tan
-        !byte Ft_PIH,  Ft_NPIH, Ft_NAN          ;atan
-        !byte Ft_PINF, Ft_NINF, Ft_NAN          ;floor, ceil
-        !byte Ft_ONE,  Ft_M1,   Ft_NAN          ;erf
-        !byte Ft_ZERO, Ft_TWO,  Ft_NAN          ;erfc
 }
 
 ;; Binary operation, at least one operand being special: .X = Fb_*,
@@ -1639,10 +1572,6 @@ caml_float_overflow
         LDX caml_float_overflow__sp     ; which doesn't set it is an error.
         TXS                             ;Restore the CPU stack pointer
         JMP caml_float_ret_tpl          ;return the result to the caller
-caml_float_overflow__sp
-        !byte 0
-caml_float_overflow__op
-        !byte Fo_NONE
 }
 
 }      ;; !zone caml_FLOATS

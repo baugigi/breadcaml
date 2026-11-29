@@ -24,9 +24,6 @@
 ;; CAMLprim value caml_obj_with_tag(value new_tag_v, value arg)
 ;; CAMLprim value caml_get_public_method (value obj, value tag)
 
-caml_OOID
-        !word Val_zero                  ; init value for OOID
-
 !ifdef caml_PRIM__caml_obj_tag {
         ;; ACCU = value
         ;; return tag(value)

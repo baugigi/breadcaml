@@ -52,12 +52,12 @@
         ;; -----------------------------------------
 
 !ifdef caml_AUX__caml_i_custom {
-!align $01, $00
-caml_i_custom
-caml_i_custom__int32
-        !word caml_int32_compare, caml_int32_hash
-caml_i_custom__int64
-        !word caml_int64_compare, caml_int64_hash
+        ;; The table caml_i_custom is in stdlib_nooverlap.asm; these comments
+        ;; only tell mkdepends which routines it refers to:
+        ;; fallthrough caml_int32_compare
+        ;; fallthrough caml_int32_hash
+        ;; fallthrough caml_int64_compare
+        ;; fallthrough caml_int64_hash
 }
 
 !ifdef caml_AUX__caml_i_alloc {
