@@ -72,6 +72,9 @@ Ft_NPIH = 24                            ;-pi/2
 Ft_PINF = 30                            ;+infinity
 Ft_NINF = 36                            ;-infinity
 Ft_NAN  = 42                            ;nan
+Ft_TWO  = 48                            ;2.0
+Ft_HALF = 54                            ;0.5
+Ft_RES  = 60                            ;(scratch: result of caml_nextafter_float)
 
 ;; Unary operations: index * 3 in the table caml_float_special1__tab
 Fu_NEG   = 0
@@ -82,6 +85,8 @@ Fu_LOG   = 12                           ;log, log1p, log10, sqrt
 Fu_TRIG  = 15                           ;sin, cos, tan
 Fu_ATAN  = 18
 Fu_FLOOR = 21                           ;floor, ceil
+Fu_ERF   = 24
+Fu_ERFC  = 27
 
 ;; Binary operations: index in caml_float_special2
 Fb_ADD = 0
@@ -178,6 +183,163 @@ caml_expm1_float
         LDA # <C64_M1
         LDY # >C64_M1
         +caml_JSR_BASROM C64_FADD
+        JMP caml_float_alloc_result
+}
+
+;; erf, erfc auxiliary: macros, caml_erf__cpos (FAC := erfc(FAC), FAC > 0) and data
+!ifdef caml_AUX__caml_erf {
+!macro caml_erf_arg .tpl {              ;ARG := float .tpl; return .A = FAC exp
+        LDA # <.tpl
+        STA caml_float_loadARG__addr
+        LDA # >.tpl
+        STA caml_float_loadARG__addr + 1
+        JSR caml_float_loadARG
+}
+!macro caml_erf_fac .tpl {              ;FAC := float .tpl
+        LDA # <.tpl
+        STA caml_float_loadFAC__addr
+        LDA # >.tpl
+        STA caml_float_loadFAC__addr + 1
+        JSR caml_float_loadFAC
+}
+!macro caml_erf_poly .tab, .len, .rom { ;FAC := polynomial in FAC
+        LDX # .len - 1
+-       LDA .tab,X
+        STA C64_TBUFFR,X
+        DEX
+        BPL -
+        LDA # <C64_TBUFFR
+        LDY # >C64_TBUFFR
+        +caml_JSR_BASROM .rom
+}
+caml_erf__cpos
+        LDX # <caml_erf__z              ;Z := z
+        LDY # >caml_erf__z
+        +caml_JSR_BASROM C64_MOVMF
+        +caml_erf_arg Ft_HALF + caml_float_ret_tpl__tab
+        +caml_JSR_BASROM C64_FMULT      ;FAC := z / 2
+        +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
+        +caml_JSR_BASROM C64_FADDT      ;FAC := 1 + z / 2
+        +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
+        +caml_JSR_BASROM C64_FDIVT      ;FAC := t = 1 / (1 + z / 2)
+        LDX # <caml_erf__t              ;T := t
+        LDY # >caml_erf__t
+        +caml_JSR_BASROM C64_MOVMF
+        +caml_erf_poly @tab, 51, C64_POLY2
+        LDX # <caml_erf__p              ;P := P(t)
+        LDY # >caml_erf__p
+        +caml_JSR_BASROM C64_MOVMF
+        +caml_erf_fac caml_erf__z
+        +caml_erf_arg caml_erf__z
+        +caml_JSR_BASROM C64_FMULT      ;FAC := z^2
+        +caml_erf_arg caml_erf__p
+        +caml_JSR_BASROM C64_FSUBT      ;FAC := P(t) - z^2
+        +caml_JSR_BASROM C64_EXP
+        +caml_erf_arg caml_erf__t
+        +caml_JSR_BASROM C64_FMULT      ;FAC := t * exp(P(t) - z^2)
+        RTS
+@tab
+        !byte 9                                  ;degree
+        !byte $7E, $2E, $F9, $45, $7C                ;c9 = +0.17087277
+        !byte $80, $D2, $78, $91, $8C                ;c8 = -0.82215223
+        !byte $81, $3E, $87, $B0, $23                ;c7 = +1.48851587
+        !byte $81, $91, $4E, $5D, $30                ;c6 = -1.13520398
+        !byte $7F, $0E, $C7, $CB, $B1                ;c5 = +0.27886807
+        !byte $7E, $BE, $C2, $4C, $15                ;c4 = -0.18628806
+        !byte $7D, $46, $36, $C8, $BF                ;c3 = +0.09678418
+        !byte $7F, $3F, $88, $FB, $3C                ;c2 = +0.37409196
+        !byte $81, $00, $00, $C6, $A4                ;c1 = +1.00002368
+        !byte $81, $A1, $FC, $4E, $04                ;c0 = -1.26551223
+caml_erf__sgn   !byte 0                 ;sign byte of the argument
+caml_erf__z     !byte 0, 0, 0, 0, 0, 0  ;floats: 5 bytes + flag byte (finite)
+caml_erf__t     !byte 0, 0, 0, 0, 0, 0
+caml_erf__p     !byte 0, 0, 0, 0, 0, 0
+}
+
+;; erf, erfc: Chebyshev fit (Numerical Recipes, erfcc) of erfc(z), z >= 0, with
+;; fractional error < 1.2e-7: erfc(z) = t * exp(P(t) - z^2), t = 1/(1 + z/2),
+;; P a polynomial of degree 9 (ROM POLY2); for |x| < 0.5, erf is the Maclaurin
+;; series x * Q(x^2), Q of degree 7 (ROM POLY1), since 1 - erfc would lose
+;; digits. erf(-x) = -erf(x), erfc(-x) = 2 - erfc(x). Only the exponent of |x|
+;; is compared with the thresholds. Results: erf 1 for |x| >= 8, erfc 0 for
+;; x >= 16 and 2 for x <= -8 (the true values differ by less than 1e-29).
+;; The ROM reads the polynomial tables from the cassette buffer, where they
+;; are copied (they may lie under the BASIC ROM).
+!ifdef caml_PRIM__caml_erf_float {
+caml_erf_float
+        JSR caml_float_unop
+        BCC +
+        LDX # Fu_ERF
+        JMP caml_float_special1
++       LDX # Fo_EXP                    ;(never overflows, but be safe)
+        STX caml_float_overflow__op
+        LDA C64_FAC                     ;FAC exponent
+        BNE +
+        LDA # Ft_ZERO                   ;erf(0) = 0
+        JMP caml_float_ret_tpl
++       LDA C64_FAC + 5
+        STA caml_erf__sgn
+        LSR C64_FAC + 5                 ;FAC := abs(FAC)
+        LDA C64_FAC
+        CMP # $80
+        BCC @ser                        ;|x| < 0.5
+        CMP # $84
+        BCS @one                        ;|x| >= 8
+        JSR caml_erf__cpos              ;FAC := erfc(|x|)
+        +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
+        +caml_JSR_BASROM C64_FSUBT      ;FAC := 1 - FAC
+        JMP @sign
+@ser    +caml_erf_poly @sertab, 41, C64_POLY1
+        JMP @sign
+@one    +caml_erf_fac Ft_ONE + caml_float_ret_tpl__tab
+@sign   LDA caml_erf__sgn
+        BPL +
+        +caml_JSR_BASROM C64_NEGOP
++       JMP caml_float_alloc_result
+@sertab
+        !byte 7                                  ;degree in x^2
+        !byte $70, $FA, $69, $2E, $1F                ;x^14: -0.0000149257
+        !byte $73, $7C, $D1, $93, $7D                ;x^12: +0.0001205533
+        !byte $76, $E0, $16, $DA, $00                ;x^10: -0.0008548327
+        !byte $79, $2B, $2D, $E6, $87                ;x^8: +0.0052239776
+        !byte $7B, $DC, $16, $71, $89                ;x^6: -0.0268661706
+        !byte $7D, $67, $17, $90, $D0                ;x^4: +0.1128379167
+        !byte $7F, $C0, $93, $A3, $58                ;x^2: -0.3761263890
+        !byte $81, $10, $6E, $BA, $82                ;x^0: +1.1283791671
+}
+
+!ifdef caml_PRIM__caml_erfc_float {
+caml_erfc_float
+        JSR caml_float_unop
+        BCC +
+        LDX # Fu_ERFC
+        JMP caml_float_special1
++       LDX # Fo_EXP
+        STX caml_float_overflow__op
+        LDA C64_FAC
+        BNE +
+        LDA # Ft_ONE                    ;erfc(0) = 1
+        JMP caml_float_ret_tpl
++       LDA C64_FAC + 5
+        STA caml_erf__sgn
+        LSR C64_FAC + 5                 ;FAC := abs(FAC)
+        LDA caml_erf__sgn
+        BMI @neg
+        LDA C64_FAC
+        CMP # $85
+        BCC +                           ;x < 16
+        LDA # Ft_ZERO
+        JMP caml_float_ret_tpl
++       JSR caml_erf__cpos
+        JMP caml_float_alloc_result
+@neg    LDA C64_FAC
+        CMP # $84
+        BCC +                           ;|x| < 8
+        LDA # Ft_TWO
+        JMP caml_float_ret_tpl
++       JSR caml_erf__cpos
+        +caml_erf_arg Ft_TWO + caml_float_ret_tpl__tab
+        +caml_JSR_BASROM C64_FSUBT      ;FAC := 2 - FAC
         JMP caml_float_alloc_result
 }
 
@@ -428,6 +590,231 @@ caml_copysign_float
         BCC @tpl
         LDA # Ft_NINF
 @tpl    JMP caml_float_ret_tpl
+}
+
+!ifdef caml_PRIM__caml_nextafter_float {
+caml_nextafter_float
+        ;; the float after ACCU in the direction of SP[0]: add or subtract 1 to
+        ;; the 32 bit mantissa, with carry (borrow) into the exponent. There are
+        ;; no denormals: the neighbour of the smallest float is 0, and 0 and
+        ;; infinity have the neighbours given below. Work on copies of the
+        ;; operands, then allocate the result with caml_float_ret_tpl.
+@NX     = caml_nextafter__x             ;the copy of ACCU: packed float and flag
+@NY     = caml_nextafter__y             ;the copy of SP[0]
+@SGN    = TMP + 2
+        LDY # 5
+-       LDA (ACCU),Y
+        STA @NX,Y
+        DEY
+        BPL -
+        LDY # 0
+        LDA (SP),Y
+        STA TMP
+        INY
+        LDA (SP),Y
+        STA TMP + 1
+        LDY # 5
+-       LDA (TMP),Y
+        STA @NY,Y
+        DEY
+        BPL -
+        LDA @NX + 5
+        CMP # Fl_nan
+        BEQ @nan
+        LDA @NY + 5
+        CMP # Fl_nan
+        BEQ @nan
+        ;; compare x with y: A = 1 if x > y, $FF if x < y, 0 if x = y
+        LDA @NX
+        BEQ @xz
+        LDA @NY
+        BEQ @yz
+        LDA @NX + 1
+        EOR @NY + 1
+        BMI @dsign                      ;the signs are different
+        JSR @magcmp                     ;same sign: compare the magnitudes
+        BEQ @equal
+        LDX @NX + 1
+        BPL @dir
+        EOR # $FE                       ;negative numbers: reverse (1 <-> $FF)
+        BNE @dir
+@xz     LDA @NY                         ;x = 0
+        BEQ @equal
+        LDA @NY + 1                     ; x < y iff y > 0
+        BPL @xlt
+        BMI @xgt
+@dsign  LDA @NX + 1                     ;x > y iff x > 0
+        BPL @xgt
+        BMI @xlt
+@yz     LDA @NX + 1                     ;y = 0: x > y iff x > 0
+        BPL @xgt
+@xlt    LDA # $FF
+        BNE @dir
+@xgt    LDA # 1
+        BNE @dir
+@nan    LDA # Ft_NAN
+        JMP caml_float_ret_tpl
+@equal  LDY # 5                         ;x = y: the result is y
+-       LDA @NY,Y
+        STA caml_nextafter__res,Y
+        DEY
+        BPL -
+@ret    LDA # Ft_RES
+        JMP caml_float_ret_tpl
+        ;; direction: A = $FF (towards +) or 1 (towards -)
+@dir    TAX
+        LDA @NX
+        BNE @nz
+        ;; x = 0: the result is the smallest float with the sign of the direction
+        LDA # 1
+        STA caml_nextafter__res
+        LDA # 0
+        STA caml_nextafter__res + 2
+        STA caml_nextafter__res + 3
+        STA caml_nextafter__res + 4
+        STA caml_nextafter__res + 5
+        CPX # 2                         ;C = 1 if towards +
+        ROR                             ;bit 7 = C
+        EOR # $80                       ;sign: 1 if towards -
+        STA caml_nextafter__res + 1
+        JMP @ret
+@nz     LDA @NX + 1
+        AND # $80
+        STA @SGN
+        BMI @neg
+        CPX # $FF                       ;x > 0: towards + increments the magnitude
+        BEQ @inc
+        BNE @dec
+@neg    CPX # $FF                       ;x < 0: towards + decrements it
+        BEQ @dec
+        ;; increment the magnitude of x
+@inc    INC @NX + 4
+        BEQ ++
+        JMP @fin
+++
+        INC @NX + 3
+        BEQ ++
+        JMP @fin
+++
+        INC @NX + 2
+        BEQ ++
+        JMP @fin
+++
+        LDA @NX + 1
+        AND # $7F
+        CLC
+        ADC # 1
+        CMP # $80
+        BEQ @expup
+        ORA @SGN
+        STA @NX + 1
+        BEQ ++
+        JMP @fin
+++
+@expup  LDA @SGN                        ;the mantissa overflows: it becomes 1.0
+        STA @NX + 1
+        INC @NX                         ; and the exponent is incremented
+        BEQ ++
+        JMP @fin
+++
+        LDA # Ft_PINF                   ;exponent overflow: +-infinity
+        BIT @SGN
+        BPL +
+        LDA # Ft_NINF
++       JMP caml_float_ret_tpl
+        ;; decrement the magnitude of x
+@dec    LDA @NX + 5
+        BEQ @finite
+        LDA # 0                         ;+-infinity --> the largest float (same
+        STA @NX + 5                     ; bytes)
+        BNE ++
+        JMP @fin
+++
+@finite LDA @NX + 4
+        BEQ +
+        DEC @NX + 4
+        JMP @fin
++       LDA @NX + 3
+        BEQ +
+        DEC @NX + 3
+        LDA # $FF
+        STA @NX + 4
+        BEQ ++
+        JMP @fin
+++
++       LDA @NX + 2
+        BEQ +
+        DEC @NX + 2
+        LDA # $FF
+        STA @NX + 3
+        STA @NX + 4
+        BEQ ++
+        JMP @fin
+++
++       LDA @NX + 1
+        AND # $7F
+        BEQ @expdn
+        DEC @NX + 1
+        JMP @ff
+@expdn  DEC @NX                         ;mantissa 1.0 - 1 = 0.111..1, exponent - 1
+        BNE +
+        LDA # Ft_ZERO                   ;exponent underflow: 0
+        JMP caml_float_ret_tpl
++       LDA @NX + 1
+        ORA # $7F
+        STA @NX + 1
+@ff     LDA # $FF
+        STA @NX + 2
+        STA @NX + 3
+        STA @NX + 4
+@fin    LDY # 5
+-       LDA @NX,Y
+        STA caml_nextafter__res,Y
+        DEY
+        BPL -
+        JMP @ret
+        ;; compare the magnitudes of x and y: A = 1, $FF, 0 (and flag .Z)
+@magcmp LDA @NX
+        CMP @NY
+        BNE @mc
+        LDA @NX + 1
+        AND # $7F
+        STA TMP + 3
+        LDA @NY + 1
+        AND # $7F
+        CMP TMP + 3
+        BEQ +
+        BCS @mclt                       ;y > x
+        BCC @mcgt
++       LDA @NX + 2
+        CMP @NY + 2
+        BNE @mc
+        LDA @NX + 3
+        CMP @NY + 3
+        BNE @mc
+        LDA @NX + 4
+        CMP @NY + 4
+        BNE @mc
+        LDA @NX + 5                     ;the infinity is greater than the largest
+        BEQ +                           ; float
+        LDA # 1
++       STA TMP + 3
+        LDA @NY + 5
+        BEQ +
+        LDA # 1
++       CMP TMP + 3                     ;y vs x
+        BEQ @mcz
+        BCS @mclt
+@mcgt   LDA # 1
+        RTS
+@mc     LDA # 1                         ;(C = 1 if x >= y)
+        BCS @mcr
+@mclt   LDA # $FF
+@mcr    RTS
+@mcz    LDA # 0
+        RTS
+caml_nextafter__x       !byte 0, 0, 0, 0, 0, 0
+caml_nextafter__y       !byte 0, 0, 0, 0, 0, 0
 }
 
 !ifdef caml_PRIM__caml_float_of_string {
@@ -910,6 +1297,10 @@ caml_float_ret_tpl__tab
         !byte $FF, $7F, $FF, $FF, $FF, Fl_pinf  ;Ft_PINF +infinity
         !byte $FF, $FF, $FF, $FF, $FF, Fl_ninf  ;Ft_NINF -infinity
         !byte $00, $00, $00, $00, $00, Fl_nan   ;Ft_NAN  nan
+        !byte $82, $00, $00, $00, $00, $00      ;Ft_TWO  2.0
+        !byte $80, $00, $00, $00, $00, $00      ;Ft_HALF 0.5
+caml_nextafter__res
+        !byte $00, $00, $00, $00, $00, $00      ;Ft_RES  scratch
 }
 
 ;; Unary operation on a special float: .X = Fu_* (operation * 3), ACCU = float
@@ -941,6 +1332,8 @@ caml_float_special1__tab                        ;+inf    -inf    nan
         !byte Ft_NAN,  Ft_NAN,  Ft_NAN          ;sin, cos, tan
         !byte Ft_PIH,  Ft_NPIH, Ft_NAN          ;atan
         !byte Ft_PINF, Ft_NINF, Ft_NAN          ;floor, ceil
+        !byte Ft_ONE,  Ft_M1,   Ft_NAN          ;erf
+        !byte Ft_ZERO, Ft_TWO,  Ft_NAN          ;erfc
 }
 
 ;; Binary operation, at least one operand being special: .X = Fb_*,

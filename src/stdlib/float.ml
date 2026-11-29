@@ -166,12 +166,10 @@ let acosh = Stdlib.acosh
 let asinh = Stdlib.asinh
 let atanh = Stdlib.atanh
 (* ++*)
-(*-- ################     DA FARE    ##############
 external erf : float -> float = "caml_erf_float" "caml_erf"
   [@@unboxed] [@@noalloc]
 external erfc : float -> float = "caml_erfc_float" "caml_erfc"
   [@@unboxed] [@@noalloc]
---*)
 (*--
 external trunc : float -> float = "caml_trunc_float" "caml_trunc"
   [@@unboxed] [@@noalloc]
@@ -195,13 +193,11 @@ let round x = match sign x with
 
 let is_integer x = x = trunc x && is_finite x
 
-(*-- ################     DA FARE    ##############
 external next_after : float -> float -> float
   = "caml_nextafter_float" "caml_nextafter" [@@unboxed] [@@noalloc]
 
 let succ x = next_after x infinity
 let pred x = next_after x neg_infinity
---*)
 
 external copy_sign : float -> float -> float
                   = "caml_copysign_float" "caml_copysign"

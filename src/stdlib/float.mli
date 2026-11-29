@@ -116,7 +116,6 @@ val rem : float -> float -> float
     value is [a -. n *. b], where [n] is the quotient [a /. b] rounded towards
     zero to an integer. *)
 
-(*-- ################     DA FARE    ##############
 val succ : float -> float
 (** [succ x] returns the floating point number right after [x] i.e.,
    the smallest floating-point number greater than [x].  See also
@@ -128,7 +127,6 @@ val pred : float -> float
    the greatest floating-point number smaller than [x].  See also
    {!next_after}.
    @since 4.08.0 *)
---*)
    
 external abs : float -> float = "%absfloat"
 (** [abs f] returns the absolute value of [f]. *)
@@ -402,11 +400,11 @@ val atanh : float -> float
 
     @since 4.13.0
 *)
-(*-- ################     DA FARE    ##############
 external erf : float -> float = "caml_erf_float" "caml_erf"
   [@@unboxed] [@@noalloc]
 (** Error function.  The argument ranges over the entire real line.
     The result is always within [[-1.0, 1.0]].
+    The absolute error is below [2e-7].
 
     @since 4.13.0
 *)
@@ -415,11 +413,11 @@ external erfc : float -> float = "caml_erfc_float" "caml_erfc"
   [@@unboxed] [@@noalloc]
 (** Complementary error function ([erfc x = 1 - erf x]).
     The argument ranges over the entire real line.
-    The result is always within [[-1.0, 1.0]].
+    The result is always within [[0.0, 2.0]].
+    The relative error is below [3e-7], also for large [x].
 
     @since 4.13.0
 *)
---*)
 (*-- external trunc : float -> float = "caml_trunc_float" "caml_trunc"
                                     [@@unboxed] [@@noalloc] --*)
 (*++ *)
@@ -458,7 +456,6 @@ external floor : float -> float = "caml_floor_float" "floor"
     equal to [f].
     The result is returned as a float. *)
 
-(*-- ################     DA FARE    ##############
 external next_after : float -> float -> float
   = "caml_nextafter_float" "caml_nextafter" [@@unboxed] [@@noalloc]
 (** [next_after x y] returns the next representable floating-point
@@ -468,12 +465,11 @@ external next_after : float -> float -> float
    If [x] equals [y], the function returns [y].  If [x] or [y] is
    [nan], a [nan] is returned.
    Note that [next_after max_float infinity = infinity] and that
-   [next_after 0. infinity] is the smallest denormalized positive number.
-   If [x] is the smallest denormalized positive number,
-   [next_after x 0. = 0.]
+   [next_after 0. infinity] is the smallest positive number
+   (there are no denormalized numbers on the C64).
+   If [x] is the smallest positive number, [next_after x 0. = 0.]
 
    @since 4.08.0 *)
---*)
 
 external copy_sign : float -> float -> float
   = "caml_copysign_float" "caml_copysign"
