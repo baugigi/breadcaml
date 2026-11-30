@@ -276,6 +276,8 @@ C64_FADDH       = $B849 ;Add .5 to FAC
 C64_SIGN        = $BC2B ;Sets flags N,Z depending on whether FAC is 0, + or -.
 C64_ABS         = $BC58 ;Perform the ABS function on the float in FAC
 C64_INT         = $BCCC ;Perform the INT function on the float in FAC
+C64_FACINC      = $B96F ;Increment FAC mantissa, no carry into the exponent.
+                        ; FACHO = 0 afterwards only if the mantissa overflowed.
 C64_FCOMP       = $BC5B ;Compare FAC and MEM (Y:A). A = 0 (=), 1 (>), -1 (<).
         ;; Type Conversion
 C64_FOUT        = $BDDD ;Convert float in FAC to a string at $100 (also in Y:A)

@@ -74,7 +74,6 @@ Ft_NINF = 36                            ;-infinity
 Ft_NAN  = 42                            ;nan
 Ft_TWO  = 48                            ;2.0
 Ft_HALF = 54                            ;0.5
-Ft_RES  = 60                            ;(scratch: result of caml_nextafter_float)
 
 ;; Unary operations: index * 3 in the table caml_float_special1__tab
 Fu_NEG   = 0
@@ -553,225 +552,78 @@ caml_copysign_float
 
 !ifdef caml_PRIM__caml_nextafter_float {
 caml_nextafter_float
-        ;; the float after ACCU in the direction of SP[0]: add or subtract 1 to
-        ;; the 32 bit mantissa, with carry (borrow) into the exponent. There are
-        ;; no denormals: the neighbour of the smallest float is 0, and 0 and
-        ;; infinity have the neighbours given below. Work on copies of the
-        ;; operands, then allocate the result with caml_float_ret_tpl.
-@NX     = caml_nextafter__x             ;the copy of ACCU: packed float and flag
-@NY     = caml_nextafter__y             ;the copy of SP[0]
-@SGN    = TMP + 2
-        LDY # 5
--       LDA (ACCU),Y
-        STA @NX,Y
-        DEY
-        BPL -
+        ;; The float after ACCU (x) in the direction of SP[0] (y): +-1 on the
+        ;; mantissa of FAC: the ROM routine for +1, a borrow loop for -1.
+        ;; There are no denormals: the neighbour of the smallest float is 0. Infinities are treated as the largest floats.
+        JSR caml_float_unop             ;FAC := x
+        CMP # Fl_nan
+        BEQ @nan
         LDY # 0
         LDA (SP),Y
         STA TMP
         INY
         LDA (SP),Y
-        STA TMP + 1
-        LDY # 5
--       LDA (TMP),Y
-        STA @NY,Y
-        DEY
-        BPL -
-        LDA @NX + 5
+        STA TMP + 1                     ;(TMP) = y
+        LDY # Float_flag
+        LDA (TMP),Y
         CMP # Fl_nan
-        BEQ @nan
-        LDA @NY + 5
-        CMP # Fl_nan
-        BEQ @nan
-        ;; compare x with y: A = 1 if x > y, $FF if x < y, 0 if x = y
-        LDA @NX
-        BEQ @xz
-        LDA @NY
-        BEQ @yz
-        LDA @NX + 1
-        EOR @NY + 1
-        BMI @dsign                      ;the signs are different
-        JSR @magcmp                     ;same sign: compare the magnitudes
-        BEQ @equal
-        LDX @NX + 1
-        BPL @dir
-        EOR # $FE                       ;negative numbers: reverse (1 <-> $FF)
-        BNE @dir
-@xz     LDA @NY                         ;x = 0
-        BEQ @equal
-        LDA @NY + 1                     ; x < y iff y > 0
-        BPL @xlt
-        BMI @xgt
-@dsign  LDA @NX + 1                     ;x > y iff x > 0
-        BPL @xgt
-        BMI @xlt
-@yz     LDA @NX + 1                     ;y = 0: x > y iff x > 0
-        BPL @xgt
-@xlt    LDA # $FF
-        BNE @dir
-@xgt    LDA # 1
-        BNE @dir
+        BNE +
 @nan    LDA # Ft_NAN
         JMP caml_float_ret_tpl
-@equal  LDY # 5                         ;x = y: the result is y
--       LDA @NY,Y
-        STA caml_nextafter__res,Y
-        DEY
-        BPL -
-@ret    LDA # Ft_RES
-        JMP caml_float_ret_tpl
-        ;; direction: A = $FF (towards +) or 1 (towards -)
-@dir    TAX
-        LDA @NX
-        BNE @nz
-        ;; x = 0: the result is the smallest float with the sign of the direction
-        LDA # 1
-        STA caml_nextafter__res
-        LDA # 0
-        STA caml_nextafter__res + 2
-        STA caml_nextafter__res + 3
-        STA caml_nextafter__res + 4
-        STA caml_nextafter__res + 5
-        CPX # 2                         ;C = 1 if towards +
-        ROR                             ;bit 7 = C
-        EOR # $80                       ;sign: 1 if towards -
-        STA caml_nextafter__res + 1
-        JMP @ret
-@nz     LDA @NX + 1
-        AND # $80
-        STA @SGN
-        BMI @neg
-        CPX # $FF                       ;x > 0: towards + increments the magnitude
-        BEQ @inc
-        BNE @dec
-@neg    CPX # $FF                       ;x < 0: towards + decrements it
-        BEQ @dec
-        ;; increment the magnitude of x
-@inc    INC @NX + 4
-        BEQ ++
-        JMP @fin
-++
-        INC @NX + 3
-        BEQ ++
-        JMP @fin
-++
-        INC @NX + 2
-        BEQ ++
-        JMP @fin
-++
-        LDA @NX + 1
-        AND # $7F
-        CLC
-        ADC # 1
-        CMP # $80
-        BEQ @expup
-        ORA @SGN
-        STA @NX + 1
-        BEQ ++
-        JMP @fin
-++
-@expup  LDA @SGN                        ;the mantissa overflows: it becomes 1.0
-        STA @NX + 1
-        INC @NX                         ; and the exponent is incremented
-        BEQ ++
-        JMP @fin
-++
-        LDA # Ft_PINF                   ;exponent overflow: +-infinity
-        BIT @SGN
-        BPL +
-        LDA # Ft_NINF
-+       JMP caml_float_ret_tpl
-        ;; decrement the magnitude of x
-@dec    LDA @NX + 5
-        BEQ @finite
-        LDA # 0                         ;+-infinity --> the largest float (same
-        STA @NX + 5                     ; bytes)
-        BNE ++
-        JMP @fin
-++
-@finite LDA @NX + 4
-        BEQ +
-        DEC @NX + 4
-        JMP @fin
-+       LDA @NX + 3
-        BEQ +
-        DEC @NX + 3
-        LDA # $FF
-        STA @NX + 4
-        BEQ ++
-        JMP @fin
-++
-+       LDA @NX + 2
-        BEQ +
-        DEC @NX + 2
-        LDA # $FF
-        STA @NX + 3
-        STA @NX + 4
-        BEQ ++
-        JMP @fin
-++
-+       LDA @NX + 1
-        AND # $7F
-        BEQ @expdn
-        DEC @NX + 1
-        JMP @ff
-@expdn  DEC @NX                         ;mantissa 1.0 - 1 = 0.111..1, exponent - 1
++       LDA TMP
+        LDY TMP + 1
+        +caml_JSR_BASROM C64_FCOMP      ;.A = 0, 1, $FF if x = y, x > y, x < y
+        TAX
         BNE +
+        LDA TMP                         ;x = y: the result is y
+        STA BLK
+        LDA TMP + 1
+        STA BLK + 1
+        LDY # 0
+        JMP caml_load_newblk
++       LDA C64_FAC                     ;FAC exponent: 0 <=> x = 0
+        BNE @nz
+        LDA # 1                         ;x = 0: the smallest float, positive if
+        STA C64_FAC                     ; x < y
+        LDA # $80
+        STA C64_FACHO
+        LDA # 0
+        STA C64_FACHO + 1
+        STA C64_FACHO + 2
+        STA C64_FACHO + 3
+        TXA
+        EOR # $FF
+        STA C64_FACSGN
+        JMP @fin
+@nz     TXA
+        EOR C64_FACSGN
+        BPL @dec                        ;increase the magnitude if x < y, x > 0
+        +caml_JSR_BASROM C64_FACINC     ; or x > y, x < 0
+        LDA C64_FACHO
+        BNE @fin
+        LDA # $80                       ;carry: mantissa := 1.0, exponent + 1
+        STA C64_FACHO
+        INC C64_FAC
+        BNE @fin                        ;(always)
+@dec    LDY # Float_flag                ;x = +-infinity: the result is +-the
+        LDA (ACCU),Y                    ; largest float (the same bytes)
+        BNE @fin
+        LDX # 3                         ;m - 1, with borrow
+-       DEC C64_FACHO,X
+        LDA C64_FACHO,X
+        CMP # $FF
+        BNE +
+        DEX
+        BPL -                           ;(always: FACHO has bit 7 set)
++       LDA C64_FACHO
+        BMI @fin
+        ORA # $80                       ;m = 1.0: 0.111..1, exponent - 1
+        STA C64_FACHO
+        DEC C64_FAC
+        BNE @fin
         LDA # Ft_ZERO                   ;exponent underflow: 0
         JMP caml_float_ret_tpl
-+       LDA @NX + 1
-        ORA # $7F
-        STA @NX + 1
-@ff     LDA # $FF
-        STA @NX + 2
-        STA @NX + 3
-        STA @NX + 4
-@fin    LDY # 5
--       LDA @NX,Y
-        STA caml_nextafter__res,Y
-        DEY
-        BPL -
-        JMP @ret
-        ;; compare the magnitudes of x and y: A = 1, $FF, 0 (and flag .Z)
-@magcmp LDA @NX
-        CMP @NY
-        BNE @mc
-        LDA @NX + 1
-        AND # $7F
-        STA TMP + 3
-        LDA @NY + 1
-        AND # $7F
-        CMP TMP + 3
-        BEQ +
-        BCS @mclt                       ;y > x
-        BCC @mcgt
-+       LDA @NX + 2
-        CMP @NY + 2
-        BNE @mc
-        LDA @NX + 3
-        CMP @NY + 3
-        BNE @mc
-        LDA @NX + 4
-        CMP @NY + 4
-        BNE @mc
-        LDA @NX + 5                     ;the infinity is greater than the largest
-        BEQ +                           ; float
-        LDA # 1
-+       STA TMP + 3
-        LDA @NY + 5
-        BEQ +
-        LDA # 1
-+       CMP TMP + 3                     ;y vs x
-        BEQ @mcz
-        BCS @mclt
-@mcgt   LDA # 1
-        RTS
-@mc     LDA # 1                         ;(C = 1 if x >= y)
-        BCS @mcr
-@mclt   LDA # $FF
-@mcr    RTS
-@mcz    LDA # 0
-        RTS
+@fin    JMP caml_float_alloc_result
 }
 
 !ifdef caml_PRIM__caml_float_of_string {

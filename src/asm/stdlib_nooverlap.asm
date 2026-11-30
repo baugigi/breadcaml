@@ -43,10 +43,6 @@ caml_float_ret_tpl__tab
         !byte $00, $00, $00, $00, $00, Fl_nan   ;Ft_NAN  nan
         !byte $82, $00, $00, $00, $00, $00      ;Ft_TWO  2.0
         !byte $80, $00, $00, $00, $00, $00      ;Ft_HALF 0.5
-  !ifdef caml_PRIM__caml_nextafter_float {      ;must follow the table:
-caml_nextafter__res                             ; template Ft_RES (scratch)
-        !byte $00, $00, $00, $00, $00, $00      ;Ft_RES
-  }
 }
 
 !ifdef caml_AUX__caml_float_special1 {
@@ -73,11 +69,6 @@ caml_float_overflow__op
 !ifdef caml_PRIM__caml_log10_float {
 caml_log10__ln10m1
         !h 7f 5e 5b d8 a9               ;(ln 10)^-1
-}
-
-!ifdef caml_PRIM__caml_nextafter_float {
-caml_nextafter__x       !byte 0, 0, 0, 0, 0, 0  ;copy of x: 5 bytes + flag
-caml_nextafter__y       !byte 0, 0, 0, 0, 0, 0  ;copy of y
 }
 
 ;; erf, erfc: ROM POLY tables (degree, then degree + 1 coefficients, highest
