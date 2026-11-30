@@ -1653,12 +1653,13 @@ let string_of_formatting_lit formatting_lit = match formatting_lit with
 
 let unsupported () = invalid_arg "Printf: unsupported conversion"
 
-(* The numeric strings of the C64 begin with a space instead of the sign '+'. *)
+(* The strings of the floats of the C64 begin with a space instead of the
+   sign '+'. *)
 let strip_space s =
   if String.length s > 0 && String.unsafe_get s 0 = ' '
   then String.sub s 1 (String.length s - 1) else s
 
-let dec n = strip_space (string_of_int n)
+let dec n = string_of_int n
 
 (* Convert an integer to a string according to a conversion. *)
 let convert_int iconv n =

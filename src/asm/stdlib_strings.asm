@@ -341,15 +341,13 @@ caml_nonstd_string_of_float
 !ifdef caml_PRIM__caml_nonstd_string_of_int {
 caml_nonstd_string_of_int
         ;; Stdlib.string_of_int
-        ;; Convert an int to string, using the C64 format: first char for sign
-        ;; (space if positive, minus if negative), followed by 5 digit max and
-        ;; no non-significative zeroes.
+        ;; Convert an int to string: a '-' for negative numbers, followed by 5
+        ;; digits max and no non-significative zeroes.
 @DGT    = TMP
 @SKIPZ  = TMP + 1
         LDA # String_tag                ;Max len is 4 words:
         LDX # 4                         ;|'-','1'|'6','3'|'8','3'|\0,\1|
         JSR caml_alloc                  ;Allocate string, addr in BLK
-        LDA # ' '                       ;Positive numbers start with ' '
         BIT ACCU + 1
         BPL +
         SEC                             ;If value is negative,
@@ -360,9 +358,9 @@ caml_nonstd_string_of_int
         SBC ACCU + 1
         STA ACCU + 1
         LDA # '-'                       ; and put a '-' into the string
-+       STA (BLK),Y
+        STA (BLK),Y
         INY
-        LSR ACCU + 1                    ;Get rid of trailing 1
++       LSR ACCU + 1                    ;Get rid of trailing 1
         ROR ACCU
         LDA # '0'                       ;Set SKIPZ flag to '0' (=ignore
         STA @SKIPZ                      ; all initial zeroes)

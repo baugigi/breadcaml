@@ -71,5 +71,10 @@ external int_of_string : string -> int = "caml_int_of_string"
 let of_string s = try Some (int_of_string s) with Failure _ -> None
 *)
 
+(*--
 external format_int : string -> int -> string = "caml_format_int"
 let to_string x = format_int "%d" x
+--*)
+(*++ *)
+let to_string = Stdlib.string_of_int
+(* ++*)

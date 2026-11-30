@@ -858,10 +858,7 @@ val bool_of_string : string -> bool
 
 (*-- val string_of_int : int -> string --*)
 (*++ *) external string_of_int: int -> string = "caml_nonstd_string_of_int" (* ++*)
-(** Return the string representation of an integer, in decimal.
- 
-    {i {b BreadCaml Note} Uses the C64 BASIC v2 representation of numbers.}
-*)
+(** Return the string representation of an integer, in decimal. *)
 
 val int_of_string_opt: string -> int option
 (** Convert the given string to an integer.
