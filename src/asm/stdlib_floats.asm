@@ -179,9 +179,10 @@ caml_expm1_float
 @fin    LDX # Fo_EXP                    ;(overflow: +infinity)
         STX caml_float_overflow__op
         +caml_JSR_BASROM C64_EXP
-        LDA # <C64_M1
-        LDY # >C64_M1
-        +caml_JSR_BASROM C64_FADD
+        LDA # <C64_ONE                  ;FAC := 1 - e^x, then change its sign
+        LDY # >C64_ONE                  ; (there is no -1.0 float in the ROM:
+        +caml_JSR_BASROM C64_FSUB       ; C64_M1 is the 32-bit integer -1)
+        +caml_JSR_BASROM C64_NEGOP      ;FAC := e^x - 1
         JMP caml_float_alloc_result
 }
 

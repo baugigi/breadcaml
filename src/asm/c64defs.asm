@@ -294,10 +294,10 @@ C64_FADFLT      = $B8D2 ;Normalize value in FAC;(SEC(+)/CLC(-) needed before.)
         ;; Polynomials
 C64_POLY1       = $E043 ;[!] Evaluate a polynomial with odd powers only, for FAC
 C64_POLY2       = $E059 ;[!] Evaluate a polynomial with odd&even powers, for FAC
-        ;; Constants
+        ;; Constants: 5-byte floats (MFLPT, all with a "."), unless otherwise stated
 C64_PI          = $AEA8 ;constant  3.14159265   = pi
-C64_MININT      = $B1A5 ;constant -32768
-C64_ONE         = $B9BC ;constant  1
+C64_MININT      = $B1A5 ;constant -32768.
+C64_ONE         = $B9BC ;constant  1.
 C64_LOGPLY1     = $B9C2 ;constant  .434255942
 C64_LOGPLY2     = $B9C7 ;constant  .576584541
 C64_LOGPLY3     = $B9CC ;constant  .961800759
@@ -306,11 +306,14 @@ C64_SQRHALF     = $B9D6 ;constant  .707106781   = sqrt 0.5
 C64_SQR2        = $B9DB ;constant  1.41421356   = sqrt 2
 C64_MHALF       = $B9E0 ;constant -.5           = -1/2
 C64_LOG2        = $B9E5 ;constant  .693147181   = ln 2
-C64_TEN         = $BAF9 ;constant  10
+C64_TEN         = $BAF9 ;constant  10.
 C64_HMLNM01     = $BDB3 ;constant  99999999.9   (one hundred million -0.1)
-C64_1BLNM1      = $BDB8 ;constant  999999999    (one billion -1)
-C64_1BLN        = $BDBD ;constant  1000000000   (one billion)
+C64_1BLNM1      = $BDB8 ;constant  999999999.   (one billion -1)
+C64_1BLN        = $BDBD ;constant  1000000000.   (one billion)
 C64_HALF        = $BF11 ;constant  .5           = 1/2
+;; From C64_M100MLN to C64_1SEC the constants are NOT floats: they are 4-byte
+;; big-endian signed integers (int32), the divisors of the FOUT routine and the
+;; time units. Don't pass them to the routines that load FAC or ARG.
 C64_M100MLN     = $BF16 ;constant -100000000    (minus one hundred million)
 C64_10MLN       = $BF1A ;constant  10000000     (ten millions)
 C64_M1MLN       = $BF1E ;constant -1000000      (minus one million)
@@ -334,8 +337,8 @@ C64_EXPPLY4     = $BFD4 ;constant  9.61401701E-03
 C64_EXPPLY5     = $BFD9 ;constant  .0555051269
 C64_EXPPLY6     = $BFDE ;constant  .240226385
 C64_EXPPLY7     = $BFE3 ;constant  .693147186   = (ln 2)/2
-C64_EXPPLY8     = $BFE8 ;constant  1
-C64_RANDOM1     = $E08D ;constant  11879546
+C64_EXPPLY8     = $BFE8 ;constant  1.
+C64_RANDOM1     = $E08D ;constant  11879546.
 C64_RANDOM2     = $E092 ;constant  3.92767774E-08
 C64_PIHALF      = $E2E0 ;constant  1.57079633   = pi/2
 C64_TWOPI       = $E2E5 ;constant  6.28318531   = 2*pi
@@ -344,7 +347,7 @@ C64_SINPLY1     = $E2F0 ;constant -14.3813907
 C64_SINPLY2     = $E2F5 ;constant  42.0077971
 C64_SINPLY3     = $E2FA ;constant -76.7041703
 C64_SINPLY4     = $E2FF ;constant  81.6052237
-C64_SINPLY5     = $E304 ;constant -41.3147021
+C64_SINPLY5     = $E304 ;constant -41.3417021
 C64_SINPLY6     = $E309 ;constant  6.28318531   = 2*pi
 C64_ATNPLY1     = $E33F ;constant -6.84793912E-04
 C64_ATNPLY2     = $E344 ;constant  4.85094216E-03
@@ -357,7 +360,7 @@ C64_ATNPLY8     = $E362 ;constant  .110932413
 C64_ATNPLY9     = $E367 ;constant -.142839808
 C64_ATNPLYA     = $E36C ;constant  .19999912
 C64_ATNPLYB     = $E371 ;constant -.333333316
-C64_ATNPLYC     = $E376 ;constant 1
+C64_ATNPLYC     = $E376 ;constant 1.
 
         ;; Other BASIC & Kernal routines
 C64_QPLOP       = $A717 ;Print BASIC token from A
