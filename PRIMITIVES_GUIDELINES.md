@@ -463,8 +463,8 @@ without calling the ROM (`JMP caml_float_special1` / `caml_float_special2` for
 the standard operations, or its own code). Skeleton of a unary primitive:
 
 ```
-!ifdef caml_PRIM__caml_nonstd_my_exp {
-caml_nonstd_my_exp
+!ifdef caml_PRIM__my_exp {
+my_exp
         JSR caml_float_unop             ;FAC := ACCU; C=1 if inf or nan
         BCC @fin
         LDX # Fu_EXP                    ;special value: standard behaviour of exp
@@ -611,6 +611,88 @@ exit code in `C64_SAREG/C64_SXREG`, restore the CPU stack pointer
 (`LDX caml_hw_stack_ptr : TXS`) and `JMP caml_end`. Do the same for a primitive
 that must abandon the current computation; anything left on the hardware stack
 is discarded.
+
+## 10. Symbol namespace
+
+The runtime, the libraries and the compiler-generated code are assembled
+together with your primitive in a single ACME symbol space. A symbol of yours
+that has the same name as one of the following is either a hard "Symbol already
+defined" error or, worse, a silent redefinition (`!set`, `=` in another pass).
+Keep your symbols out of these names.
+
+**Zero-page registers of the abstract machine (ZAM2)**
+
+| Symbol | Address | Meaning |
+|---|---|---|
+| `ACCU` | `C64_FREKZP` (`$FB-$FC`) | accumulator |
+| `SP` | `C64_FREKZP + 2` (`$FD-$FE`) | Caml stack pointer |
+| `XARGS` | `C64_UNUSZP` (`$02`) | extra arguments |
+| `ENV` | `$2B-$2C` | environment / current closure |
+| `TRAPSP` | `$2D-$2E` | trap pointer |
+| `PC` | `$30-$31` | program counter (bytecode build only, `-Dcaml_INTERP`) |
+| `caml_interp_fetch` | `$2F-$3D` | fetch-execute loop, copied into zero page (bytecode build only) |
+
+**Other zero-page symbols**
+
+| Symbol | Address | Meaning |
+|---|---|---|
+| `GC` | `$3E-$46` | collector workspace (also used by `caml_alloc`) |
+| | `$47-$48` | used by `C64_FOUT` |
+| `HEAP` | `$49-$4A` | heap pointer |
+| `BLK` | `$4B-$4C` | new block (`caml_alloc`) |
+| `TMP` | `$4D` and up | scratch area towards the BASIC floating-point zone (see `stdlib_floats.asm`) |
+
+Every other zero-page name is a `C64_*` symbol of `c64defs.asm`. The whole
+`C64_*` namespace is reserved: if you need a hardware address that is missing,
+add it to `c64defs.asm` instead of defining it in your file.
+
+**Constants and macros of the runtime**
+
+* Integers: `Val_zero`, `Val_one`, `Val_false`, `Val_true`, `Val_unit`, and the
+  macro `Val_Int`.
+* Block tags and layout: `Abstract_tag`, `Closure_tag`, `Custom_tag`,
+  `Double_array_tag`, `Double_tag`, `Forward_tag`, `Infix_tag`, `Lazy_tag`,
+  `No_scan_tag`, `Object_tag`, `String_tag`, `Double_wosize`, `Float_flag`,
+  `Fl_nan`, `Fl_ninf`, `Fl_pinf`.
+* Standard exceptions, as the index to give to `+caml_raise`: `Out_of_memory`,
+  `Sys_error`, `Failure`, `Invalid_argument`, `End_of_file`, `Division_by_zero`,
+  `Not_found`, `Match_failure`, `Stack_overflow`, `Sys_blocked_io`,
+  `Assert_failure`, `Undef_rec_module`. Do not use these names for your own
+  symbols.
+* Float tables of `stdlib_floats.asm`: every symbol that starts with `Fb_`,
+  `Fo_`, `Ft_` or `Fu_` (e.g. `Ft_ZERO`, `Fu_NEG`).
+* The opcode macros of the native back-end: **every name made of `i` plus two
+  lower-case hexadecimal digits** (`i00` ... `iff`, e.g. `i0a`, `ide`, `iad`) is a
+  macro that `bcamlopt` calls as `+i4a`. A label or a variable `ide` is not
+  allowed; `Ide` or `idx` are.
+
+**Prefix `caml_`**
+
+All the names starting with `caml_` are reserved to the runtime, the libraries
+and the compiler: routines, macros (`+caml_NEXT`, `+caml_raise`,
+`+caml_grow_stack`, `+caml_JSR_BASROM`...), data, the flags `caml_PRIM__<name>`
+and `caml_AUX__<name>` (set by the compiler and by `depends.asm`), the labels
+`caml_XXXX` (4 hexadecimal digits) generated for every bytecode address, and the
+symbols `caml_glob_*`, `caml_stack_*`, `caml_program`, `caml_externals_*`,
+`caml_std_exn`, `caml_exn_no`, `caml_atom0`.
+
+The whole `caml_*` prefix is reserved, also to avoid clashes with names that
+future versions of BreadCaml may introduce. No name with this prefix is
+available for custom primitives, not even `caml_nonstd_*`: it is reserved to
+the `external`s of the standard library and of c64lib that are not in the
+original OCaml, and `tools/mkproto -p caml_nonstd_` relies on it to generate the C file with the prototypes that the
+linker needs. Give your primitives names with a prefix of your own (for
+instance `mylib_`), and generate the prototypes for your files with
+`tools/mkproto` and the appropriate arguments: `-p TAG FILE` selects the global
+labels that start with `TAG`, `-c TAG FILE` those followed by a comment `;TAG`.
+Everything else in your file should be local:
+
+* inside a `!zone` of your own (the name must not start with `caml_`), use
+  `.name` for the symbols and `@name` for labels;
+* use anonymous labels (`+`, `-`) for short jumps.
+
+A prefix of your choice (for instance a short abbreviation of your library) is
+safe, as long as the names are not among the reserved ones above.
 
 [^1]: See the [Cheney's algorithm](https://en.wikipedia.org/wiki/Cheney%27s_algorithm)
 page on Wikipedia.
