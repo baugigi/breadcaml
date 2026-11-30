@@ -42,10 +42,8 @@ external neg : int64 -> int64 = "%int64_neg"
 external add : int64 -> int64 -> int64 = "%int64_add"
 external sub : int64 -> int64 -> int64 = "%int64_sub"
 external mul : int64 -> int64 -> int64 = "%int64_mul"
-(*--
 external div : int64 -> int64 -> int64 = "%int64_div"
 external rem : int64 -> int64 -> int64 = "%int64_mod"
---*)
 external logand : int64 -> int64 -> int64 = "%int64_and"
 external logor : int64 -> int64 -> int64 = "%int64_or"
 external logxor : int64 -> int64 -> int64 = "%int64_xor"
@@ -66,10 +64,6 @@ external to_int32 : int64 -> int32 = "%int64_to_int32"
 external of_nativeint : nativeint -> int64 = "%int64_of_nativeint"
 external to_nativeint : int64 -> nativeint = "%int64_to_nativeint"
 --*)
-(*++ *)
-let div n m = of_float (to_float n /. to_float m)
-let rem n m = sub n (mul (div n m) m)
-(* ++*)
 
 let zero = 0L
 let one = 1L
