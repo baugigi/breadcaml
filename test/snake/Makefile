@@ -35,7 +35,7 @@ $(TARGET): $(SOURCE:=.cmo)
 
 .PHONY: clean
 clean:
-	rm -f *.{cm?,o,prg,db,rep}
+	rm -f *.{cm?,o,prg,db,rep} .merlin
 
 .PHONY: .merlin
 .merlin:
