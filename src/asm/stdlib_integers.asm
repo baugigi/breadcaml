@@ -676,6 +676,143 @@ caml_i_of_float
         JMP caml_i_ret
 }
 
+        ;; ------------------
+        ;;   int -> float
+        ;; ------------------
+
+;; The float is built directly in MFLPT format (exponent byte + 4 mantissa
+;; bytes, no ROM call): the NB-byte magnitude M is negated if needed, the
+;; leading zero bytes are skipped, then it is shifted left up to 7 bits to
+;; normalize. The 32-bit mantissa is rounded to nearest (ties away from zero)
+;; on the 33rd bit, so integers with more than 32 significant bits may lose
+;; precision. -2^(8*NB-1) needs no special case: it is 2^(8*NB-1) as magnitude.
+
+!ifdef caml_PRIM__caml_int32_to_float {
+caml_int32_to_float
+        +caml_i_stub 4, caml_i_to_float
+}
+!ifdef caml_PRIM__caml_int64_to_float {
+caml_int64_to_float
+        +caml_i_stub 8, caml_i_to_float
+}
+
+!ifdef caml_AUX__caml_i_to_float {
+caml_i_to_float                         ;{X = NB}
+@M      = .MZ                           ;16 by: magnitude, MSB first, then 0
+@NB     = .MZ + 16
+@SGN    = .MZ + 17                      ;bit 7 = sign
+@E      = .MZ + 18                      ;biased exponent
+@W      = .MZ + 19                      ;5 by: exponent-aligned mantissa
+        TXA
+        PHA                             ;save NB across the allocation
+        LDA # Double_tag
+        LDX # Double_wosize
+        LDY # 0
+        JSR caml_alloc                  ;BLK := new float; ACCU is still valid
+        PLA
+        STA @NB
+        LDX # 15
+        LDA # 0
+-       STA @M,X                        ;M := 0
+        DEX
+        BPL -
+        LDA @NB
+        TAY
+        INY                             ;.Y := offset of the MSB (NB + 1)
+        LDX # 0
+-       LDA (ACCU),Y                    ;copy M, MSB first
+        STA @M,X
+        INX
+        DEY
+        CPY # 2
+        BCS -
+        LDA @M
+        AND # $80
+        STA @SGN
+        BPL @pos
+        LDX @NB                         ;M := -M, from the last byte
+        DEX
+        SEC
+-       LDA # 0
+        SBC @M,X
+        STA @M,X
+        DEX
+        BPL -
+@pos    LDX # 0                         ;find the first non-zero byte
+-       LDA @M,X
+        BNE @nz
+        INX
+        CPX @NB
+        BNE -
+        LDY # 4                         ;M = 0: the float is 0 (all bytes 0)
+        LDA # 0
+-       STA (BLK),Y
+        DEY
+        BPL -
+        BMI @done                       ;(always: .Y = $FF)
+@nz     STX TMP                         ;k
+        LDA @NB
+        SEC
+        SBC TMP
+        ASL
+        ASL
+        ASL                             ;8 * (NB - k)
+        CLC
+        ADC # $80
+        STA @E
+        LDY # 0
+-       LDA @M,X                        ;W := M[k...k+4]
+        STA @W,Y
+        INX
+        INY
+        CPY # 5
+        BNE -
+@norm   BIT @W                          ;shift left until bit 7 of W[0] is 1
+        BMI @round
+        ASL @W + 4
+        ROL @W + 3
+        ROL @W + 2
+        ROL @W + 1
+        ROL @W
+        DEC @E
+        BNE @norm                       ;(always, E >= 121)
+@round  ASL @W + 4                      ;C := 33rd bit
+        BCC @store
+        INC @W + 3
+        BNE @store
+        INC @W + 2
+        BNE @store
+        INC @W + 1
+        BNE @store
+        INC @W
+        BNE @store
+        LDA # $80                       ;overflow: 1.000... * 2
+        STA @W
+        INC @E
+@store  LDY # 0
+        LDA @E
+        STA (BLK),Y
+        INY
+        LDA @W
+        AND # $7F
+        ORA @SGN                        ;bit 7 of the mantissa byte = sign
+        STA (BLK),Y
+        INY
+        LDA @W + 1
+        STA (BLK),Y
+        INY
+        LDA @W + 2
+        STA (BLK),Y
+        INY
+        LDA @W + 3
+        STA (BLK),Y
+@done   LDY # Float_flag
+        LDA # 0
+        STA (BLK),Y                     ;finite
+        TAY
+        JMP caml_load_newblk
+}
+
         ;; -------------------------
         ;; custom ops: compare, hash
         ;; -------------------------

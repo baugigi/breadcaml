@@ -177,7 +177,9 @@ external of_float : float -> int32
 external to_float : int32 -> float
   = "caml_int32_to_float" "caml_int32_to_float_unboxed"
   [@@unboxed] [@@noalloc]
-(** Convert the given 32-bit integer to a floating-point number. *)
+(** Convert the given 32-bit integer to a floating-point number.
+   The conversion is exact (a BreadCaml float has a 32-bit mantissa), so
+   [of_float (to_float n) = n] for every [n]. *)
 
 (*-- external of_string : string -> int32 = "caml_int32_of_string" --*)
 (*++ *) val of_string : string -> int32 (* ++*)

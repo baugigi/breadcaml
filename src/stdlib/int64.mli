@@ -182,7 +182,11 @@ external of_float : float -> int64
 external to_float : int64 -> float
   = "caml_int64_to_float" "caml_int64_to_float_unboxed"
   [@@unboxed] [@@noalloc]
-(** Convert the given 64-bit integer to a floating-point number. *)
+(** Convert the given 64-bit integer to a floating-point number.
+   The mantissa of a BreadCaml float has 32 bits: integers with more than 32
+   significant bits are rounded to the nearest representable float (halves
+   away from zero), so [of_float (to_float n) = n] holds only when [n] fits
+   in 32 significant bits. *)
 
 
 external of_int32 : int32 -> int64 = "%int64_of_int32"
