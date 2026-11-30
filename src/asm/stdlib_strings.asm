@@ -308,6 +308,15 @@ caml_blit_string
 !ifdef caml_PRIM__caml_nonstd_string_of_float {
 caml_nonstd_string_of_float
         ;; Stdlib.string_of_float
+        ;; Convert a float to string with the BASIC FOUT routine (9 significant
+        ;; digits max), then make the result look like the one of OCaml:
+        ;; - the leading space of the positive numbers is removed;
+        ;; - a '0' is put before a leading '.' (" .5" -> "0.5", "-.5" -> "-0.5");
+        ;; - a '.' is appended if the string has only digits and an optional
+        ;;   '-' ("3" -> "3."); "1.5", "1e+10", "inf", "-inf" and "nan" are
+        ;;   left as they are.
+        ;; The exponent letter that FOUT writes, $45, is already the 'e' of
+        ;; BreadCaml (PETSCII lowercase), as in the literal "1e+10".
         LDA ACCU
         LDX ACCU + 1
         STA caml_float_loadFAC__addr
@@ -333,7 +342,58 @@ caml_nonstd_string_of_float
         +caml_JSR_BASROM C64_FOUT       ;0-terminated string in $0100
         PLA                             ;restore $47 value
         STA $47
-@len    JMP caml_string_from_0100
+@len    LDX # 0                         ;X := source index
+        LDA $0100
+        CMP # ' '
+        BNE @neg
+        INX                             ;skip the leading space
+        LDA $0101
+        CMP # '.'
+        BNE @move
+        LDA # '0'                       ;" .5": the space becomes the 0
+        STA $0100
+        DEX                             ;("0.5": nothing to skip)
+        BEQ @move                       ;BEQ=JMP
+@neg    CMP # '-'
+        BNE @move
+        LDA $0101
+        CMP # '.'
+        BNE @move
+        LDY # 0                         ;"-.5": insert a 0 after the '-',
+-       INY                             ;moving up the rest, final 0 included
+        LDA $0100,Y
+        BNE -
+        INY
+-       LDA $00FF,Y                     ;($00FF is free: the loop stops at 2)
+        STA $0100,Y
+        DEY
+        CPY # 2
+        BCS -
+        LDA # '0'
+        STA $0101
+@move   LDY # 0                         ;Y := destination index
+        STY TMP                         ;TMP := 0: only digits and '-' so far
+-       LDA $0100,X                     ;One loop does it all: move the string
+        BEQ @end                        ; down on the leading space, and look
+        STA $0100,Y                     ; for any other char than digits and
+        INX                             ; '-' (a '.', an 'e', "inf", "nan").
+        INY
+        CMP # '-'
+        BEQ -
+        SEC
+        SBC # '0'
+        CMP # 10
+        BCC -
+        STY TMP                         ;found one (Y > 0): no '.' needed
+        BNE -                           ;BNE=JMP
+@end    LDA TMP
+        BNE +
+        LDA # '.'                       ;digits only: append a '.'
+        STA $0100,Y
+        INY
++       LDA # 0                         ;(re)write the final 0
+        STA $0100,Y
+        JMP caml_string_from_0100
 @strs   !text "-inf", 0                 ;"inf" is @strs + 1
 @nan    !text "nan", 0
 }

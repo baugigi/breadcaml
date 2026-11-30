@@ -897,8 +897,11 @@ val int_of_string_opt: string -> int option
     This conversion can involve a loss of precision. For greater control over
     the manner in which the number is printed, see {!Printf}.
 
-    {i {b BreadCaml Note} Uses the C64 BASIC v2 representation of numbers.
-    The special values are printed as [inf], [-inf] and [nan].}
+    {i {b BreadCaml Note} Uses the C64 BASIC v2 routine, so the result has at
+    most 9 significant digits (OCaml has 12) and the exponent is limited to
+    the range of the C64 floats. As in OCaml, a [.] is appended to the
+    integral values ([3.]), a [0] is put before a leading [.] ([0.5]), the exponent is written [1e+10] and the special
+    values are [inf], [-inf] and [nan].}
  *)
 
 val float_of_string_opt: string -> float option

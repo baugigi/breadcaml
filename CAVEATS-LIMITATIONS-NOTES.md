@@ -19,7 +19,15 @@
   mantissa  and  an  8-bit  exponent, and  relies  on  BASIC  ROM
   routines for most operations.  
   See  the `Stdlib`  and `Float`  modules documentation  for more
-  info.
+  info.  
+  `string_of_float`  and  `Float.to_string`  use  the  BASIC  `FOUT`
+  routine,  hence  the  result  has  at  most  9  significant digits
+  (OCaml: 12); it is then made look like the OCaml one (no leading
+  space, a final `.` for integral values as in `3.`, exponent as in
+  `1e+10`, `0.5` instead of `.5`; `inf`, `-inf` and `nan` for the
+  special values).  
+  `string_of_int`, `Int.to_string` and the integers of `Printf` are
+  as in OCaml, within the 15-bit range.
 
 *  **CHARS AND  STRINGS:**
   since  OCaml  interprets  `char`  values ​​using  the  ASCII  and

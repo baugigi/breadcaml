@@ -1653,12 +1653,6 @@ let string_of_formatting_lit formatting_lit = match formatting_lit with
 
 let unsupported () = invalid_arg "Printf: unsupported conversion"
 
-(* The strings of the floats of the C64 begin with a space instead of the
-   sign '+'. *)
-let strip_space s =
-  if String.length s > 0 && String.unsafe_get s 0 = ' '
-  then String.sub s 1 (String.length s - 1) else s
-
 let dec n = string_of_int n
 
 (* Convert an integer to a string according to a conversion. *)
@@ -1676,7 +1670,13 @@ let convert_int iconv n =
   | Int_u -> if n >= 0 then dec n else fmt_float 0 (float_of_int n +. 32768.)
   | Int_Cd | Int_Ci | Int_Cu -> unsupported ()
 
-let float_string x = strip_space (string_of_float x)
+(* string_of_float, without the final '.' of the integral values ("3." -> "3"):
+   what %g and the fallback of %f print. *)
+let float_string x =
+  let s = string_of_float x in
+  let len = String.length s in
+  if len > 0 && String.unsafe_get s (len - 1) = '.'
+  then String.sub s 0 (len - 1) else s
 
 (* %f: fixed notation. Up to 9 decimals are got from the ROM, more are 0s. *)
 let fixed_float prec x =
@@ -1686,21 +1686,12 @@ let fixed_float prec x =
   else if prec > p then s ^ String.make (prec - p) '0'
   else s
 
-(* %F: a valid OCaml float lexeme. *)
+(* %F: a valid OCaml float lexeme (string_of_float always gives one). *)
 let caml_float x =
   if x <> x then "nan"
   else if x = infinity then "infinity"
   else if x = neg_infinity then "neg_infinity"
-  else begin
-    let s = float_string x in
-    let len = String.length s in
-    let rec is_valid i =
-      if i = len then false else
-        match String.unsafe_get s i with
-        | '.' | 'e' | 'E' -> true
-        | _ -> is_valid (i + 1) in
-    if is_valid 0 then s else s ^ "."
-  end
+  else string_of_float x
 
 (* Convert a float to a string according to a conversion. *)
 let convert_float fconv prec x =
