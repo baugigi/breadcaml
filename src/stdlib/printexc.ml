@@ -64,6 +64,14 @@ let locfmt file line first last msg =
   ^ string_of_int first ^ "-" ^ string_of_int last ^ ": " ^ msg
 (* ++*)
 
+(*++ *)
+(* string_of_int starts with a space for positive numbers: drop it *)
+let int_to_string n =
+  let s = string_of_int n in
+  if String.length s > 1 && String.unsafe_get s 0 = ' '
+  then String.sub s 1 (String.length s - 1) else s
+(* ++*)
+
 let field x i =
   let f = Obj.field x i in
   if not (Obj.is_block f) then
@@ -71,7 +79,7 @@ let field x i =
     sprintf "%d" (Obj.magic f : int)           (* can also be a char *)
 --*)
 (*++ *)
-    string_of_int (Obj.magic f : int)          (* can also be a char *)
+    int_to_string (Obj.magic f : int)          (* can also be a char *)
 (* ++*)
   else if Obj.tag f = Obj.string_tag then
 (*--
@@ -122,6 +130,11 @@ let use_printers x =
   conv !printers
 (* ++*)
 
+(*++ *)
+(* The names of the exceptions are stored in ASCII *)
+external petscii_of_ascii : string -> string = "caml_nonstd_ascii_to_petscii"
+(* ++*)
+
 let to_string_default = function
   | Out_of_memory -> "Out of memory"
   | Stack_overflow -> "Stack overflow"
@@ -144,10 +157,20 @@ let to_string_default = function
   | x ->
       let x = Obj.repr x in
       if Obj.tag x <> 0 then
+(*--
         (Obj.magic (Obj.field x 0) : string)
+--*)
+(*++ *)
+        petscii_of_ascii (Obj.magic (Obj.field x 0) : string)
+(* ++*)
       else
         let constructor =
+(*--
           (Obj.magic (Obj.field (Obj.field x 0) 0) : string) in
+--*)
+(*++ *)
+          petscii_of_ascii (Obj.magic (Obj.field (Obj.field x 0) 0) : string) in
+(* ++*)
         constructor ^ (fields x)
 
 let to_string e =

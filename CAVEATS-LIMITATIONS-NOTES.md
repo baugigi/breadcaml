@@ -28,7 +28,15 @@
   and character literals in the source code to PETSCII.  
   The BreadCaml  library is also  based on the  PETSCII standard;
   the   original  OCaml   definitions   are   provided  via   the
-  `Char.ASCII` and `String.ASCII` modules.  
+  `Char.Ascii` and `String.Ascii` modules.  
+  In  format strings  (`printf`, `Format`, ...)  the directives
+  (`%d`, `%5.2f`, `%-8s`, `@[<hov 2>`, ...) are  *not* converted,
+  so that the OCaml compiler can still parse the format: only the
+  text between them becomes PETSCII. To convert a whole string,
+  directives included, write `[%petscii "..."]`; to keep a string
+  or char literal in ASCII write `[%ascii "..."]` or `[%ascii 'c']`.  
+  The names of the exceptions, which are ASCII in the object code,
+  are converted by `Printexc.to_string`.  
   The maximum string  length is `509` characters,  as the maximum
   BreadCaml block  size is 255  words (i.e., 509  characters plus
   the trailing null byte).

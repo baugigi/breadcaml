@@ -37,6 +37,44 @@ caml_bytes_of_string
         JMP caml_load_newblk
 }
 
+!ifdef caml_PRIM__caml_nonstd_ascii_to_petscii {
+caml_nonstd_ascii_to_petscii
+        ;; string -> string: copy of ACCU in which each ASCII letter and '_'
+        ;; is converted to PETSCII with caml_ascii_to_petscii (loader.asm),
+        ;; the same conversion used to print the name of an uncaught exception.
+        ;; The padding bytes of the string (0 or 1) are not affected.
+        DEY
+        DEC ACCU + 1
+        LDA (ACCU),Y                    ;X := block size, in words
+        TAX
+        INC ACCU + 1
+        LDA # String_tag
+        JSR caml_alloc                  ;BLK := new string, Y = 0
+        LDA ACCU                        ;TMP: source, TMP+2: destination
+        STA TMP
+        LDA ACCU + 1
+        STA TMP + 1
+        LDA BLK
+        STA TMP + 2
+        LDA BLK + 1
+        STA TMP + 3
+-       LDA (TMP),Y
+        JSR caml_ascii_to_petscii
+        STA (TMP + 2),Y
+        INY
+        LDA (TMP),Y
+        JSR caml_ascii_to_petscii
+        STA (TMP + 2),Y
+        INY
+        BNE +
+        INC TMP + 1                     ;next page
+        INC TMP + 3
++       DEX
+        BNE -
+        LDY # 0
+        JMP caml_load_newblk
+}
+
 !ifdef caml_PRIM__caml_create_bytes {
 caml_create_bytes = caml_create_string
 }

@@ -711,24 +711,30 @@ caml_uncaught_exn
         STA @tmp + 1
         LDY # 0
 -       LDA (@tmp),Y                    ;Loop on all chars, A := @tmp[Y]
-        BEQ +++                         ;Exit if null.
-        CMP # $5F                       ;Underscore conversion.
-        BNE +
-        LDA # $A4
-        BNE ++
-+       CMP # $61                       ;Lowercase letters conversion.
-        BCC +
-        SBC # $20
-        BNE ++
-+       CMP # $41                       ;Uppercase letters conversion.
-        BCC ++
-        EOR # $80
-++      JSR C64_CHROUT                  ;Print converted character.
+        BEQ +                           ;Exit if null.
+        JSR caml_ascii_to_petscii       ;Convert the character
+        JSR C64_CHROUT                  ; and print it.
         INY
         BNE -
         INC @tmp + 1
         BNE -                           ;Continue loop until A=0.
-+++     RTS
++       RTS
+
+        ;; A := PETSCII code of the ASCII character A, for the characters
+        ;; that can appear in identifiers (letters, '_'); X and Y unchanged.
+caml_ascii_to_petscii
+        CMP # $5F                       ;Underscore conversion.
+        BNE +
+        LDA # $A4
+        RTS
++       CMP # $61                       ;Lowercase letters conversion.
+        BCC +
+        SBC # $20
+        RTS
++       CMP # $41                       ;Uppercase letters conversion.
+        BCC +
+        EOR # $80
++       RTS
 
 caml_loader_end
 } ;zone caml_LOADER
