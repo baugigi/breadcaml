@@ -54,6 +54,10 @@ let add_item_to_table item glob = {
 let add_new_pointer_to_table glob =
   add_item_to_table (Pointer glob.size) glob
 
+(* Set to true when an Int32 or Int64 constant is found: such constants point
+   to the custom operations table caml_i_custom, which must then be linked *)
+let has_custom = ref false
+
 (* Failures *)
 let fail_if cond msg =
   if cond then failwith (msg ^ " in global store.")
@@ -128,6 +132,7 @@ let rec add_global value globals = match value with
     globals
     |> add_item_to_table (Bytes [| 0xFF land v; 0xFF land (v lsr 8) |])
   | Int32 n ->
+    has_custom := true;
     let bytes i = Int32.(shift_right n (8 * i) |> logand 255l |> to_int) in
     globals
     |> store_item (Bytes [| Obj.custom_tag; 3 |])
@@ -135,6 +140,7 @@ let rec add_global value globals = match value with
     |> store_item (Label "caml_i_custom__int32")
     |> store_item (Bytes (Array.init 4 bytes))
   | Int64 n ->
+    has_custom := true;
     let bytes i = Int64.(shift_right n (8 * i) |> logand 255L |> to_int) in
     globals
     |> store_item (Bytes [| Obj.custom_tag; 5 |])
@@ -203,10 +209,14 @@ let emit_asm ch asm_cmd asm_arg =
     emit_cmd ":" asm_arg asm_arg;
     last_cmd := asm_cmd
 
-(* Convert an array of OCaml global values to asm code and output it *)
-let export ch globals =
+(* Build the collection of an array of OCaml global values (this sets
+   has_custom) *)
+let collect globals =
   let glob_no_exn = Array.(sub globals 12 (length globals - 12)) in
-  let glob_no_exn = Array.fold_left #% add_global glob_no_exn empty in
+  Array.fold_left #% add_global glob_no_exn empty
+
+(* Convert a collection of global values to asm code and output it *)
+let export ch glob_no_exn =
   let store = List.rev glob_no_exn.store in
   let table = List.rev glob_no_exn.table in
   let export_item = function

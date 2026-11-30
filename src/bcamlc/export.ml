@@ -116,6 +116,8 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     let bytecode = OByteLib.Bytefile.read bytefile in
     let code, prim, data = OCamlclean.clean bytecode in
     Primitives.export_used_prims ch prim;
+    let globals = Globals.collect (Array.map OByteLib.Value.of_obj data) in
+    if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
     Includes.source ch Config.pre_code_includes;
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
@@ -127,7 +129,7 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     Includes.source ch Config.post_code_includes;
     fprintf ch "!align $01, $00\n";
     Primitives.export_jumptable ch prim;
-    Globals.export ch (Array.map OByteLib.Value.of_obj data);    
+    Globals.export ch globals;    
     fprintf ch
       "!if caml_stack_start < caml_glob_end {\n\
        \t!serious \"ERROR: Not enough memory for stack.\"\n\
