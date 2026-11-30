@@ -742,31 +742,38 @@ caml_i_compare                        ;{X = NB, Y = 0}
 }
 
 !ifdef caml_AUX__caml_i_hash {
-caml_i_hash                           ;{X = NB, Y = 0}:
-                                        ;Val_int(xor(hi half):xor(lo half))
+caml_i_hash                           ;{X = NB, Y = 0}: custom hash of Int32
+                                        ;(NB = 4) and Int64 (NB = 8) blocks:
+                                        ;ACCU := Val_int(hash of the NB/2 words
+                                        ; of data), see caml_hash_mix.
+                                        ;Clobbers TMP..TMP+2.
         TXA
-        TAY
-        INY                             ;Y := last data byte
-        TXA
-        LSR
-        STA .MZ                         ;.MZ := NB / 2
-        JSR @fold
+        CLC
+        ADC # 2
+        STA TMP + 2                   ;TMP+2 := offset of the end of the data
+        LDA # <caml_hash_mix__seed
+        STA TMP
+        LDA # >caml_hash_mix__seed
+        STA TMP + 1
+        LDY # 2                       ;the data follow the pointer to the
+-       LDA (ACCU),Y                  ; custom operations
         PHA
-        JSR @fold
+        INY
+        LDA (ACCU),Y
+        INY
+        TAX
+        PLA
+        JSR caml_hash_mix
+        CPY TMP + 2
+        BCC -
+        LDA TMP                       ;ACCU := Val_int(H)  (15 bits)
         SEC
         ROL
         STA ACCU
-        PLA
+        LDA TMP + 1
         ROL
         STA ACCU + 1
         LDY # 0
-        RTS
-@fold   LDX .MZ
-        LDA # 0
--       EOR (ACCU),Y
-        DEY
-        DEX
-        BNE -
         RTS
 }
 

@@ -44,6 +44,17 @@
   each  variant type  may  have at  most  `246` non-constant  and
   `32768` constant constructors.
 
+* **HASHING:**
+  `Hashtbl.hash`  and  its  variants  use  a  hash  function  made
+  for  the 6502  (xor, additions  and shifts,  no multiplications)
+  and  return a  value in  `[0, 16383]`: they  differ from  those
+  of  the native  OCaml  compiler.   As in  OCaml,  only a  bounded
+  part of a value is hashed (at  most `meaningful` and `total` nodes,
+  both limited to `255`); moreover the blocks still to be visited
+  are kept in a queue of `16`,  so a very wide and deep structure is
+  hashed only partially.   Hash tables are never randomized.  
+  Please consult the `Hashtbl` documentation.
+
 * **POLYMORPHIC  VARIANTS:**
   since  polymorphic variant  tags are  converted into  63-bit or
   31-bit  integers by  the  OCaml compiler's  hash function,  the

@@ -517,14 +517,28 @@ val hash : 'a -> int
 (** [Hashtbl.hash x] associates a nonnegative integer to any value of
    any type. It is guaranteed that
    if [x = y] or [Stdlib.compare x y = 0], then [hash x = hash y].
-   Moreover, [hash] always terminates, even on cyclic structures. *)
+   Moreover, [hash] always terminates, even on cyclic structures.
+
+   {i {b BreadCaml Note} The hash function has been designed for the
+   6502: it only uses xor and shifts on 16-bit words, no multiplications.
+   It is a different algorithm from the one of the native OCaml compiler,
+   so the hash values are not the same: do not compare them with those
+   computed elsewhere. The result is always in the range
+   [0 .. max_int] = [0 .. 16383] (14 bits).
+   As in OCaml, only a bounded part of the structure is hashed, see
+   {!hash_param} for the details; the default limits are
+   [meaningful = 10] and [total = 100].}
+*)
 
 val seeded_hash : int -> 'a -> int
 (** A variant of {!hash} that is further parameterized by
    an integer seed.
 
-   {i {b BreadCaml Note} [seeded_hash seed x] is equivalent to
-   [hash x]; the [seed] parameter is ignored.}
+   {i {b BreadCaml Note} The seed is the initial value of the hash
+   state: two different seeds give unrelated hash values to the same
+   [x]. Randomization is not supported by BreadCaml hash tables, but
+   [seeded_hash] can be used for other purposes (e.g. a Bloom filter,
+   that needs several independent hash functions).}
 
    @since 4.00.0 *)
 
@@ -547,8 +561,33 @@ val hash_param : int -> int -> 'a -> int
    choices, {!hash} and {!seeded_hash} take
    [meaningful = 10] and [total = 100].
 
-   {i {b BreadCaml Note} [hash_param m t x] is equivalent to
-   [hash x]; the [m] and [t] parameters are ignored.}
+   {i {b BreadCaml Note} Both limits are honoured and clamped to the
+   range 0..255 ([total] is capped to 255 instead of 256, a negative value
+   is taken as 0). Which nodes are taken into account depends on their kind:
+   {ul
+     {- the integer fields of a block are hashed as soon as the block is
+         visited; the fields that are blocks are put in a queue, to be
+         visited later, left to right. The queue holds at most 16 blocks:
+         when it is full, the blocks found afterwards are ignored, so a very
+         wide and deep structure is only partially hashed}
+     {- an ordinary block contributes its tag and its size, then its fields}
+     {- a string contributes its length and its first 8 characters; a
+         longer one also its last 4 or 5 characters (just the last one if
+         it has 9)}
+     {- a floating-point number contributes all its bits, except that all
+         the zeros are the same and that [infinity], [neg_infinity] and
+         [nan] only contribute their kind (their mantissa is meaningless)}
+     {- a [floatarray] contributes its size and its elements, each of them
+         being a meaningful node}
+     {- an [Int32.t] or [Int64.t] contributes all its bits}
+     {- closures, lazy values, objects and abstract blocks only contribute
+         their tag and size: their code and their environment are ignored;
+         [Hashtbl.hash] never raises on functional values, as in OCaml}
+     {- a forward block (a forced lazy value) is replaced by the value it
+         points to.}
+   }
+   The time taken is proportional to the number of nodes visited, so it
+   is bounded by the limits.}
  *)
 
 val seeded_hash_param : int -> int -> int -> 'a -> int
@@ -556,7 +595,7 @@ val seeded_hash_param : int -> int -> int -> 'a -> int
    an integer seed.  Usage:
    [Hashtbl.seeded_hash_param meaningful total seed x].
 
-   {i {b BreadCaml Note} [seeded_hash_param m t seed x] is equivalent
-   to [hash x]; the [m], [t] and [seed] parameters are ignored.}
+   {i {b BreadCaml Note} See {!seeded_hash} for the use of [seed]
+   and {!hash_param} for [meaningful] and [total].}
 
    @since 4.00.0 *)

@@ -559,10 +559,14 @@ val min_max_num : float -> float -> float * float
 
    @since 4.08.0 *)
 
-(*-- ################     DA FARE    ##############
 val hash: t -> int
-(** The hash function for floating-point numbers. *)
---*)
+(** The hash function for floating-point numbers.
+
+   {i {b BreadCaml Note} It is [Hashtbl.hash] applied to a float: a value in
+   the range [0 .. 16383], computed from all the bits of the number, with
+   all the zeros hashing alike and [infinity], [neg_infinity] and [nan]
+   hashing by kind only. Equal floats have the same hash. The values are
+   not those of the native OCaml, see {!Hashtbl.hash}.} *)
     
 module Array : sig
 FLOATARRAY

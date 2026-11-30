@@ -593,20 +593,12 @@ module MakeSeeded(H: SeededHashedType): (SeededS with type key = H.t) =
 (* Code included below the functorial interface to guard against accidental
    use - see #2202 *)
 
-(*--
 external seeded_hash_param :
   int -> int -> int -> 'a -> int = "caml_hash" [@@noalloc]
 
 let hash x = seeded_hash_param 10 100 0 x
 let hash_param n1 n2 x = seeded_hash_param n1 n2 0 x
 let seeded_hash seed x = seeded_hash_param 10 100 seed x
---*)
-(*++ *)
-external hash :'a -> int = "caml_hash"
-let seeded_hash _seed x = hash x
-let hash_param _n1 _n2 x = hash x
-let seeded_hash_param _m _tot _seed x = hash x
-(* ++*)
 
 (*--
 let key_index h key =
