@@ -103,83 +103,11 @@ let to_string n = format "%d" n
 external of_string : string -> int32 = "caml_int32_of_string"
 --*)
 (*++ *)
-external unsafe_char_of_int : int -> char = "%identity"
-let to_string n =
-  let str = Bytes.create 11 in
-  let rec f i k =
-    if k < 10l then
-      (Bytes.set str i (unsafe_char_of_int (to_int k + int_of_char '0'));
-       i)
-    else
-      (Bytes.set str i (unsafe_char_of_int
-                          (to_int (rem k 10l) + int_of_char '0'));
-       f (i - 1) (div k 10l)) in
-  if n >= zero then let b = f 10 n in Bytes.sub_string str b (11 - b)
-  else if n = min_int then
-    let _ = f 10 max_int in
-    Bytes.set str 10 '8';
-    Bytes.set str 0 '-';
-    Bytes.unsafe_to_string str
-  else
-    let b = f 10 (neg n) - 1 in
-    Bytes.set str b '-';
-    Bytes.sub_string str b (11 - b)
-
-let of_string s =
-  let fail_if cond = if cond then failwith "Int32.of_string" in
-  let len = String.length s in
-  let rec gen_conv f i acc =
-    if i = len then acc
-    else gen_conv f (i + 1) (f acc (String.get s i)) in
-  let dec i =
-    let dec_conv acc c =
-      let ofs = match c with
-        | '0' .. '9' -> int_of_char c - int_of_char '0'
-        | _ -> fail_if true; 0 in
-      let acc10 = mul acc 10l in
-      let res = add acc10 (of_int ofs) in
-      fail_if ((div acc10 10l) <> acc || (sub res one) < minus_one);
-      res in
-    gen_conv dec_conv i zero in
-  let gen i = match String.get s i with
-    | '0' ->
-       if len = i + 1 then zero
-       else
-         (match String.get s (i + 1) with
-          | 'x' | 'X' ->
-             fail_if (len = i + 2);
-             let hex_conv acc c =
-               fail_if (shift_right_logical acc 28 <> zero);
-               let ofs = match c with
-                 | '0' .. '9' -> (int_of_char c - int_of_char '0')
-                 | 'a' .. 'f' -> (int_of_char c - int_of_char 'a' + 10)
-                 | 'A' .. 'F' -> (int_of_char c - int_of_char 'A' + 10)
-                 | _ -> fail_if true; 0 in
-               add (shift_left acc 4) (of_int ofs) in
-             gen_conv hex_conv (i + 2) zero
-          | 'o' | 'O' ->
-             fail_if (len = i + 2);
-             let oct_conv acc c =
-               fail_if (shift_right_logical acc 29 <> zero);
-               let ofs = match c with
-                 | '0' .. '7' -> int_of_char c - int_of_char '0'
-                 | _ -> fail_if true; 0 in
-               add (shift_left acc 3) (of_int ofs) in
-             gen_conv oct_conv (i + 2) zero
-          | 'b' | 'B' ->
-             fail_if (len = i + 2);
-             let bin_conv acc c =
-               fail_if (acc < zero);
-               match c with
-               | '0' -> shift_left acc 1
-               | '1' -> add (shift_left acc 1) one
-               | _ -> fail_if true; 0l in
-             gen_conv bin_conv (i + 2) zero
-          | _ -> dec (i + 1))
-    | _ -> dec i in
-  fail_if (len = 0);
-  if String.get s 0 = '-' then (fail_if (len = 1); neg (gen 1))
-  else gen 0
+(* {i {b BreadCaml Note} Implemented in assembly: the OCaml versions are large.
+   [of_string] accepts what OCaml does: the sign, the prefixes [0x], [0o],
+   [0b], [0u] and the underscores. *)
+external to_string : int32 -> string = "caml_nonstd_int32_to_string"
+external of_string : string -> int32 = "caml_nonstd_int32_of_string"
 (* ++*)
 
 let of_string_opt s =

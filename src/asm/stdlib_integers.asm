@@ -914,4 +914,337 @@ caml_i_hash                           ;{X = NB, Y = 0}: custom hash of Int32
         RTS
 }
 
+
+        ;; ------------------------------
+        ;; conversions from/to the string
+        ;; ------------------------------
+
+;; Int32.to_string and Int64.to_string: the decimal digits of the signed value
+;; (and the '-'). The value is sign extended to 64 bits, made positive, and
+;; divided by 10 until it is 0, whatever its size.
+!ifdef caml_PRIM__caml_nonstd_int32_to_string {
+caml_nonstd_int32_to_string
+        +caml_i_stub 4, caml_i_tostring
+}
+!ifdef caml_PRIM__caml_nonstd_int64_to_string {
+caml_nonstd_int64_to_string
+        +caml_i_stub 8, caml_i_tostring
+}
+
+!ifdef caml_AUX__caml_i_tostring {
+caml_i_tostring                       ;{X = NB}
+@V      = .MZ                           ;8 bytes: the magnitude
+@NEG    = .MZ + 8                       ;$FF if the value is negative
+@NB     = .MZ + 9
+        STX @NB
+        LDY # 2                         ;V := the NB bytes of the value
+        LDX # 0
+-       LDA (ACCU),Y
+        STA @V,X
+        INY
+        INX
+        CPX @NB
+        BNE -
+        CMP # $80                       ;(A = the last byte) C := sign
+        LDA # 0
+        SBC # 0
+        EOR # $FF                       ;A := $FF if negative, else 0
+        STA @NEG
+-       CPX # 8                         ;sign extension up to 8 bytes
+        BEQ +
+        STA @V,X
+        INX
+        BNE -
++       LDA @NEG
+        BEQ @digits
+        SEC                             ;V := -V
+        LDX # 0
+        LDY # 8
+-       LDA # 0
+        SBC @V,X
+        STA @V,X
+        INX
+        DEY
+        BNE -
+@digits LDX # 0                         ;X := number of digits
+@div    LDA # 0                         ;V := V / 10, A := V mod 10
+        LDY # 64
+-       ASL @V
+        ROL @V + 1
+        ROL @V + 2
+        ROL @V + 3
+        ROL @V + 4
+        ROL @V + 5
+        ROL @V + 6
+        ROL @V + 7
+        ROL
+        CMP # 10
+        BCC +
+        SBC # 10
+        INC @V                          ;(bit 0 is 0 after the ASL)
++       DEY
+        BNE -
+        ORA # '0'
+        STA $0120,X                     ;the digits are stored reversed
+        INX
+        LDA @V
+        ORA @V + 1
+        ORA @V + 2
+        ORA @V + 3
+        ORA @V + 4
+        ORA @V + 5
+        ORA @V + 6
+        ORA @V + 7
+        BNE @div
+        LDY # 0
+        LDA @NEG
+        BEQ @out
+        LDA # '-'
+        STA $0100
+        INY
+@out    DEX                             ;the digits, most significant first
+        LDA $0120,X
+        STA $0100,Y
+        INY
+        TXA
+        BNE @out
+        STA $0100,Y                     ;final 0 (A = 0)
+        JMP caml_string_from_0100
+}
+
+;; Int32.of_string and Int64.of_string, as caml_int32_of_string and
+;; caml_int64_of_string of OCaml: an optional '-' or '+', the prefix 0x, 0o, 0b
+;; (the digits are then unsigned) or 0u (decimal, unsigned), the digits (the '_'
+;; are ignored, but the first character must be a digit). Failure "Int32.of_string"
+;; if the string is not a number or does not fit: -2^(n-1)..2^(n-1)-1 for the
+;; signed decimals, 0..2^n-1 for the others (-0xFFFFFFFF.. is accepted).
+;; The characters are PETSCII: the letters of the digits are $41-$46 and $C1-$C6,
+;; the prefixes are x $58/$D8, o $4F/$CF, b $42/$C2, u $55/$D5; the '_' is $A4.
+!ifdef caml_PRIM__caml_nonstd_int32_of_string {
+caml_nonstd_int32_of_string
+        +caml_i_stub 4, caml_i_ofstring
+}
+!ifdef caml_PRIM__caml_nonstd_int64_of_string {
+caml_nonstd_int64_of_string
+        +caml_i_stub 8, caml_i_ofstring
+}
+
+!ifdef caml_AUX__caml_i_ofstring {
+caml_i_ofstring                       ;{X = NB}
+@V      = .MZ                           ;8 bytes: the value
+@T      = .MZ + 8                       ;8 bytes: V before the multiplication
+@BASE   = .MZ + 16
+@SGN    = .MZ + 17                      ;1 if there is a '-'
+@UNS    = .MZ + 18                      ;1 if the digits are unsigned
+@NB     = .MZ + 19
+@D      = .MZ + 20                      ;the digit
+@FIRST  = .MZ + 21                      ;1 until the first digit
+@P      = TMP                           ;read pointer
+@L      = TMP + 2                       ;characters still to read
+        STX @NB
+        JSR caml_i_alloc                ;BLK := the result (ACCU = the string)
+        LDY # 0
+        JSR caml_string_length_yx
+        STY @L
+        STX @L + 1
+        LDA ACCU
+        STA @P
+        LDA ACCU + 1
+        STA @P + 1
+        LDA # 0
+        LDX # 7
+-       STA @V,X
+        DEX
+        BPL -
+        STA @SGN
+        STA @UNS
+        LDA # 10
+        STA @BASE
+        LDA # 1
+        STA @FIRST
+        LDA @L
+        ORA @L + 1
+        BNE +
+        JMP @fail
++       LDY # 0
+        LDA (@P),Y
+        CMP # '-'
+        BNE +
+        STA @SGN                        ;(nonzero)
+        JSR @adv
+        JMP @pref
++       CMP # '+'
+        BNE @pref
+        JSR @adv
+@pref   LDA @L + 1                      ;a prefix needs 2 characters at least
+        BNE +
+        LDA @L
+        CMP # 2
+        BCC @loop
++       LDY # 0
+        LDA (@P),Y
+        CMP # '0'
+        BNE @loop
+        INY
+        LDA (@P),Y
+        LDX # 16
+        CMP # $58
+        BEQ @setb
+        CMP # $D8
+        BEQ @setb
+        LDX # 8
+        CMP # $4F
+        BEQ @setb
+        CMP # $CF
+        BEQ @setb
+        LDX # 2
+        CMP # $42
+        BEQ @setb
+        CMP # $C2
+        BEQ @setb
+        LDX # 10
+        CMP # $55
+        BEQ @setb
+        CMP # $D5
+        BNE @loop
+@setb   STX @BASE
+        LDA # 1
+        STA @UNS
+        JSR @adv
+        JSR @adv
+@loop   LDA @L
+        ORA @L + 1
+        BNE +
+        JMP @done
++               LDY # 0
+        LDA (@P),Y
+        LDX @FIRST
+        BNE +
+        CMP # $A4                       ;'_': ignored after the first digit
+        BNE +
+        JSR @adv
+        JMP @loop
++       SEC                             ;A := the value of the digit
+        SBC # '0'
+        CMP # 10
+        BCC @val
+        CMP # $11
+        BCC @fail                       ;(not a digit)
+        CMP # $17
+        BCS +
+        SBC # 6                         ;(C = 0) a-f: A - 7
+        BCC @fail
+        JMP @val
++       CMP # $91
+        BCC @fail
+        CMP # $97
+        BCS @fail
+        SEC
+        SBC # $87                       ;A-F
+@val    CMP @BASE
+        BCS @fail
+        STA @D
+        LDX # 7                         ;T := V, V := 0
+-       LDA @V,X
+        STA @T,X
+        LDA # 0
+        STA @V,X
+        DEX
+        BPL -
+        LDY @BASE                       ;V := BASE * T
+@mul    CLC
+        LDX # -8
+-       LDA @V + 8,X
+        ADC @T + 8,X
+        STA @V + 8,X
+        INX
+        BNE -
+        BCS @fail                       ;(it does not fit in 64 bits)
+        DEY
+        BNE @mul
+        LDA @V                          ;V := V + digit
+        CLC
+        ADC @D
+        STA @V
+        BCC @chk
+        INC @V + 1
+        BNE @chk
+        INC @V + 2
+        BNE @chk
+        INC @V + 3
+        BNE @chk
+        INC @V + 4
+        BNE @chk
+        INC @V + 5
+        BNE @chk
+        INC @V + 6
+        BNE @chk
+        INC @V + 7
+        BNE @chk
+@fail   LDA @NB
+        CMP # 8
+        BEQ +
+        +caml_raise Failure, "Int32.of_string"
++       +caml_raise Failure, "Int64.of_string"
+@chk    LDA @NB                         ;int32: the value must stay in 32 bits
+        CMP # 8
+        BEQ +
+        LDA @V + 4
+        ORA @V + 5
+        ORA @V + 6
+        ORA @V + 7
+        BNE @fail
++       LDA # 0
+        STA @FIRST
+        JSR @adv
+        JMP @loop
+@fl     JMP @fail
+@done   LDA @FIRST                      ;no digits
+        BNE @fl
+        LDA @UNS
+        BNE @neg                        ;unsigned: any value is ok
+        LDX @NB
+        LDA @V - 1,X                    ;the top byte
+        BPL @neg
+        LDY @SGN                        ;the sign bit is set: only -2^(n-1)
+        BEQ @fl
+        CMP # $80
+        BNE @fl
+        DEX
+        LDY # 0
+-       LDA @V,Y
+        BNE @fl
+        INY
+        DEX
+        BNE -
+@neg    LDA @SGN
+        BEQ @store
+        SEC                             ;V := -V (NB bytes)
+        LDX # 0
+        LDY @NB
+-       LDA # 0
+        SBC @V,X
+        STA @V,X
+        INX
+        DEY
+        BNE -
+@store  LDY # 2
+        LDX # 0
+-       LDA @V,X
+        STA (BLK),Y
+        INY
+        INX
+        CPX @NB
+        BNE -
+        JMP caml_i_ret
+@adv    INC @P                          ;next character
+        BNE +
+        INC @P + 1
++       LDA @L
+        BNE +
+        DEC @L + 1
++       DEC @L
+        RTS
+}
+
 }       ;; !zone caml_INTEGERS
