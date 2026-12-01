@@ -377,10 +377,12 @@ let translate_string str =
 
 (* Length of the printf/Format directive starting at [str.[i]] (a ['%'] or an
    ['@']), or 0 if there is none.  Syntax follows the OCaml format-string
-   parser (CamlinternalFormat.fmt_ebb_of_string).  The space flag is accepted
-   only if the conversion letter is not followed by a letter: "% d" and
-   "% 5d|" are directives, "100% done" and "50% sure" are plain text. *)
-let directive_len str i =
+   parser (CamlinternalFormat.fmt_ebb_of_string).  Unless [strict] is true
+   (the literal is known to be the format of a Printf function), the space
+   flag is accepted only if the conversion letter is not followed by a letter:
+   "% d" and "% 5d|" are directives, "100% done" and "50% sure" are plain
+   text. *)
+let directive_len ?(strict=false) str i =
   let n = String.length str in
   let get j = if j < n then str.[j] else '\000' in
   let is_digit c = c >= '0' && c <= '9' in
@@ -411,7 +413,8 @@ let directive_len str i =
      | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'h' | 'H' | 'b' | 'B'
      | 'a' | 't' | 'r' | 'n' | 'N' | 'l' | 'L'
      | '!' | '%' | '@' | ',' | '{' | '}' | '(' | ')' ->
-       if space && (match get (j + 1) with 'a'..'z' | 'A'..'Z' -> true | _ -> false)
+       if space && not strict
+          && (match get (j + 1) with 'a'..'z' | 'A'..'Z' -> true | _ -> false)
        then 0 else j + 1 - i
      | '[' ->                           (* scanf character set *)
        let k = if get (j + 1) = '^' then j + 2 else j + 1 in
@@ -431,8 +434,9 @@ let directive_len str i =
     printf/Format directives that [str] contains ("%d", "%5.2f", "%-8s",
     "%%", "%{", "%(", "%[a-z]", "@[<hov 2>", "@]", "@;", ...) are copied
     unchanged, so that the OCaml compiler can still parse [str] as a format
-    string.  The text between the directives is translated as usual. *)
-let translate_string_fmt str =
+    string.  The text between the directives is translated as usual.  See
+    {!directive_len} for [strict]. *)
+let translate_string_fmt ?(strict=false) str =
   let n = String.length str in
   let b = Buffer.create n in            (* output *)
   let text = Buffer.create n in         (* pending text, to be translated *)
@@ -443,7 +447,7 @@ let translate_string_fmt str =
     end in
   let i = ref 0 in
   while !i < n do
-    let l = if str.[!i] = '%' || str.[!i] = '@' then directive_len str !i else 0 in
+    let l = if str.[!i] = '%' || str.[!i] = '@' then directive_len ~strict str !i else 0 in
     if str.[!i] = '{' then begin        (* a PETSCII token: "{...}" (may contain "@") *)
       let k = try String.index_from str !i '}' + 1 with Not_found -> n in
       Buffer.add_string text (String.sub str !i (k - !i));

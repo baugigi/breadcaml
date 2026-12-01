@@ -23,7 +23,38 @@ let error ~loc err =
   extension_of_error (Location.errorf ~loc (Scanf.format_from_string err ""))
 
 
+(* Functions whose first string-literal argument is a format: there "% d"
+   followed by a letter is always a directive, as in OCaml. *)
+let is_printf_fun lid =
+  let name = function
+    | "printf" | "eprintf" | "sprintf" | "fprintf" | "bprintf" | "kprintf"
+    | "ksprintf" | "kfprintf" | "kbprintf" | "ikfprintf" | "ikbprintf" -> true
+    | _ -> false in
+  match lid with
+  | Longident.Lident n -> name n
+  | Longident.Ldot (Longident.Lident "Printf", n)
+  | Longident.Ldot (Longident.Ldot (Longident.Lident "Stdlib", "Printf"), n)
+    -> name n
+  | _ -> false
+
+let translate_fmt_const ~strict ~loc ~attrs str str_loc delim =
+  match Petscii.translate_string_fmt ~strict str with
+  | petstr -> Exp.constant ~loc ~attrs (Pconst_string(petstr, str_loc, delim))
+  | exception Failure _ -> Exp.extension ~loc (error ~loc:str_loc err_token)
+
 let expr_rewriter mapper expr = match expr.pexp_desc with
+  | Pexp_apply ({ pexp_desc = Pexp_ident { txt = lid } } as f, args)
+    when is_printf_fun lid ->
+    (* the first string literal among the arguments is the format *)
+    let seen = ref false in
+    let arg (lbl, a) = match a.pexp_desc with
+      | Pexp_constant(Pconst_string(str, str_loc, delim)) when not !seen ->
+        seen := true;
+        (lbl, translate_fmt_const ~strict:true ~loc:a.pexp_loc
+                ~attrs:a.pexp_attributes str str_loc delim)
+      | _ -> (lbl, mapper.expr mapper a) in
+    let args = List.map arg args in
+    { expr with pexp_desc = Pexp_apply (mapper.expr mapper f, args) }
   | Pexp_extension({ txt = "ascii"; loc }, PStr[item]) ->
     (match item.pstr_desc with
      | Pstr_eval
