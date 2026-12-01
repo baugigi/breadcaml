@@ -37,6 +37,9 @@
   The BreadCaml  library is also  based on the  PETSCII standard;
   the   original  OCaml   definitions   are   provided  via   the
   `Char.Ascii` and `String.Ascii` modules.  
+  `Char.Ascii`, `Bytes.Ascii` and `String.Ascii` are aliases of the
+  units `CamlinternalCharAscii`, `CamlinternalBytesAscii` and
+  `CamlinternalStringAscii`, where their documentation is.  
   In format strings (`printf`, ...) the directives (`%d`, `%5.2f`,
   `@[<hov 2>`, ...) are  *not* converted, so that the OCaml compiler
   can still parse the format; `[%petscii "..."]` and `[%ascii "..."]`

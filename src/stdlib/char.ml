@@ -51,11 +51,6 @@ let chr n =
    expressions, and [%ascii? 'a' .. 'z'] (or-patterns allowed) in patterns. *)
 (* ++*)
 
-external bytes_create: int -> bytes = "caml_create_bytes"
-external bytes_unsafe_set : bytes -> int -> char -> unit
-                           = "%bytes_unsafe_set"
-external unsafe_to_string : bytes -> string = "%bytes_to_string"
-
 (*--
 let escaped = function
   | '\'' -> "\\'"
@@ -78,87 +73,14 @@ let escaped = function
      unsafe_to_string s
 --*)
 (*++ *)
-(* {i {b BreadCaml Note} The work is done by the assembly primitive of
-   [Bytes.escaped]; only the single quote, that [Bytes.escaped] leaves alone,
-   is handled here. *)
-external bytes_escaped : bytes -> bytes = "caml_nonstd_bytes_escaped"
-
-let escaped = function
-  | '\'' -> "\\'"
-  | c ->
-     let s = bytes_create 1 in
-     bytes_unsafe_set s 0 c;
-     unsafe_to_string (bytes_escaped s)
+(* {i {b BreadCaml Note} [escaped] is in CamlinternalCharAscii. *)
+let escaped = CamlinternalCharAscii.escaped
 (* ++*)
 
 (*++ *)
-module Ascii = struct
-  let escaped = escaped
-(* ++*)
-(*--
-  let lowercase = function
-    | 'A' .. 'Z'
-      | '\192' .. '\214'
-      | '\216' .. '\222' as c ->
-       unsafe_chr(code c + 32)
-    | c -> c
-
-  let uppercase = function
-    | 'a' .. 'z'
-      | '\224' .. '\246'
-      | '\248' .. '\254' as c ->
-       unsafe_chr(code c - 32)
-    | c -> c
-
-  let lowercase_ascii = function
-    | 'A' .. 'Z' as c -> unsafe_chr(code c + 32)
-    | c -> c
-
-  let uppercase_ascii = function
-    | 'a' .. 'z' as c -> unsafe_chr(code c - 32)
-    | c -> c
---*)
-(*++ *)
-  let lowercase = function
-    | [%ascii? 'A' .. 'Z']
-      | '\192' .. '\214'
-      | '\216' .. '\222' as c ->
-       unsafe_chr(code c + 32)
-    | c -> c
-
-  let uppercase = function
-    | [%ascii? 'a' .. 'z']
-      | '\224' .. '\246'
-      | '\248' .. '\254' as c ->
-       unsafe_chr(code c - 32)
-    | c -> c
-
-  let lowercase_ascii = function
-    | [%ascii? 'A' .. 'Z'] as c -> unsafe_chr(code c + 32)
-    | c -> c
-
-  let uppercase_ascii = function
-    | [%ascii? 'a' .. 'z'] as c -> unsafe_chr(code c - 32)
-    | c -> c
-(* ++*)
-
-(*++ *)
-  let to_petscii = function
-    | [%ascii? 'a' .. 'z'] as c -> unsafe_chr(code c - 0x20)
-    | [%ascii? 'A' .. 'Z'] as c -> unsafe_chr(code c + 0x80)
-    | [%ascii '_'] -> '\xA4'
-    | [%ascii '|'] -> '\xDD'
-    | c -> c
-
-  let of_petscii = function
-    | [%ascii? '\x41' .. '\x5A'] as c -> unsafe_chr(code c + 0x20)
-    | [%ascii? '\x61' .. '\x7A'] as c -> unsafe_chr(code c - 0x20)
-    | '\xC1' .. '\xDA' as c -> unsafe_chr(code c - 0x80)
-    | '\xA4' -> [%ascii '_']
-    | '\xDD' -> [%ascii '|']
-    | c -> c
-
-end
+(* BreadCaml Note: Char.Ascii is in a unit of its own, so that a program
+   links only the functions of it that it uses. *)
+module Ascii = CamlinternalCharAscii
 (* ++*)
 
 type t = char

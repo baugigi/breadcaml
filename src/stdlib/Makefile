@@ -40,8 +40,14 @@ REMOVED := atomic bigarray callback camlinternalAtomic camlinternalOO       \
 # before std_exit, which must stay the last one
 ADDED := camlinternalLargeArray largeArray
 
+# Modules added in BreadCaml that must come before char (the Ascii submodules
+# of Char, Bytes and String are aliases of them)
+ADDED_EARLY := camlinternalCharAscii camlinternalBytesAscii \
+  camlinternalStringAscii
+
 ORIGINAL := $(filter-out $(REMOVED),$(STDLIB_MODULE_BASENAMES))
-BASENAMES := $(filter-out std_exit,$(ORIGINAL)) $(ADDED) std_exit
+BASENAMES := $(foreach F,$(filter-out std_exit,$(ORIGINAL)),\
+  $(if $(filter char,$(F)),$(ADDED_EARLY)) $(F)) $(ADDED) std_exit
 
 PFX := stdlib__
 NOPFX := camlinternal% stdlib std_exit

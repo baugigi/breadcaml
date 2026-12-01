@@ -149,8 +149,6 @@ let escaped s =
       match unsafe_get s i with
       | '\"' | '\\' | '\000'..'\031' | '\127'.. '\255' ->
       bts (B.escaped (bos s))
-(*++ B.Ascii.escaped is the same function, but referencing a member of a
-    submodule keeps the whole submodule in the executable ++*)
       | _ -> escape_if_needed s n (i+1)
   in
   escape_if_needed s (length s) 0
@@ -298,32 +296,9 @@ let uncapitalize s =
   B.uncapitalize (bos s) |> bts
 
 (*++ *)
-module Ascii = struct
-  let is_space = function
-    | '\032' | '\012' | '\010' | '\013' | '\009' -> true
-    | _ -> false
-
-  let trim s =
-    if s = "" then s
-    else if is_space (unsafe_get s 0) || is_space (unsafe_get s (length s - 1))
-      then bts (B.Ascii.trim (bos s))
-    else s
-
-  let escaped = escaped
-  let uppercase_ascii s = B.Ascii.uppercase_ascii (bos s) |> bts
-  let lowercase_ascii s = B.Ascii.lowercase_ascii (bos s) |> bts
-  let capitalize_ascii s = B.Ascii.capitalize_ascii (bos s) |> bts
-  let uncapitalize_ascii s = B.Ascii.uncapitalize_ascii (bos s) |> bts
-  let to_petscii s = B.Ascii.to_petscii (bos s) |> bts
-  let of_petscii s = B.Ascii.of_petscii (bos s) |> bts
-
-  (* Deprecated functions implemented via other deprecated functions *)
-  [@@@ocaml.warning "-3"]
-  let uppercase s = B.Ascii.uppercase (bos s) |> bts
-  let lowercase s = B.Ascii.lowercase (bos s) |> bts
-  let capitalize s = B.Ascii.capitalize (bos s) |> bts
-  let uncapitalize s = B.Ascii.uncapitalize (bos s) |> bts
-end
+(* BreadCaml Note: String.Ascii is in a unit of its own, so that a program
+   links only the functions of it that it uses. *)
+module Ascii = CamlinternalStringAscii
 (* ++*)
 
 type t = string

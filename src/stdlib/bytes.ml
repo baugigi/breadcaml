@@ -918,24 +918,7 @@ let is_valid_utf_16le b =
 --*)
 
 (*++ *)
-module Ascii = struct
-  let is_space = function
-    | ' ' | '\012' | '\n' | '\r' | '\t' -> true
-    | _ -> false
-  let trim s = trim_aux is_space s
-  let escaped = escaped
-  let uppercase_ascii s = map Char.Ascii.uppercase_ascii s
-  let lowercase_ascii s = map Char.Ascii.lowercase_ascii s
-  let capitalize_ascii s = apply1 Char.Ascii.uppercase_ascii s
-  let uncapitalize_ascii s = apply1 Char.Ascii.lowercase_ascii s
-  let to_petscii s = map Char.Ascii.to_petscii s
-  let of_petscii s = map Char.Ascii.of_petscii s
-
-  (* Deprecated functions implemented via other deprecated functions *)
-  [@@@ocaml.warning "-3"]
-  let uppercase s = map Char.Ascii.uppercase s
-  let lowercase s = map Char.Ascii.lowercase s
-  let capitalize s = apply1 Char.Ascii.uppercase s
-  let uncapitalize s = apply1 Char.Ascii.lowercase s
-end
+(* BreadCaml Note: Bytes.Ascii is in a unit of its own, so that a program
+   links only the functions of it that it uses. *)
+module Ascii = CamlinternalBytesAscii
 (* ++*)
