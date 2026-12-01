@@ -468,6 +468,179 @@ caml_nonstd_string_of_int
 @hi10   !byte >10, >100, >1000, >10000
 }
 
+;; Bytes.escaped: a new string where the double quote, the backslash and the
+;; non-printable characters are escaped as in OCaml: \", \\, \n, \t, \r, \b,
+;; and \ddd (decimal code) for the other codes outside 32..126. The codes are
+;; those of the PETSCII translation of the ASCII characters: the backslash is
+;; 92 and the letters n, t, r, b are 78, 84, 82, 66. Raises Invalid_argument
+;; if the result is longer than 509 characters.
+!ifdef caml_PRIM__caml_nonstd_bytes_escaped {
+caml_nonstd_bytes_escaped
+@R      = TMP                           ;read pointer
+@CNT    = TMP + 2                       ;characters still to read
+@OUT    = TMP + 4                       ;length of the result
+@W      = TMP + 6                       ;write pointer
+        LDY # 0
+        JSR caml_string_length_yx       ;Y:X := length of ACCU
+        STY @CNT
+        STX @CNT + 1
+        LDA ACCU
+        STA @R
+        LDA ACCU + 1
+        STA @R + 1
+        LDA # 0
+        STA @OUT
+        STA @OUT + 1
+@count  LDA @CNT                        ;Pass 1: compute the length
+        ORA @CNT + 1
+        BEQ @alloc
+        LDY # 0
+        LDA (@R),Y
+        JSR @cost
+        CLC
+        ADC @OUT
+        STA @OUT
+        BCC +
+        INC @OUT + 1
++       JSR @skip
+        JMP @count
+@alloc  LDA @OUT + 1                    ;result length <= 509 ($01FD)?
+        CMP # 2
+        BCS @error
+        CMP # 1
+        BCC +
+        LDA @OUT
+        CMP # $FE
+        BCC +
+@error  +caml_raise Invalid_argument, "String.create"
++       LDA @OUT + 1
+        LSR
+        LDA @OUT
+        ROR
+        TAX
+        INX                             ;X := length / 2 + 1 words
+        LDA # String_tag
+        JSR caml_alloc                  ;BLK := new string; ACCU still valid
+        LDA BLK
+        STA @W
+        LDA BLK + 1
+        STA @W + 1
+        LDA ACCU                        ;(ACCU is updated if a GC happened)
+        STA @R
+        LDA ACCU + 1
+        STA @R + 1
+        LDY # 0
+        JSR caml_string_length_yx
+        STY @CNT
+        STX @CNT + 1
+@emit   LDA @CNT                        ;Pass 2: copy and escape
+        ORA @CNT + 1
+        BEQ @pad
+        LDY # 0
+        LDA (@R),Y
+        TAX                             ;X := the character
+        JSR @cost
+        CMP # 1
+        BNE @esc
+        TXA                             ;printable: as it is
+        JSR @put
+        JMP @next
+@esc    LDA # 92                        ;every escape starts with a backslash
+        JSR @put
+        TXA
+        LDY # 0
+        CMP # 34
+        BEQ @lit                        ;\" and \\: the character itself
+        CMP # 92
+        BEQ @lit
+        LDA # 66                        ;b (backspace)
+        CPX # 8
+        BEQ @lit
+        LDA # 84                        ;t (tab)
+        CPX # 9
+        BEQ @lit
+        LDA # 78                        ;n (newline)
+        CPX # 10
+        BEQ @lit
+        LDA # 82                        ;r (return)
+        CPX # 13
+        BEQ @lit
+        TXA                             ;none: \ddd
+        LDX # 47                        ;X := '0' - 1
+-       INX                             ;hundreds
+        SEC
+        SBC # 100
+        BCS -
+        ADC # 100                       ;(C = 0) A := the code mod 100
+        PHA
+        TXA
+        JSR @put
+        PLA
+        LDX # 47
+-       INX                             ;tens
+        SEC
+        SBC # 10
+        BCS -
+        ADC # 10                        ;A := units
+        PHA
+        TXA
+        JSR @put
+        PLA
+        ORA # 48                        ;'0'
+@lit    JSR @put
+@next   JSR @skip
+        JMP @emit
+@pad    LDA # 0                         ;padding, as in String.create
+        STA (@W),Y
+        LDA @OUT
+        LSR
+        BCS @done                       ;odd length: that was the last byte
+        INC @W
+        BNE +
+        INC @W + 1
++       LDA # 1
+        STA (@W),Y
+@done   JMP caml_load_newblk
+        ;; A := the length of the escape of the character A (1, 2 or 4)
+@cost   CMP # 32
+        BCC @ctl
+        CMP # 127
+        BCS @c4
+        CMP # 34
+        BEQ @c2
+        CMP # 92
+        BEQ @c2
+        LDA # 1
+        RTS
+@ctl    CMP # 8
+        BEQ @c2
+        CMP # 9
+        BEQ @c2
+        CMP # 10
+        BEQ @c2
+        CMP # 13
+        BEQ @c2
+@c4     LDA # 4
+        RTS
+@c2     LDA # 2
+        RTS
+        ;; store A at the write pointer (Y = 0) and advance it
+@put    STA (@W),Y
+        INC @W
+        BNE +
+        INC @W + 1
++       RTS
+        ;; next character: R := R + 1, CNT := CNT - 1
+@skip   INC @R
+        BNE +
+        INC @R + 1
++       LDA @CNT
+        BNE +
+        DEC @CNT + 1
++       DEC @CNT
+        RTS
+}
+
         ;;
         ;; AUX
         ;;

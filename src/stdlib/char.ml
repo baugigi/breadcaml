@@ -56,6 +56,7 @@ external bytes_unsafe_set : bytes -> int -> char -> unit
                            = "%bytes_unsafe_set"
 external unsafe_to_string : bytes -> string = "%bytes_to_string"
 
+(*--
 let escaped = function
   | '\'' -> "\\'"
   | '\\' -> "\\\\"
@@ -75,6 +76,20 @@ let escaped = function
      bytes_unsafe_set s 2 (unsafe_chr (48 + (n / 10) mod 10));
      bytes_unsafe_set s 3 (unsafe_chr (48 + n mod 10));
      unsafe_to_string s
+--*)
+(*++ *)
+(* {i {b BreadCaml Note} The work is done by the assembly primitive of
+   [Bytes.escaped]; only the single quote, that [Bytes.escaped] leaves alone,
+   is handled here. *)
+external bytes_escaped : bytes -> bytes = "caml_nonstd_bytes_escaped"
+
+let escaped = function
+  | '\'' -> "\\'"
+  | c ->
+     let s = bytes_create 1 in
+     bytes_unsafe_set s 0 c;
+     unsafe_to_string (bytes_escaped s)
+(* ++*)
 
 (*++ *)
 module Ascii = struct

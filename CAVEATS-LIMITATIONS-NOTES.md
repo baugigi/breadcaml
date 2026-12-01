@@ -44,6 +44,9 @@
   `man bcamlppx` for the details.  
   The names of the exceptions, which are ASCII in the object code,
   are converted by `Printexc.to_string`.  
+  `Printf` is a compact reimplementation: it does not support the
+  conversions of `int32`, `int64` and `nativeint`, `%#d`, `%e`, `%E`,
+  `%h`, `%H`, `%(` and `%{`, which raise `Invalid_argument`.  
   The maximum string  length is `509` characters,  as the maximum
   BreadCaml block  size is 255  words (i.e., 509  characters plus
   the trailing null byte).

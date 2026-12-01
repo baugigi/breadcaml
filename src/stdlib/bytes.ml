@@ -217,6 +217,7 @@ let trim s = trim_aux is_space s
     empty
 --*)
 
+(*--
 let escaped s =
   let n = ref 0 in
   for i = 0 to length s - 1 do
@@ -256,6 +257,11 @@ let escaped s =
     done;
     s'
   end
+--*)
+(*++ *)
+(* {i {b BreadCaml Note} Implemented in assembly: the OCaml version is large. *)
+external escaped : bytes -> bytes = "caml_nonstd_bytes_escaped"
+(* ++*)
 
 let map f s =
   let l = length s in

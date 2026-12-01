@@ -200,4 +200,449 @@ caml_nonstd_fmt_float
 @q      = $0115                         ;5 bytes
 }
 
+;; fmt_pad padty width str -> string
+;;   Printf's fix_padding: str padded with spaces (or zeros) up to |width|
+;;   characters. padty = 0 (Left): padding after the text; 1 (Right): before;
+;;   2 (Zeros): zeros before the text, but after a sign (+, - or space) or
+;;   after the "0x"/"0X" prefix. A negative width means Left with |width|.
+;;   If |width| <= length(str) the result is str itself. The result is at most
+;;   509 characters long (else Invalid_argument).
+!ifdef caml_PRIM__caml_nonstd_fmt_pad {
+caml_nonstd_fmt_pad
+@R      = TMP                           ;source pointer
+@W      = TMP + 2                       ;destination pointer
+@WD     = TMP + 4                       ;width
+@LEN    = TMP + 6                       ;length of the string
+@PT     = TMP + 8                       ;padty
+@N      = TMP + 10                      ;characters still to fill
+@D      = TMP + 12                      ;offset of the text in the result
+        LDA ACCU
+        LSR
+        STA @PT                         ;Int_val(padty)
+        LDY # 0
+        LDA (SP),Y
+        STA @WD
+        INY
+        LDA (SP),Y
+        STA @WD + 1
+        CMP # $80
+        ROR @WD + 1
+        ROR @WD                         ;WD := Int_val(width), 16 bits signed
+        BIT @WD + 1
+        BPL +
+        LDA # 0
+        STA @PT                         ;negative width: Left justified,
+        SEC                             ; with the absolute value
+        SBC @WD
+        STA @WD
+        LDA # 0
+        SBC @WD + 1
+        STA @WD + 1
++       LDY # 2
+        LDA (SP),Y
+        STA ACCU
+        INY
+        LDA (SP),Y
+        STA ACCU + 1                    ;ACCU := str (a valid root)
+        LDY # 0
+        JSR caml_string_length_yx
+        STY @LEN
+        STX @LEN + 1
+        LDA @LEN
+        CMP @WD
+        LDA @LEN + 1
+        SBC @WD + 1
+        BCC +                           ;len < width: pad
+        RTS                             ;else the result is str
++       LDA @WD + 1                     ;width <= 509 ($01FD)?
+        CMP # 2
+        BCS @error
+        CMP # 1
+        BCC +
+        LDA @WD
+        CMP # $FE
+        BCC +
+@error  +caml_raise Invalid_argument, "String.create"
++       LDA @WD + 1
+        LSR
+        LDA @WD
+        ROR
+        TAX
+        INX                             ;X := width / 2 + 1 words
+        LDA # String_tag
+        JSR caml_alloc                  ;BLK := the result; ACCU still valid
+        LDA BLK
+        STA @W
+        LDA BLK + 1
+        STA @W + 1
+        LDA @WD
+        STA @N
+        LDA @WD + 1
+        STA @N + 1
+        LDA # ' '                       ;fill the result with the padding
+        LDX @PT                         ; character
+        CPX # 2
+        BNE +
+        LDA # '0'
++       TAX                             ;(Y = 0)
+-       LDA @N
+        ORA @N + 1
+        BEQ @filled
+        TXA
+        STA (@W),Y
+        INC @W
+        BNE +
+        INC @W + 1
++       LDA @N
+        BNE +
+        DEC @N + 1
++       DEC @N
+        JMP -
+@filled LDA # 0                         ;padding of the string block
+        STA (@W),Y
+        LDA @WD
+        LSR
+        BCS +                           ;odd width: that was the last byte
+        INC @W
+        BNE ++
+        INC @W + 1
+++      LDA # 1
+        STA (@W),Y
++       LDA ACCU                        ;(ACCU is updated if a GC happened)
+        STA @R
+        LDA ACCU + 1
+        STA @R + 1
+        SEC
+        LDA @WD
+        SBC @LEN
+        STA @D
+        LDA @WD + 1
+        SBC @LEN + 1
+        STA @D + 1                      ;D := width - len (Right)
+        LDA @PT
+        BEQ @left
+        CMP # 2
+        BNE @go                         ;Right
+        LDA @LEN                        ;Zeros
+        ORA @LEN + 1
+        BEQ @go                         ;empty string
+        LDA (@R),Y
+        CMP # '+'
+        BEQ @sign
+        CMP # '-'
+        BEQ @sign
+        CMP # ' '
+        BEQ @sign
+        CMP # '0'
+        BNE @go
+        LDA @LEN + 1                    ;"0x" or "0X" (PETSCII 88 and 216):
+        BNE +
+        LDA @LEN
+        CMP # 2
+        BCC @go
++       LDY # 1
+        LDA (@R),Y
+        CMP # 88
+        BEQ @prefix
+        CMP # 216
+        BNE @go
+@prefix STA (BLK),Y                     ;result[1] := x or X; skip "0x"
+        LDX # 2
+        BNE @skip                       ;BNE = JMP
+@sign   LDY # 0
+        STA (BLK),Y                     ;result[0] := the sign; skip it
+        LDX # 1
+@skip   LDY # 0
+-       INC @R
+        BNE +
+        INC @R + 1
++       INC @D
+        BNE +
+        INC @D + 1
++       LDA @LEN
+        BNE +
+        DEC @LEN + 1
++       DEC @LEN
+        DEX
+        BNE -
+        BEQ @go                         ;BEQ = JMP
+@left   STA @D                          ;(A = 0)
+        STA @D + 1
+@go     CLC                             ;W := BLK + D: where the text goes
+        LDA BLK
+        ADC @D
+        STA @W
+        LDA BLK + 1
+        ADC @D + 1
+        STA @W + 1
+        LDY # 0
+-       LDA @LEN                        ;copy the text
+        ORA @LEN + 1
+        BEQ @done
+        LDA (@R),Y
+        STA (@W),Y
+        INC @R
+        BNE +
+        INC @R + 1
++       INC @W
+        BNE +
+        INC @W + 1
++       LDA @LEN
+        BNE +
+        DEC @LEN + 1
++       DEC @LEN
+        JMP -
+@done   JMP caml_load_newblk
+}
+
+;; fmt_int conv prec n -> string
+;;   Printf's convert_int followed by fix_int_precision: the integer n (15 bits)
+;;   as text, according to conv (the index of the constructor of int_conv:
+;;   0 d, 1 +d, 2 " "d, 3 i, 4 +i, 5 " "i, 6 x, 7 #x, 8 X, 9 #X, 10 o, 11 #o,
+;;   12 u), with at least prec digits (prec < 0: no minimum; the zeros go after
+;;   the sign or the "0x" prefix). x, X, o and u show n as a 15 bit pattern, as
+;;   fmt_hex does. Other conversions (13..15: #d #i #u) raise Invalid_argument.
+!ifdef caml_PRIM__caml_nonstd_fmt_int {
+caml_nonstd_fmt_int
+@V      = TMP                           ;the value
+@PR     = TMP + 2                       ;precision
+@CV     = TMP + 4                       ;conversion
+@MODE   = TMP + 5                       ;0: decimal, 3: octal, 4: hexadecimal
+@LB     = TMP + 6                       ;letter base for the hexadecimal digits
+@PRE    = TMP + 7                       ;characters of the prefix: 0, 1 or 2
+@SGN    = TMP + 8                       ;the sign, or the x of "0x"
+@ND     = TMP + 9                       ;number of digits
+@Z      = TMP + 10                      ;zeros to add
+@W      = TMP + 12                      ;write pointer
+@L      = TMP + 14                      ;length of the result
+        LDA ACCU
+        LSR
+        STA @CV
+        CMP # 13
+        BCC +
+        +caml_raise Invalid_argument, "Printf: unsupported conversion"
++       LDY # 0
+        LDA (SP),Y
+        STA @PR
+        INY
+        LDA (SP),Y
+        STA @PR + 1
+        CMP # $80
+        ROR @PR + 1
+        ROR @PR                         ;PR := Int_val(prec), 16 bits signed
+        INY
+        LDA (SP),Y
+        STA @V
+        INY
+        LDA (SP),Y
+        STA @V + 1
+        CMP # $80
+        ROR @V + 1
+        ROR @V                          ;V := Int_val(n)
+        LDA # 0
+        STA @PRE
+        STA @MODE
+        LDA @CV
+        CMP # 12
+        BEQ @unsgn
+        CMP # 6
+        BCS @based
+        CMP # 3                         ;d, i, +d, +i, " "d, " "i
+        BCC +
+        SBC # 3                         ;(C = 1)
++       TAX                             ;X := 0, 1, 2: no sign, '+', ' '
+        BIT @V + 1
+        BPL @pos
+        SEC                             ;V < 0: V := -V and the sign is '-'
+        LDA # 0
+        SBC @V
+        STA @V
+        LDA # 0
+        SBC @V + 1
+        STA @V + 1
+        LDA # '-'
+        BNE @sign                       ;BNE = JMP
+@pos    LDA # '+'
+        CPX # 1
+        BEQ @sign
+        LDA # ' '
+        CPX # 2
+        BNE @digits
+@sign   STA @SGN
+        LDA # 1
+        STA @PRE
+        BNE @digits                     ;BNE = JMP
+@unsgn  LDA @V + 1                      ;u: decimal, 15 bit pattern
+        AND # $7F
+        STA @V + 1
+        JMP @digits
+@based  LDX # 54                        ;lowercase letters: 65 = 10 + 54 + 1
+        CMP # 8
+        BCC +
+        LDX # 182                       ;uppercase letters: 193
++       STX @LB
+        LDX # 4                         ;hexadecimal: 4 bits per digit
+        CMP # 10
+        BCC +
+        LDX # 3                         ;octal: 3 bits per digit
++       STX @MODE
+        LDA @V + 1
+        AND # $7F
+        STA @V + 1                      ;15 bit pattern
+@digits LDX # 0                         ;X := number of digits so far; they are
+@next   LDA @MODE                       ; stored at $0120, least significant first
+        BNE @bits
+        LDA # 0                         ;decimal: V := V / 10, A := V mod 10
+        LDY # 16
+-       ASL @V
+        ROL @V + 1
+        ROL
+        CMP # 10
+        BCC +
+        SBC # 10
+        INC @V
++       DEY
+        BNE -
+        ORA # '0'
+        BNE @put                        ;BNE = JMP
+@bits   LDA @V
+        AND # 15
+        LDY @MODE
+        CPY # 3
+        BNE +
+        AND # 7
++       CMP # 10
+        BCC +
+        ADC @LB                         ;(C = 1)
+        BNE @put                        ;BNE = JMP
++       ORA # '0'
+@put    STA $0120,X
+        INX
+        LDY @MODE
+        BEQ @more
+-       LSR @V + 1                      ;V := V >> MODE
+        ROR @V
+        DEY
+        BNE -
+@more   LDA @V
+        ORA @V + 1
+        BNE @next
+        STX @ND
+        LDA @CV                         ;#x, #X, #o: a prefix if n <> 0
+        CMP # 7
+        BEQ @hash
+        CMP # 9
+        BEQ @hash
+        CMP # 11
+        BNE @lens
+@hash   CPX # 1
+        BNE @pre
+        LDA $0120
+        CMP # '0'
+        BEQ @lens                       ;a single digit 0: no prefix
+@pre    LDA @CV
+        CMP # 11
+        BNE +
+        LDA # '0'                       ;octal: one more digit, a 0
+        STA $0120,X
+        INX
+        STX @ND
+        BNE @lens                       ;BNE = JMP
++       LDX # 88                        ;"0x"  (88 = PETSCII x)
+        CMP # 7
+        BEQ +
+        LDX # 216                       ;"0X"  (216 = PETSCII X)
++       STX @SGN
+        LDA # 2
+        STA @PRE
+@lens   LDA # 0                         ;Z := max(PR - ND, 0) if PR >= 0
+        STA @Z
+        STA @Z + 1
+        BIT @PR + 1
+        BMI +
+        SEC
+        LDA @PR
+        SBC @ND
+        TAX
+        LDA @PR + 1
+        SBC # 0
+        BCC +                           ;PR < ND
+        STA @Z + 1
+        STX @Z
++       LDA @PRE                        ;L := PRE + ND + Z
+        CLC
+        ADC @ND
+        STA @L
+        LDA # 0
+        STA @L + 1
+        CLC
+        LDA @L
+        ADC @Z
+        STA @L
+        LDA @L + 1
+        ADC @Z + 1
+        STA @L + 1
+        CMP # 2                         ;L <= 509 ($01FD)?
+        BCS @error
+        CMP # 1
+        BCC +
+        LDA @L
+        CMP # $FE
+        BCC +
+@error  +caml_raise Invalid_argument, "String.create"
++       LDA @L + 1
+        LSR
+        LDA @L
+        ROR
+        TAX
+        INX                             ;X := L / 2 + 1 words
+        LDA # String_tag
+        JSR caml_alloc                  ;BLK := the result
+        LDA BLK
+        STA @W
+        LDA BLK + 1
+        STA @W + 1
+        LDY # 0
+        LDA @PRE
+        BEQ @zeros
+        CMP # 2
+        BNE +
+        LDA # '0'
+        JSR @emit
++       LDA @SGN
+        JSR @emit
+@zeros  LDA @Z
+        ORA @Z + 1
+        BEQ @dig
+        LDA # '0'
+        JSR @emit
+        LDA @Z
+        BNE +
+        DEC @Z + 1
++       DEC @Z
+        JMP @zeros
+@dig    LDX @ND
+-       DEX                             ;the digits, most significant first
+        LDA $0120,X
+        JSR @emit
+        CPX # 0
+        BNE -
+        LDA # 0                         ;padding of the string block
+        STA (@W),Y
+        LDA @L
+        LSR
+        BCS @done                       ;odd length: that was the last byte
+        INC @W
+        BNE +
+        INC @W + 1
++       LDA # 1
+        STA (@W),Y
+@done   JMP caml_load_newblk
+@emit   STA (@W),Y                      ;put A and advance (X and Y are kept)
+        INC @W
+        BNE +
+        INC @W + 1
++       RTS
+}
+
 } ;!zone caml_FORMAT
