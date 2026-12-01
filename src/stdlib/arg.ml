@@ -87,19 +87,44 @@ open Printf
 (*++ *)
 (* Printf is not available: the few formats used here (only %s and %c)
    are replaced by direct writes. *)
-let bprints buf l = List.iter (Buffer.add_string buf) l
+let bprints buf l = buf := List.rev_append l !buf
+(* The text is a list of strings in reverse order (Buffer is large). *)
+let contents buf =
+  let len = List.fold_left (fun n s -> n + String.length s) 0 !buf in
+  let b = Bytes.create len in
+  ignore (List.fold_left (fun pos s ->
+    let pos = pos - String.length s in
+    Bytes.unsafe_blit_string s 0 b pos (String.length s); pos) len !buf);
+  Bytes.unsafe_to_string b
 (* ++*)
 
+(*--
 let rec assoc3 x l =
   match l with
   | [] -> raise Not_found
   | (y1, y2, _) :: _ when y1 = x -> y2
   | _ :: t -> assoc3 x t
+--*)
+(*++ *)
+let rec assoc3 (x : string) l =
+  match l with
+  | [] -> raise Not_found
+  | (y1, y2, _) :: t -> if String.equal y1 x then y2 else assoc3 x t
+(* ++*)
 
 
 let split s =
+(*--
   let i = String.index s '=' in
   let len = String.length s in
+--*)
+(*++ *)
+  let len = String.length s in
+  let rec find i =
+    if i >= len then raise Not_found
+    else if String.unsafe_get s i = '=' then i else find (i + 1) in
+  let i = find 0 in
+(* ++*)
   String.sub s 0 i, String.sub s (i+1) (len-(i+1))
 
 
@@ -156,9 +181,16 @@ let usage_b buf speclist errmsg =
 
 
 let usage_string speclist errmsg =
+(*--
   let b = Buffer.create 200 in
   usage_b b speclist errmsg;
   Buffer.contents b
+--*)
+(*++ *)
+  let b = ref [] in
+  usage_b b speclist errmsg;
+  contents b
+(* ++*)
 
 
 let usage speclist errmsg =
@@ -192,8 +224,15 @@ let parse_and_expand_argv_dynamic_aux allow_expand current argv speclist anonfun
        *or* add the program name as a prefix and the usage message as a suffix
        to an user-raised Bad exception.
     *)
+(*--
     let b = Buffer.create 200 in
-    let progname =
+    let progname
+--*)
+(*++ *)
+    let b = ref [] in
+    let progname
+(* ++*)
+ =
       if initpos < (Array.length !argv) then !argv.(initpos) else "(?)" in
     begin match error with
       | Unknown "-help" -> ()
@@ -230,9 +269,16 @@ let parse_and_expand_argv_dynamic_aux allow_expand current argv speclist anonfun
 (* ++*)
     end;
     usage_b b !speclist errmsg;
+(*--
     if error = Unknown "-help" || error = Unknown "--help"
     then Help (Buffer.contents b)
     else Bad (Buffer.contents b)
+--*)
+(*++ *)
+    match error with
+    | Unknown ("-help" | "--help") -> Help (contents b)
+    | _ -> Bad (contents b)
+(* ++*)
   in
   incr current;
   while !current < (Array.length !argv) do
@@ -263,6 +309,7 @@ let parse_and_expand_argv_dynamic_aux allow_expand current argv speclist anonfun
           | None -> incr current
           | Some _ -> ()
         in
+(*--
         let rec treat_action = function
         | Unit f -> no_arg (); f ();
         | Bool f ->
@@ -349,6 +396,73 @@ let parse_and_expand_argv_dynamic_aux allow_expand current argv speclist anonfun
             argv:= Array.concat [before;newarg;after];
         in
         treat_action action end
+--*)
+(*++ *)
+        let conv_int arg =
+          match int_of_string_opt arg with
+          | None -> raise (Stop (Wrong (s, arg, "an integer")))
+          | Some x -> x in
+        let conv_float arg =
+          match float_of_string_opt arg with
+          | None -> raise (Stop (Wrong (s, arg, "a float")))
+          | Some x -> x in
+        let rec treat_action = function
+        | Unit f -> no_arg (); f ();
+        | Set r -> no_arg (); r := true;
+        | Clear r -> no_arg (); r := false;
+        | Rest f ->
+            no_arg ();
+            while !current < (Array.length !argv) - 1 do
+              f !argv.(!current + 1);
+              consume_arg ();
+            done;
+        | Rest_all f ->
+            no_arg ();
+            let acc = ref [] in
+            while !current < Array.length !argv - 1 do
+              acc := !argv.(!current + 1) :: !acc;
+              consume_arg ();
+            done;
+            f (List.rev !acc)
+        | Tuple specs ->
+            no_arg ();
+            List.iter treat_action specs;
+        | Expand f ->
+            if not allow_expand then
+              raise (Invalid_argument "Arg.Expand is is only allowed with \
+                                       Arg.parse_and_expand_argv_dynamic");
+            let arg = get_arg () in
+            let newarg = f arg in
+            consume_arg ();
+            let before = Array.sub !argv 0 (!current + 1)
+            and after =
+              Array.sub !argv (!current + 1)
+                        ((Array.length !argv) - !current - 1) in
+            argv:= Array.concat [before;newarg;after];
+        | spec ->
+            let arg = get_arg () in
+            begin match spec with
+            | Bool f ->
+                begin match bool_of_string_opt arg with
+                | None -> raise (Stop (Wrong (s, arg, "a boolean")))
+                | Some x -> f x
+                end
+            | String f -> f arg
+            | Set_string r -> r := arg
+            | Symbol (symb, f) ->
+                if List.exists (String.equal arg) symb then f arg
+                else raise (Stop (Wrong (s, arg, "one of: "
+                                         ^ (make_symlist "" " " "" symb))))
+            | Int f -> f (conv_int arg)
+            | Set_int r -> r := conv_int arg
+            | Float f -> f (conv_float arg)
+            | Set_float r -> r := conv_float arg
+            | _ -> ()
+            end;
+            consume_arg ()
+        in
+        treat_action action end
+(* ++*)
       else anonfun s
     with | Bad m -> raise (convert_error (Message m));
          | Stop e -> raise (convert_error e);
