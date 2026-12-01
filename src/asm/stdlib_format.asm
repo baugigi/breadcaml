@@ -16,7 +16,7 @@
 ;; -----------------------------------------------------------------------------
 ;;                       NUMBER FORMATTING FOR PRINTF
 ;; -----------------------------------------------------------------------------
-;; Primitives used by CamlinternalFormat (the reduced Printf). The digits of the
+;; Primitives used by Printf. The digits of the
 ;; floating point numbers are produced by the BASIC ROM (DIV10, INT, MUL10...),
 ;; the results are built at $0100 and turned into a string by
 ;; caml_string_from_0100 (in stdlib_strings.asm).

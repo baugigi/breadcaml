@@ -25,7 +25,7 @@ ucase = $(shell echo $(1)|sed -Ee "s/([a-z])(.*)/\u\1\2/")
 STDLIB_MODULE_BASENAMES := camlinternalFormatBasics camlinternalAtomic stdlib \
   pervasives either sys obj camlinternalLazy lazy seq option result bool char \
   uchar list int bytes string unit marshal array float int32 int64 nativeint  \
-  lexing parsing set map stack queue stream buffer camlinternalFormat printf  \
+  lexing parsing set map stack queue stream buffer printf                     \
   arg atomic printexc fun gc digest random hashtbl weak format scanf callback \
   camlinternalOO oo camlinternalMod genlex ephemeron filename complex         \
   arrayLabels listLabels bytesLabels stringLabels moreLabels stdLabels        \

@@ -144,7 +144,7 @@ let rec run : type a b c d e f.
   | Char r -> let x, t = nth_arg args in d.outc (Obj.obj x); run r t d
   | Caml_char r ->
     let x, t = nth_arg args in
-    d.out ("'" ^ Char.escaped (Obj.obj x) ^ "'"); run r t d
+    d.out ("'" ^ Char.Ascii.escaped (Obj.obj x) ^ "'"); run r t d
   | String (p, r) ->
     let (pt, w), t = get_padding p args in
     let x, t = nth_arg t in
@@ -153,7 +153,7 @@ let rec run : type a b c d e f.
     let (pt, w), t = get_padding p args in
     let x, t = nth_arg t in
     d.out (fix_padding pt w
-             ("\"" ^ bts (Bytes.escaped (bos (Obj.obj x : string))) ^ "\""));
+             ("\"" ^ bts (Bytes.Ascii.escaped (bos (Obj.obj x : string))) ^ "\""));
     run r t d
   | Bool (p, r) ->
     let (pt, w), t = get_padding p args in
