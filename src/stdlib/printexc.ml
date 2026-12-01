@@ -78,7 +78,7 @@ let field x i =
     sprintf "%S" (Obj.magic f : string)
 --*)
 (*++ *)
-    "\"" ^ String.Ascii.escaped (Obj.magic f : string) ^ "\""
+    "\"" ^ String.escaped (Obj.magic f : string) ^ "\""
 (* ++*)
   else if Obj.tag f = Obj.double_tag then
     string_of_float (Obj.magic f : float)

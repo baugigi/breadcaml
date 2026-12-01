@@ -165,12 +165,13 @@ caml_make_array
         BIT caml_is_block
         BNE @exit                       ;exit if !is_block(Field0)
         STA @FLD
-        SEC
-        SBC # < caml_heap_start
         INY
         LDA (ACCU),Y
-        CMP # > caml_heap_start
-        BCC @exit0                      ;exit if out_of_heap(Field0)
+        CMP # > caml_glob_data
+        BCC @exit0                      ;exit if out_of_heap(Field0): only the
+                                        ; high byte is compared; the blocks
+                                        ; (global data and heap) all lie at or
+                                        ; above caml_glob_data
         STA @FLD + 1
         LDY # -2
         DEC @FLD + 1

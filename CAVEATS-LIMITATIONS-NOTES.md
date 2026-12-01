@@ -53,7 +53,7 @@
   BreadCaml block  size. Unboxed  float arrays  may have  no more
   than `85` elements.  
   The  OCaml `Bigarray`  module  is not  implemented; for  larger
-  arrays, see the provided `Largearray` module instead.
+  arrays (up to `16320` elements), see the `LargeArray` module.
 
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and

@@ -43,9 +43,25 @@ let negate p v = not (p v)
 
 exception Finally_raised of exn
 
+(*--
 let () = Printexc.register_printer @@ function
 | Finally_raised exn -> Some ("Fun.Finally_raised: " ^ Printexc.to_string exn)
 | _ -> None
+--*)
+(*++ *)
+(* {i {b BreadCaml Note} The printer is registered the first time that an
+   exception is wrapped in [Finally_raised], not at initialisation: a
+   top-level call to [Printexc.register_printer] would link Printexc in every
+   program that uses any function of this module. *)
+let registered = ref false
+let register_printer () =
+  if not !registered then begin
+    registered := true;
+    Printexc.register_printer @@ function
+    | Finally_raised exn -> Some ("Fun.Finally_raised: " ^ Printexc.to_string exn)
+    | _ -> None
+  end
+(* ++*)
 
 (*--
 let protect ~(finally : unit -> unit) work =
@@ -65,7 +81,7 @@ let protect ~(finally : unit -> unit) work =
 (* No backtraces in BreadCaml *)
 let protect ~(finally : unit -> unit) work =
   let finally_no_exn () =
-    try finally () with e -> raise (Finally_raised e)
+    try finally () with e -> register_printer (); raise (Finally_raised e)
   in
   match work () with
   | result -> finally_no_exn () ; result

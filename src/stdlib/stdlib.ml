@@ -988,6 +988,7 @@ module Hashtbl      = Stdlib__hashtbl
 module Int          = Stdlib__int
 module Int32        = Stdlib__int32
 module Int64        = Stdlib__int64
+module LargeArray   = Stdlib__largeArray  (* BreadCaml addition *)
 module Lazy         = Stdlib__lazy
 (* removed: module Lexing *)
 module List         = Stdlib__list

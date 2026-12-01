@@ -36,7 +36,12 @@ REMOVED := atomic bigarray callback camlinternalAtomic camlinternalOO       \
   digest ephemeron filename format gc in_channel lexing marshal nativeint oo  \
   out_channel parsing pervasives scanf uchar weak
 
-BASENAMES := $(filter-out $(REMOVED),$(STDLIB_MODULE_BASENAMES))
+# Modules added in BreadCaml (SORTED BY DEPENDENCIES); they are linked just
+# before std_exit, which must stay the last one
+ADDED := camlinternalLargeArray largeArray
+
+ORIGINAL := $(filter-out $(REMOVED),$(STDLIB_MODULE_BASENAMES))
+BASENAMES := $(filter-out std_exit,$(ORIGINAL)) $(ADDED) std_exit
 
 PFX := stdlib__
 NOPFX := camlinternal% stdlib std_exit
