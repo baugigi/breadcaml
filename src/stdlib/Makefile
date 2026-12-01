@@ -36,6 +36,12 @@ REMOVED := atomic bigarray callback camlinternalAtomic camlinternalOO       \
   digest ephemeron filename format gc in_channel lexing marshal nativeint oo  \
   out_channel parsing pervasives scanf uchar weak
 
+# The sources of the modules added in BreadCaml are in the subdirectory
+# «added» (they are not derived from the OCaml standard library, hence they
+# carry the GPLv2 header and not the LGPL one); the objects are built here.
+vpath %.ml  added
+vpath %.mli added
+
 # Modules added in BreadCaml (SORTED BY DEPENDENCIES); they are linked just
 # before std_exit, which must stay the last one
 ADDED := camlinternalLargeArray largeArray
@@ -100,10 +106,10 @@ camlinternalFormatBasics.cmi: camlinternalFormatBasics.mli
 	$(OCAMLC) -nostdlib -nopervasives -c $<
 
 camlinternal%.cmo: camlinternal%.ml camlinternal%.cmi
-	$(OCAMLC_UNSAFE) $(PPX) -absname -nostdlib -c $<
+	$(OCAMLC_UNSAFE) $(PPX) -absname -nostdlib -c $< -o $@
 
 camlinternal%.cmi: camlinternal%.mli
-	$(OCAMLC_UNSAFE) -absname -nostdlib -c $<
+	$(OCAMLC_UNSAFE) -absname -nostdlib -c $< -o $@
 
 std_exit.cmo: std_exit.ml std_exit.cmi
 	$(OCAMLC_UNSAFE) -absname -nostdlib -c $<

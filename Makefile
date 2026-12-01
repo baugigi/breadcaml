@@ -71,6 +71,8 @@ install: all
 	$(call inst_and_rec,src/stdlib/libcamlrun.a,$(LIBDIR),755)
 	$(call inst_and_rec,src/stdlib/*.ml,$(LIBDIR),755)
 	$(call inst_and_rec,src/stdlib/*.mli,$(LIBDIR),755)
+	$(call inst_and_rec,src/stdlib/added/*.ml,$(LIBDIR),755)
+	$(call inst_and_rec,src/stdlib/added/*.mli,$(LIBDIR),755)
 	$(call inst_and_rec,src/stdlib/*.cmo,$(LIBDIR),755)
 	$(call inst_and_rec,src/stdlib/*.cmi,$(LIBDIR),755)
 	@$(call message,INSTALL: ,C64 Library)
