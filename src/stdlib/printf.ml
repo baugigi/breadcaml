@@ -55,7 +55,9 @@ open CamlinternalFormat
 
 external fix_padding : padty -> int -> string -> string = "caml_nonstd_fmt_pad"
 external fmt_int : int_conv -> int -> int -> string = "caml_nonstd_fmt_int"
-external fmt_float : int -> float -> string = "caml_nonstd_fmt_float"
+external fmt_float :
+  float_flag_conv -> float_kind_conv -> int -> float -> string
+  = "caml_nonstd_fmt_float_conv"
 external bos : string -> bytes = "%bytes_of_string"
 external bts : bytes -> string = "%bytes_to_string"
 
@@ -80,45 +82,6 @@ let string_of_formatting_lit formatting_lit = match formatting_lit with
 
 
 
-(* string_of_float, without the final '.' of the integral values ("3." -> "3"):
-   what %g and the fallback of %f print. *)
-let float_string x =
-  let s = string_of_float x in
-  let len = String.length s in
-  if len > 0 && String.unsafe_get s (len - 1) = '.'
-  then String.sub s 0 (len - 1) else s
-
-(* %f: fixed notation. Up to 9 decimals are got from the ROM, more are 0s. *)
-let fixed_float prec x =
-  let p = if prec > 9 then 9 else prec in
-  let s = fmt_float p x in
-  if s = "" then float_string x
-  else if prec > p then s ^ String.make (prec - p) '0'
-  else s
-
-(* %F: a valid OCaml float lexeme (string_of_float always gives one). *)
-let caml_float x =
-  if x <> x then "nan"
-  else if x = infinity then "infinity"
-  else if x = neg_infinity then "neg_infinity"
-  else string_of_float x
-
-(* Convert a float to a string according to a conversion. *)
-let convert_float fconv prec x =
-  let s = match snd fconv with
-    | Float_f -> fixed_float (abs prec) x
-    | Float_g | Float_G -> float_string x
-    | Float_F -> caml_float x
-    | Float_e | Float_E | Float_h | Float_H | Float_CF -> unsupported () in
-  match fst fconv with
-  | Float_flag_ -> s
-  | Float_flag_p ->
-    if String.length s > 0 && String.unsafe_get s 0 <> '-' then "+" ^ s else s
-  | Float_flag_s ->
-    if String.length s > 0 && String.unsafe_get s 0 <> '-' then " " ^ s else s
-
-
-
 (* Where the output goes. *)
 type dest =
   { out : string -> unit;
@@ -126,11 +89,6 @@ type dest =
     flush : unit -> unit;
     alpha : Obj.t -> Obj.t -> unit;     (* %a: the function and its argument *)
     theta : Obj.t -> unit }             (* %t *)
-
-let default_float_precision fconv =
-  match snd fconv with
-  | Float_F -> 12
-  | _ -> -6
 
 (* Arguments taken by a padding / a precision: 0 or 1 (the [*] of the format). *)
 let pad_args : type x y. (x, y) padding -> int = function
@@ -210,8 +168,8 @@ let rec run : type a b c d e f.
     let (pt, w), t = get_padding p args in
     let prec, t = get_precision q t in
     let x, t = nth_arg t in
-    let prec = if prec < 0 then default_float_precision conv else prec in
-    d.out (fix_padding pt w (convert_float conv prec (Obj.obj x : float)));
+    d.out (fix_padding pt w
+             (fmt_float (fst conv) (snd conv) prec (Obj.obj x : float)));
     run r t d
   | Alpha r ->
     let f, t = nth_arg args in

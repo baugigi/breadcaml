@@ -308,6 +308,18 @@ caml_blit_string
 !ifdef caml_PRIM__caml_nonstd_string_of_float {
 caml_nonstd_string_of_float
         ;; Stdlib.string_of_float
+        LDA ACCU
+        LDX ACCU + 1
+        STA caml_float_loadFAC__addr
+        STX caml_float_loadFAC__addr + 1
+        JSR caml_str_float_0100
+        JMP caml_string_from_0100
+}
+
+;; The same for the float whose address is in caml_float_loadFAC__addr: the
+;; result is at $0100, ended by a 0 (RTS). Also used by fmt_float_conv.
+!ifdef caml_AUX__caml_str_float_0100 {
+caml_str_float_0100
         ;; Convert a float to string with the BASIC FOUT routine (9 significant
         ;; digits max), then make the result look like the one of OCaml:
         ;; - the leading space of the positive numbers is removed;
@@ -317,10 +329,6 @@ caml_nonstd_string_of_float
         ;;   left as they are.
         ;; The exponent letter that FOUT writes, $45, is already the 'e' of
         ;; BreadCaml (PETSCII lowercase), as in the literal "1e+10".
-        LDA ACCU
-        LDX ACCU + 1
-        STA caml_float_loadFAC__addr
-        STX caml_float_loadFAC__addr + 1
         JSR caml_float_loadFAC          ;.A = flag byte
         BEQ @fin
         LDX # 0                         ;Special value: copy "-inf", "inf" or
@@ -393,7 +401,7 @@ caml_nonstd_string_of_float
         INY
 +       LDA # 0                         ;(re)write the final 0
         STA $0100,Y
-        JMP caml_string_from_0100
+        RTS
 @strs   !text "-inf", 0                 ;"inf" is @strs + 1
 @nan    !text "nan", 0
 }

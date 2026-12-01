@@ -94,20 +94,28 @@ caml_nonstd_fmt_hex
 ;;   exactly. If not (and for inf and nan) the result is the empty string.
 !ifdef caml_PRIM__caml_nonstd_fmt_float {
 caml_nonstd_fmt_float
-        LDA ACCU
-        LSR
-        STA @p                          ;prec
         LDY # 0
         LDA (SP),Y
         STA caml_float_loadFAC__addr
         INY
         LDA (SP),Y
         STA caml_float_loadFAC__addr + 1
+        LDA ACCU
+        LSR                             ;prec
+        JSR caml_fmt_float_0100
+        JMP caml_string_from_0100
+}
+
+;; The same for the float whose address is in caml_float_loadFAC__addr, with
+;; .A = prec: the result is at $0100, ended by a 0 (RTS).
+!ifdef caml_AUX__caml_fmt_float_0100 {
+caml_fmt_float_0100
+        STA @p
         JSR caml_float_loadFAC          ;FAC := x, .A = flag byte
         BEQ @normal
 @empty  LDA # 0                         ;inf, nan or too big: empty string
         STA $0100
-        JMP caml_string_from_0100
+        RTS
 @normal LDA C64_FACSGN
         AND # $80
         STA @neg                        ;$80 if x < 0
@@ -186,7 +194,7 @@ caml_nonstd_fmt_float
 @nodot  TXA
         BNE @nosign
         STA $0100,Y                     ;final 0 (A = 0)
-        JMP caml_string_from_0100
+        RTS
 @p      !byte 0
 @neg    !byte 0
 @cnt    !byte 0
@@ -198,6 +206,139 @@ caml_nonstd_fmt_float
 ;; $0110 before x and q are no longer needed).
 @x      = $0110                         ;5 bytes
 @q      = $0115                         ;5 bytes
+}
+
+;; fmt_float_conv flag kind prec x -> string
+;;   %f, %g, %G and %F of Printf. flag: 0 none, 1 '+', 2 ' '; kind is the
+;;   constructor of float_kind_conv (Float_f = 0, Float_g = 3, Float_G = 4,
+;;   Float_F = 5; the others raise Invalid_argument); prec < 0 is 6, and is
+;;   used by %f only, 0 <= prec <= 100. The result is:
+;;   %f   as fmt_float (the digits after the 9th are 0); if it gives the empty
+;;        string (a big number, inf or nan), as %g;
+;;   %g   as string_of_float, but without the final '.' ("3." -> "3");
+;;   %F   as string_of_float, but with "infinity" and "neg_infinity".
+;;   The flag '+' or ' ' is put before the numbers which do not begin with '-'.
+!ifdef caml_PRIM__caml_nonstd_fmt_float_conv {
+caml_nonstd_fmt_float_conv
+        LDA ACCU
+        LSR
+        STA @flag
+        LDY # 0
+        LDA (SP),Y
+        LSR
+        STA @kind
+        LDY # 2
+        LDA (SP),Y                      ;prec, lo byte
+        STA @p
+        INY
+        LDA (SP),Y                      ;hi byte
+        BMI @dflt                       ;negative: default precision, 6
+        BNE @bad                        ;prec >= 128
+        LDA @p
+        CMP # 2 * 100 + 2
+        BCS @bad                        ;prec > 100
+        LSR @p                          ;p := prec
+        JMP @go
+@bad    +caml_raise Invalid_argument, "Printf: precision too large"
+@dflt   LDA # 6
+        STA @p
+@go     INY
+        LDA (SP),Y                      ;x
+        STA caml_float_loadFAC__addr
+        INY
+        LDA (SP),Y
+        STA caml_float_loadFAC__addr + 1
+        LDA @kind
+        BEQ @f
+        CMP # 3                         ;g
+        BEQ @g
+        CMP # 4                         ;G
+        BEQ @g
+        CMP # 5                         ;F
+        BEQ @F
+        +caml_raise Invalid_argument, "Printf: unsupported conversion"
+@F      JSR caml_str_float_0100
+        LDX # 0                         ;"inf" or "-inf": X := 0 or 1
+        LDA $0100
+        CMP # '-'
+        BNE +
+        INX
++       LDA $0100,X
+        CMP @tab + 4                    ;first char of "infinity"
+        BNE @fin
+        CPX # 1
+        BEQ +
+        LDX # 4                         ;"infinity"
+        BNE @cp
++       LDX # 0                         ;"neg_infinity"
+@cp     LDY # 0
+-       LDA @tab,X
+        STA $0100,Y
+        BEQ @fin
+        INX
+        INY
+        BNE -                           ;BNE=JMP
+@f      LDA @p
+        CMP # 10
+        BCC +
+        LDA # 9
++       JSR caml_fmt_float_0100
+        LDA $0100
+        BNE @more
+@g      JSR caml_str_float_0100
+        LDX # $FF                       ;remove the final '.'
+-       INX
+        LDA $0100,X
+        BNE -
+        LDA $00FF,X                     ;(X > 0)
+        CMP # '.'
+        BNE @fin
+        LDA # 0
+        STA $00FF,X
+        BEQ @fin                        ;BEQ=JMP
+@more   LDA @p                          ;prec > 9: add the missing 0s
+        SEC
+        SBC # 9
+        BCC @fin
+        BEQ @fin
+        TAY                             ;Y := number of 0s
+        LDX # $FF
+-       INX
+        LDA $0100,X
+        BNE -
+        LDA # '0'
+-       STA $0100,X
+        INX
+        DEY
+        BNE -
+        TYA
+        STA $0100,X                     ;final 0 (Y = 0)
+@fin    LDA @flag
+        BEQ @end
+        LDA $0100
+        CMP # '-'
+        BEQ @end
+        LDX # $FF                       ;make room for the '+' or ' '
+-       INX
+        LDA $0100,X
+        BNE -
+-       LDA $0100,X                     ;(the final 0 too)
+        STA $0101,X
+        DEX
+        BPL -
+        LDA # '+'
+        LDY @flag
+        DEY
+        BEQ +
+        LDA # ' '
++       STA $0100
+@end    JMP caml_string_from_0100
+@flag   !byte 0
+@kind   !byte 0
+@p      !byte 0
+@tab    !text "neg"                     ;"infinity" is @tab + 4
+        !byte $A4                       ;the "_" of PETSCII (as bcamlppx)
+        !text "infinity", 0
 }
 
 ;; fmt_pad padty width str -> string
