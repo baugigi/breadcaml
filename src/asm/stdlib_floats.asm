@@ -194,19 +194,19 @@ caml_expm1_float
         LDA # >.tpl
         STA caml_float_loadARG__addr + 1
         JSR caml_float_loadARG
-}
+        }
 !macro caml_erf_fac .tpl {              ;FAC := float .tpl
         LDA # <.tpl
         STA caml_float_loadFAC__addr
         LDA # >.tpl
         STA caml_float_loadFAC__addr + 1
         JSR caml_float_loadFAC
-}
+        }
 !macro caml_erf_poly .tab, .rom {       ;FAC := polynomial in FAC
         LDA # <.tab
         LDY # >.tab
         +caml_JSR_BASROM .rom
-}
+        }
 caml_erf__cpos
         LDX # <caml_erf__z              ;Z := z
         LDY # >caml_erf__z
@@ -243,7 +243,7 @@ caml_erf__cpos
 ;; is compared with the thresholds. Results: erf 1 for |x| >= 8, erfc 0 for
 ;; x >= 16 and 2 for x <= -8 (the true values differ by less than 1e-29).
 ;; The polynomial tables and the float buffers read by the ROM are in
-;; stdlib_nooverlap.asm, never under the BASIC ROM.
+;; nooverlap.asm, never under the BASIC ROM.
 !ifdef caml_PRIM__caml_erf_float {
 caml_erf_float
         JSR caml_float_unop

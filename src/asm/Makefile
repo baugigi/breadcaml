@@ -24,10 +24,11 @@ asm:
 
 # Assembly sources: the standard library ones, plus the C64 library ones
 # (../c64lib/asm/c64lib_*.asm), all installed in $(LIBDIR). The file
-# stdlib_nooverlap.asm is installed too, but it is included by the compiler right
-# after loader.asm, so it is neither in stdlib.asm nor scanned by mkdepends.
+# nooverlap.asm is installed too, but it is included by the compiler right
+# after loader.asm: its name does not match stdlib_*.asm, so it is neither in
+# stdlib.asm nor scanned by mkdepends.
 C64ASM := $(wildcard ../c64lib/asm/c64lib_*.asm)
-ASMSRC := $(filter-out stdlib_nooverlap.asm,$(wildcard stdlib_*.asm)) $(C64ASM)
+ASMSRC := $(wildcard stdlib_*.asm) $(C64ASM)
 
 stdlib.asm: depends.asm $(ASMSRC)
 	{ echo ';; AUTO-GENERATED FILE - DO NOT EDIT'; \

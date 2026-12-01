@@ -83,7 +83,17 @@ caml_update_dummy
         STA (ACCU),y
         INC ACCU + 1
         INC TMP + 1
-        ;; copy newval fields into dummy ones
+        ;; copy newval fields into dummy ones. caml_blkcpy copies the fields from
+        ;; ACCU to BLK, so: BLK := dummy, ACCU := newval (ACCU is set to ()
+        ;; before returning).
+        LDA ACCU
+        STA BLK
+        LDA ACCU + 1
+        STA BLK + 1
+        LDA TMP
+        STA ACCU
+        LDA TMP + 1
+        STA ACCU + 1
         TXA                             ; reload size
         ASL
         TAY                             ; Y = 2 * size, Carry = MSB

@@ -15,7 +15,7 @@
    edit 'config.ml.tpl' instead. *)
 
 let header_includes    = ["c64defs.asm"]
-let pre_code_includes  = ["depends.asm"; "loader.asm"; "stdlib_nooverlap.asm";
+let pre_code_includes  = ["depends.asm"; "loader.asm"; "nooverlap.asm";
                           "codegen.asm"]
 let post_code_includes = ["runtime.asm"; "memory_mc.asm"; "memory_sc.asm";
                           "stdlib.asm"]

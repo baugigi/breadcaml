@@ -364,7 +364,7 @@ let rec parse status res splitted_str_lst = match status, splitted_str_lst with
     the C64 keyboard.
 
     E.g., both ["{POUND}"] and ["{pound}"] are translated to the British Pound
-    sign, bound to {!CommonGlyph.pound}; ["{X56}"] and ["{UArw}"] are translated
+    sign, bound to {!CommonGlyph.pound}; ["{X5E}"] and ["{UArw}"] are translated
     to the {!CommonGlyph.uarw} character; ["{Ctl_H}"] is translated to ['\008'].
     
     @raise Failure ["Petscii.translate_string"] if [str] contains nested or

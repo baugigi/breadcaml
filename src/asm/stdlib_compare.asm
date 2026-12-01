@@ -595,9 +595,9 @@ caml_compare_val
         JMP .loop                       ;continue loop
 .err_fun +caml_raise Invalid_argument, "compare: functional value"
 .err_abs +caml_raise Invalid_argument, "compare: abstract value"
-!if .tfw - .brtbl > 127 {
-        !error "caml_compare_val: branch table offset too large"
-}
+ !if .tfw - .brtbl > 127 {
+         !error "caml_compare_val: branch table offset too large"
+ }
 }
 
 !ifdef caml_AUX__caml_compare_val_double_tag {

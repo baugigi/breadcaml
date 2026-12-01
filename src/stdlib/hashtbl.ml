@@ -91,7 +91,7 @@ let prng = lazy (Random.State.make_self_init())
 --*)
 (*++ *)
 let randomized = false
-let randomize () = failwith "randomize"
+let randomize () = ()               (* no-op, as documented in hashtbl.mli *)
 let is_randomized () = false
 (* ++*)
 

@@ -52,7 +52,7 @@
         ;; -----------------------------------------
 
 !ifdef caml_AUX__caml_i_custom {
-        ;; The table caml_i_custom is in stdlib_nooverlap.asm; these comments
+        ;; The table caml_i_custom is in nooverlap.asm; these comments
         ;; only tell mkdepends which routines it refers to:
         ;; fallthrough caml_int32_compare
         ;; fallthrough caml_int32_hash
