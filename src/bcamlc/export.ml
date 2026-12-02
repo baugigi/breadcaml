@@ -112,6 +112,8 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
        caml_stack_start = $%04x\n\
        caml_stack_end = $%04x\n\n"
       prgfile stack_start stack_end;
+    Optim.export ch;
+    output_string ch "\n";
     Includes.source ch Config.header_includes;
     let bytecode = OByteLib.Bytefile.read bytefile in
     let code, prim, data = OCamlclean.clean bytecode in

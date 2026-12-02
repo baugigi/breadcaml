@@ -1598,9 +1598,9 @@ caml_MULINT
             BNE +
             INC SP + 1
 +
-        ;; FAST PATH - NOT ASSEMBLED FOR 'bcamlc' AND 'bcamlopt -O size'
+        ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; make ACCU the smaller operand
-!ifndef caml_OSIZE { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
         CMP ACCU + 1                    ;(A = high byte of the stack operand)
         BCS +
         LDX ACCU                        ;swap ACCU <-> N
@@ -1636,9 +1636,9 @@ caml_MULINT
             ROR ACCU
             DEX
             BNE -                       ;}
-        ;; FAST PATH - NOT ASSEMBLED FOR 'bcamlc' AND 'bcamlopt -O size'
+        ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; exit if multiplier < 256
-!ifndef caml_OSIZE { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
         BCS @full
         LDA ACCU
         BNE @full
@@ -1722,9 +1722,9 @@ caml_DIVMOD
         ;; Division routine: 15 bits, start from dividend's MSB
 @divide     STX @SIGNS                  ;save flags in S.
             LDX # 15
-        ;; FAST PATH - NOT ASSEMBLED FOR 'bcamlc' AND 'bcamlopt -O size'
+        ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; divisor <= 255, 8-bit remainder (about 2x faster per iteration)
-!ifndef caml_OSIZE { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
         LDA @DSR + 1
         BNE @slow
 -       ASL ACCU                        ;skip all initial 0s of dividend

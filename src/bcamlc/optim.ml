@@ -1,0 +1,72 @@
+(* ——————————————————————————————————————————————————————————————————————
+   The BreadCaml Project / Progetto BreadCaml
+   Copyright (C) 21-Apr-2026 Piero Furiesi
+   
+   This program is  free software; you can redistribute  it and/or modify
+   it under the terms of the  GNU GENERAL PUBLIC LICENSE (GPL) version 2,
+   as specified in the LICENSE-en file in the project root folder.
+   
+   Questo  programma  è software  libero;  può  essere ridistribuito  e/o
+   modificato nei termini della GNU GENERAL PUBLIC LICENSE (GPL) versione
+   2, come specificato nel file  LICENZA-it nella cartella principale del
+   progetto.
+   —————————————————————————————————————————————————————————————————————— *)
+(* The optimization flags of the BreadCaml compilers: one flag for each
+   optimization, selected with the -O option.  A flag that is on defines the
+   ACME symbol [symbol] (to 1) at the top of the assembly file written by
+   Export; the compiler passes (Peephole) read the flag directly.
+
+   -O time is the set of all the flags (those that apply); -O size is the set of the
+   optimizations that never enlarge a program.  The options are processed in
+   order, so that "-O time -O no-direct-call" is every optimization but the
+   direct calls.  The default is -O time for bcamlopt and -O size for bcamlc. *)
+
+type flag = {
+  name : string;          (* argument of -O (with the "no-" prefix: off) *)
+  symbol : string;        (* ACME symbol defined when the flag is on *)
+  in_bytecode : bool;     (* is it meaningful for bcamlc? *)
+  mutable on : bool;
+}
+
+let make name symbol in_bytecode = { name; symbol; in_bytecode; on = false }
+
+(* Speed-oriented routines in the runtime (they may be larger) *)
+let fast_path   = make "fast-path"   "caml_O_FASTPATH"   false
+(* Direct calls to functions known at compile time (peephole) *)
+let direct_call = make "direct-call" "caml_O_DIRECTCALL" false
+(* Fusion of constant operands and compares into instructions (peephole) *)
+let fused_instr = make "fused-instr" "caml_O_FUSEDINSTR" false
+(* A routine for each type of sort and kind of array (Array.sort_int...) *)
+let spec_sort   = make "spec-sort"   "caml_O_SPECSORT"   true
+
+let all = [fast_path; direct_call; fused_instr; spec_sort]
+let time = all
+let size = [fused_instr]
+
+(* Set the flags of a profile; the ones that do not apply to bytecode stay off
+   with bcamlc *)
+let profile ~bytecode set =
+  List.iter (fun f -> f.on <- List.memq f set && (f.in_bytecode || not bytecode))
+    all
+
+(* Process an argument of -O: [Some message] if it is invalid *)
+let apply ~bytecode arg = match arg with
+  | "time" -> profile ~bytecode time; None
+  | "size" -> profile ~bytecode size; None
+  | _ ->
+    let by_name n = List.find_opt (fun f -> f.name = n) all in
+    let prefix = "no-" in
+    let pl = String.length prefix in
+    if String.length arg > pl && String.sub arg 0 pl = prefix then
+      match by_name (String.sub arg pl (String.length arg - pl)) with
+      | Some f -> f.on <- false; None
+      | None -> Some (Printf.sprintf "invalid argument to -O: '%s'." arg)
+    else match by_name arg with
+      | Some f when bytecode && not f.in_bytecode ->
+        Some (Printf.sprintf "-O %s is not available for bcamlc." arg)
+      | Some f -> f.on <- true; None
+      | None -> Some (Printf.sprintf "invalid argument to -O: '%s'." arg)
+
+(* Define the symbols of the flags that are on *)
+let export ch =
+  List.iter (fun f -> if f.on then Printf.fprintf ch "%s = 1\n" f.symbol) all

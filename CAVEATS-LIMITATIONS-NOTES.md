@@ -67,9 +67,9 @@
   OCaml's (it is unspecified anyway). `Array.sort_int`,  `sort_string`
   and `sort_float` (also in `LargeArray`; optional argument `~desc`)
   are BreadCaml additions, written in assembly: use them to sort
-  integers, strings and floats. With `bcamlopt` (no `-O`, or `-O time`)
+  integers, strings and floats. With `-O spec-sort` (the default of `bcamlopt`)
   each of them is a routine of its own, specialized for the type and
-  about twice as fast; with `bcamlc` and `bcamlopt -O size` they share
+  about twice as fast; otherwise (`bcamlc`, `-O size`) they share
   a smaller engine.
 
 * **VARIANTS:**

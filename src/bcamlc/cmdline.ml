@@ -18,7 +18,8 @@
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem]
             [-gc mark_and_compact | stop_and_copy]
-            [-O size | time] (bcamlopt only)
+            [-O time | size | [no-]fast-path | [no-]direct-call |
+             [no-]fused-instr | [no-]spec-sort]...
 *)
 
 (* The type for the result of command line parsing *)
@@ -49,7 +50,7 @@ let db_arg       = ref ""
 let mem_arg      = ref 0x9FFF
 let stack_arg    = ref 4
 let gc_arg       = ref "mark_and_compact"
-let big_o_arg    = ref None (* -O argument *)
+let o_args       = ref []   (* -O arguments, last first *)
 let show_opt     = ref None
 let showmem      = ref false
 let verbose      = ref false
@@ -136,13 +137,21 @@ let speclist = Arg.(
       "<dbfile>"
       ^ " Set the pathname for the BreadCaml preprocessor database;"
       ^+ "default: <outfile> with its extension replaced by '.db'.")]
-    @(if compiler = Native then
-        [("-O", String (fun s -> set_once "-O" big_o_arg (Some s)),
-          "size|time"
-          ^ " Enable native-code optimizations for size (omit speed-oriented"
-          ^+ "fast paths in runtime) or speed (use direct calls to functions"
-          ^+ "known at compile time); both fuse constant operands into the"
-          ^+ "instructions that use them.")] else [])
+    @[("-O", String (fun s -> o_args := s :: !o_args),
+       "<opt>"
+       ^ " Enable the optimization <opt>, or disable it if it begins with"
+       ^+ "'no-'; repeatable, processed in order. <opt> is one of:"
+       ^+ "  fast-path    speed-oriented routines in the runtime"
+       ^+ "               (not for bcamlc);"
+       ^+ "  direct-call  direct calls to functions known at compile time"
+       ^+ "               (not for bcamlc);"
+       ^+ "  fused-instr  fusion of constant operands and compares into the"
+       ^+ "               instructions that use them (not for bcamlc);"
+       ^+ "  spec-sort    a routine of its own for each sort"
+       ^+ "               (Array.sort_int, Bytes.sort...);"
+       ^+ "  time         all of the above (default for bcamlopt);"
+       ^+ "  size         only those that never enlarge the program"
+       ^+ "               (default for bcamlc).")]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
       ("-where", Unit (show Where),
@@ -170,6 +179,12 @@ let rec dyn_add_ocamlc_opts i accu =
 let check_args () =
   let missing = List.filter (fun f -> not (Sys.file_exists f)) !input_files in
   let check (cond, err) = if not cond then failwith err in
+  let bytecode = (compiler = Bytecode) in
+  Optim.profile ~bytecode (if bytecode then Optim.size else Optim.time);
+  let o_err =
+    List.fold_left (fun err arg -> match err with
+        | Some _ -> err
+        | None -> Optim.apply ~bytecode arg) None (List.rev !o_args) in
   let checklist =
     let ( ==> ) b1 b2 = (not b1) || b2 in
     [| (* condition, error message if not met *)
@@ -180,8 +195,8 @@ let check_args () =
          String.concat "', '" missing ^ "' not found.");
       (!stack_arg > 0,
        "the -stack option requires an argument greater than 0.");
-      (List.mem !big_o_arg [None; Some "size"; Some "time"],
-       "the argument to the -O option is invalid.");
+      (o_err = None,
+       match o_err with Some e -> e | None -> "");
       (List.mem !gc_arg ["mark_and_compact"; "stop_and_copy"],
        "the argument to the -gc option is invalid.");
       (0x1000 <= !mem_arg && !mem_arg < 0xD000,
@@ -238,12 +253,9 @@ let parse () =
         Filename.quote Config.acme
         ^ " -Dcaml_gc_" ^ !gc_arg ^ "=1"
         ^ (if compiler = Bytecode      then " -Dcaml_INTERP=1"  else "")
-        ^ (if !big_o_arg = Some "size" then " -Dcaml_OSIZE=1"   else "")
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
         ^ (if !verbose                 then " -v9"              else "")
         ^ " " ^ String.concat " " !acme_opts in
-      Peephole.direct_calls := !big_o_arg = Some "time";
-      Peephole.fusions := !big_o_arg <> None;
       Fullprocess
         { ocamlc_cmdline; acme_cmdline; prgfile; externs; top_of_mem = !mem_arg;
           stack_pages = !stack_arg; verbose = !verbose }

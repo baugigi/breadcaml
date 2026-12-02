@@ -1066,17 +1066,16 @@ caml_sort_ofs    = TMP + 3
 }      ;; !zone caml_ARRAYS
 
 ;; -----------------------------------------------------------------------------
-;; FAST SORTS - NOT ASSEMBLED FOR 'bcamlc' AND 'bcamlopt -O size'.
-;; With 'bcamlopt' (no -O, or -O time) each sort primitive is a routine of its
-;; own, specialized by the macros below on the element size, the kind of array
-;; and the comparison: no run-time tests, no self-modifying code, the integers
-;; are compared inline.  The decreasing order is obtained by reversing the
-;; array after the sort.  For the others, see the shared engine further on.
+;; SPECIALIZED SORTS - ASSEMBLED ONLY WITH -O spec-sort.
+;; With this option each sort primitive is a routine of its own, specialized
+;; by the macros below on the element size, the kind of array and the
+;; comparison: no run-time tests, no self-modifying code, the integers are
+;; compared inline.  The decreasing order is obtained by reversing the array
+;; after the sort.  Without it, the primitives share the engine further on
+;; (smaller when several types of sort are used).
 ;; -----------------------------------------------------------------------------
-!ifndef caml_OSIZE {
-  !ifndef caml_INTERP {
+!ifdef caml_O_SPECSORT {
 caml_SORT_FAST = 1
-  }
 }
 caml_sortf_ptr = TMP + 11               ;address of an element (2 bytes)
 
@@ -2275,12 +2274,13 @@ caml_nonstd_largearray_sort_float
   }
 }
 
-        ;; Bytes.sort: ACCU = bytes, SP[0] = desc, SP[1] = signed.  The shared engine (bytes
-        ;; are compared as unsigned) or, if fast, a counting sort: the counters
-        ;; are the 256 bytes of a string allocated on the heap (the GC frees
-        ;; it), patched into INC abs,X and LDA abs,X.  The string has at most
-        ;; 509 characters, so at most one counter wraps at 256: it is recorded
-        ;; in caml_sortb_big, caml_sortb_flag.
+        ;; Bytes.sort: ACCU = bytes, SP[0] = desc, SP[1] = signed.  The shared
+        ;; engine (bytes are compared as unsigned or signed) or, with
+        ;; -O spec-sort, a counting sort: the counters are the 256 bytes of a
+        ;; string allocated on the heap (the GC frees it), patched into
+        ;; INC abs,X and LDA abs,X.  The string has at most 509 characters,
+        ;; so at most one counter wraps at 256: it is recorded in
+        ;; caml_sortb_big, caml_sortb_flag.
 !ifdef caml_PRIM__caml_nonstd_bytes_sort {
 caml_nonstd_bytes_sort
   !ifdef caml_SORT_FAST {

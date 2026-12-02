@@ -22,7 +22,7 @@
 open OByteLib.Instr
 open Opcodes
 
-(* OPTIMIZATION OF KNOWN FUNCTIONS (bcamlopt -O time).  A global g is a known
+(* OPTIMIZATION OF KNOWN FUNCTIONS (-O direct-call).  A global g is a known
    function when its only SETGLOBAL g immediately follows the CLOSURE (or the
    one-function CLOSUREREC) that builds it.  The following sequences, whose
    callee is known at compile time and whose arity is exactly the number of
@@ -34,8 +34,6 @@ open Opcodes
      [PUSH]GETGLOBAL g;  APPTERMn s  ->  ...;  APPTERMG n,s,t
    where t is the callee's entry, past its GRAB.
  *)
-
-let direct_calls = ref false (* bcamlopt -O time sets it to true *)
 
 type dc_t = APPLYD | APPTERMD | APPLYG | APPTERMG
 
@@ -128,7 +126,7 @@ let find_direct_calls code is_pointed =
   (repl, !targets)
 
 (* ___________________________ Fusions ______________________________________ *)
-(* FUSION OF OPERANDS AND OF COMPARES (bcamlopt -O size|time).  A constant
+(* FUSION OF OPERANDS AND OF COMPARES (-O fused-instr).  A constant
    operand is pushed by PUSHCONST n, which also loads n into ACCU; the following
    operation then computes n op x, where x is the former ACCU, now on top of the
    stack.  The sequences
@@ -157,8 +155,6 @@ let find_direct_calls code is_pointed =
    to load that boolean: 0 none (ACCU is dead on both paths), 1 or 2 if the
    jump is taken (true or false), 3 or 4 if it is not (true or false). If ACCU
    is live on both paths the sequence is left alone. *)
-
-let fusions = ref false (* bcamlopt -O size|time sets it to true *)
 
 (* The constant pushed by a PUSHCONST instruction *)
 let pushed_const = function
@@ -319,10 +315,10 @@ let find_fusions code is_pointed repl removed =
 let optimize code is_pointed =
   let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
   let targets =
-    if !direct_calls then begin
+    if Optim.direct_call.on then begin
       let (r, t) = find_direct_calls code is_pointed in
       Hashtbl.iter (Hashtbl.replace repl) r;
       t
     end else [] in
-  if !fusions then find_fusions code is_pointed repl removed;
+  if Optim.fused_instr.on then find_fusions code is_pointed repl removed;
   { repl; removed; targets }
