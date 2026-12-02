@@ -859,6 +859,27 @@ val set_int64_le : bytes -> int -> int64 -> unit
 *)
 --*)
 
+(*++ *)
+val sort : ?desc:bool -> ?signed:bool -> bytes -> unit
+(** {i {b BreadCaml Note} [sort b] sorts the bytes of [b] in place, in
+    increasing order (as unsigned integers in [0..255]), or in decreasing
+    order if [~desc:true]. With [~signed:true] the bytes are taken as signed
+    integers in [-128..127] (two's complement): in increasing order the
+    bytes [\128] to [\255] come before [\000] to [\127].
+
+    It is written in assembly and calls no comparison function, so it is
+    much smaller and faster than any [Array.sort] on the same data. To sort
+    small integers (in [0..255]) it is also much more compact to keep them in
+    a [bytes] than in an [int array]: use {!Char.chr} and {!Char.code}, or
+    {!Bytes.get_uint8} and {!Bytes.set_uint8}, to convert them. For a string
+    use [Bytes.to_string] of the sorted copy.
+
+    With [bcamlopt] (no [-O], or [-O time]) it is a counting sort (it
+    allocates temporarily 258 bytes of heap); in the other cases it is a
+    heap sort sharing the code of {!Array.sort_int}. It is not stable
+    (equal bytes are indistinguishable anyway).} *)
+(* ++*)
+
 (**/**)
 
 (* The following is for system use only. Do not call directly. *)

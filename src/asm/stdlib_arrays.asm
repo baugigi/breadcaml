@@ -1098,6 +1098,21 @@ caml_sortf_buf  !fill 18                ;E (offset 0), T (6), Q (12)
   }
 }
 
+        ;; the variables of the counting sort of Bytes.sort
+!ifdef caml_AUX__caml_sortb_vars {
+  !ifdef caml_SORT_FAST {
+caml_sortb_d    !byte 0                 ;<> 0: decreasing order
+caml_sortb_sgn  !byte 0                 ;$80: signed bytes, 0: unsigned
+caml_sortb_rem  !word 0                 ;characters still to count
+caml_sortb_big  !byte 0                 ;the value whose counter wrapped
+caml_sortb_flag !byte 0                 ;<> 0: that counter is 256 more
+caml_sortb_v    !byte 0                 ;current value
+caml_sortb_dir  !byte 0                 ;+1 or -1
+caml_sortb_iter !byte 0                 ;values still to visit
+caml_sortb_cn   !word 0                 ;copies of the value still to write
+  }
+}
+
         ;; comparison routines: N := (buffer X) < (buffer Y)
 !ifdef caml_AUX__caml_sortf_lt_str {
   !ifdef caml_SORT_FAST {
@@ -1902,11 +1917,14 @@ caml_sort_engine
         BEQ +
         AND # 63
         LDX # 0
-+       STA @PTR                        ;@PTR := 2 * W
++       STA @PTR                        ;@PTR := 2 * W (W for bytes)
         STX @PTR + 1
+        LDA caml_sort_es
+        CMP # 1
+        BEQ @e1
         ASL @PTR
         ROL @PTR + 1
-        LDA caml_sort_es
+@e1     LDA caml_sort_es
         CMP # 6
         BNE +
         LDA @PTR                        ;float: @PTR := 2 * W + 4 * W
@@ -2156,6 +2174,29 @@ caml_sort_lt_flo
   }
 }
 
+!ifdef caml_AUX__caml_sort_lt_sbyte {
+  !ifndef caml_SORT_FAST {
+caml_sort_lt_sbyte
+        SEC
+        LDA caml_sort_buf,X
+        SBC caml_sort_buf,Y
+        BVC +
+        EOR # $80                       ;N set iff (X) < (Y), signed
++       RTS
+  }
+}
+
+!ifdef caml_AUX__caml_sort_lt_byte {
+  !ifndef caml_SORT_FAST {
+caml_sort_lt_byte
+        LDA caml_sort_buf,X
+        CMP caml_sort_buf,Y             ;C = 0 iff (X) < (Y), unsigned
+        LDA # 0
+        SBC # 0                         ;A = $FF (N set) iff C = 0
+        RTS
+  }
+}
+
         ;; the primitives
 !ifdef caml_PRIM__caml_nonstd_array_sort_int {
 caml_nonstd_array_sort_int
@@ -2231,5 +2272,146 @@ caml_nonstd_largearray_sort_float
         LDX # >caml_sort_lt_flo
         LDY # 6
         JMP caml_sort_large
+  }
+}
+
+        ;; Bytes.sort: ACCU = bytes, SP[0] = desc, SP[1] = signed.  The shared engine (bytes
+        ;; are compared as unsigned) or, if fast, a counting sort: the counters
+        ;; are the 256 bytes of a string allocated on the heap (the GC frees
+        ;; it), patched into INC abs,X and LDA abs,X.  The string has at most
+        ;; 509 characters, so at most one counter wraps at 256: it is recorded
+        ;; in caml_sortb_big, caml_sortb_flag.
+!ifdef caml_PRIM__caml_nonstd_bytes_sort {
+caml_nonstd_bytes_sort
+  !ifdef caml_SORT_FAST {
+        ;; fallthrough caml_sortb_vars
+        ;; fallthrough caml_string_length_yx
+        LDY # 0
+        LDA (SP),Y
+        AND # 2
+        STA caml_sortb_d
+        LDY # 2                         ;signed
+        LDA (SP),Y
+        AND # 2
+        BEQ +
+        LDA # $80
++       STA caml_sortb_sgn
+        LDY # 0
+        JSR caml_string_length_yx       ;X:Y := n (Y low)
+        STY caml_sortb_rem
+        STX caml_sortb_rem + 1
+        CPX # 0
+        BNE @go
+        CPY # 2
+        BCS @go
+        JMP @done
+@go     LDA # String_tag                ;the counters
+        LDX # 128
+        JSR caml_alloc                  ;BLK := them, Y = 0 (ACCU is kept by
+        LDA BLK                         ; the GC, and so is the string)
+        STA @inc + 1
+        STA @get + 1
+        LDA BLK + 1
+        STA @inc + 2
+        STA @get + 2
+        LDA # 0
+        STA caml_sortb_flag
+-       STA (BLK),Y                     ;clear them
+        INY
+        BNE -
+        LDA ACCU
+        STA TMP
+        LDA ACCU + 1
+        STA TMP + 1
+        ;; count
+@cnt    LDA (TMP),Y
+        TAX
+@inc    INC $FFFF,X                     ;SMC: counter[X] += 1
+        BNE +
+        STX caml_sortb_big              ;256 occurrences
+        INC caml_sortb_flag
++       INY
+        BNE +
+        INC TMP + 1
++       LDA caml_sortb_rem
+        BNE +
+        DEC caml_sortb_rem + 1
++       DEC caml_sortb_rem
+        LDA caml_sortb_rem
+        ORA caml_sortb_rem + 1
+        BNE @cnt
+        ;; write the values in order
+        LDA ACCU
+        STA TMP
+        LDA ACCU + 1
+        STA TMP + 1
+        LDY # 0
+        LDA caml_sortb_d
+        BEQ @asc
+        LDA # 255                       ;decreasing: from 255 by -1
+        LDX # $FF
+        BNE @start                      ;BNE=JMP
+@asc    LDA # 0                         ;increasing: from 0 by +1
+        LDX # 1
+@start  EOR caml_sortb_sgn              ;signed: from 128 (127 if decreasing)
+        STA caml_sortb_v
+        STX caml_sortb_dir
+        LDA # 0
+        STA caml_sortb_iter             ;256 values
+@next   LDX caml_sortb_v
+@get    LDA $FFFF,X                     ;SMC: counter[X]
+        STA caml_sortb_cn
+        LDA # 0
+        STA caml_sortb_cn + 1
+        CPX caml_sortb_big
+        BNE @wr
+        LDA caml_sortb_flag
+        BEQ @wr
+        INC caml_sortb_cn + 1           ;+ 256
+@wr     LDA caml_sortb_cn
+        ORA caml_sortb_cn + 1
+        BEQ @adv
+-       TXA
+        STA (TMP),Y
+        INY
+        BNE +
+        INC TMP + 1
++       LDA caml_sortb_cn
+        BNE +
+        DEC caml_sortb_cn + 1
++       DEC caml_sortb_cn
+        LDA caml_sortb_cn
+        ORA caml_sortb_cn + 1
+        BNE -
+@adv    LDA caml_sortb_v
+        CLC
+        ADC caml_sortb_dir
+        STA caml_sortb_v
+        DEC caml_sortb_iter
+        BNE @next
+@done   LDY # 0
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
+        RTS
+  } else {
+        LDY # 2                         ;signed ?
+        LDA (SP),Y
+        AND # 2
+        BNE @sg
+        LDA # <caml_sort_lt_byte
+        LDX # >caml_sort_lt_byte
+        BNE @go                         ;BNE=JMP
+@sg     LDA # <caml_sort_lt_sbyte
+        LDX # >caml_sort_lt_sbyte
+@go     LDY # 1
+        JSR caml_sort_start
+        LDY # 0
+        JSR caml_string_length_yx       ;X:Y := n
+        STY caml_sort_n
+        STX caml_sort_n + 1
+        LDA # 0
+        STA caml_sort_lg
+        JMP caml_sort_engine
   }
 }

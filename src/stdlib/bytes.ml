@@ -922,3 +922,8 @@ let is_valid_utf_16le b =
    links only the functions of it that it uses. *)
 module Ascii = CamlinternalBytesAscii
 (* ++*)
+
+(*++ *)
+external sort_ : bytes -> bool -> bool -> unit = "caml_nonstd_bytes_sort"
+let sort ?(desc = false) ?(signed = false) b = sort_ b desc signed
+(* ++*)
