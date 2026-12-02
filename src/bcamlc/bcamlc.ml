@@ -59,22 +59,24 @@ let () = match Cmdline.parse () with
   | Compileonly { ocamlc_cmdline; verbose } ->
     ocamlc ocamlc_cmdline ~verbose
   | Fullprocess { ocamlc_cmdline; acme_cmdline; prgfile;
-                  top_of_mem; stack_pages; externs; verbose } ->
+                  top_of_mem; stack_pages; externs; verbose; keep_asm } ->
     let asmfile  = Filename.temp_file ~temp_dir:"." prgfile ".asm~" in
     let bytefile = Filename.temp_file ~temp_dir:"." prgfile ".bc~" in
     let rm files = List.iter sys_remove files in
+    let rm_all () = rm (if keep_asm then [bytefile] else [asmfile; bytefile]) in
+    if keep_asm then Printf.printf "%s\n%!" asmfile;
     try 
       ocamlc ~bytefile ~verbose ocamlc_cmdline;
       Export.export
         ~bytefile ~asmfile ~stack_pages ~top_of_mem ~prgfile ~externs;
       if verbose then sys_command ~verbose ~command:("cat '" ^ asmfile ^ "'");
       acme ~asmfile ~verbose acme_cmdline;
-      rm [asmfile; bytefile]
+      rm_all ()
     with
     | Sys_error err ->
       Printf.eprintf "BreadCaml> Sys_error: %s\n%!" err;
-      rm [asmfile; bytefile];
+      rm_all ();
       exit 1
     | Exit ->
-      rm [asmfile; bytefile];
+      rm_all ();
       exit 1

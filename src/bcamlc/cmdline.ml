@@ -16,7 +16,7 @@
    command [-o outfile] [OPTIONS] [OCAMLC_OPTIONS] FILE... [-- [ACME_OPTIONS]]
    command -c [OCAMLC_OPTIONS] FILE...
    command (-where|-ocamlc|-acme|-version|-help|--help)
-   OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem]
+   OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]fast-path | [no-]direct-call |
              [no-]fused-instr | [no-]fast-sort | [no-]small-sort |
@@ -35,7 +35,8 @@ and fullprocess_t =
     top_of_mem     : int;
     stack_pages    : int;
     externs        : string list;
-    verbose        : bool }
+    verbose        : bool;
+    keep_asm       : bool }
 and compileonly_t =
   { ocamlc_cmdline : string;
     verbose        : bool }
@@ -55,6 +56,7 @@ let o_args       = ref []   (* -O arguments, last first *)
 let show_opt     = ref None
 let showmem      = ref false
 let verbose      = ref false
+let keep_asm     = ref false
 let ml, mli, cmo, asm = ref false, ref false, ref false, ref false
 
 (* Set the compiler kind according to the compiler name *)
@@ -163,6 +165,8 @@ let speclist = Arg.(
        ^+ "               (default for bcamlc).")]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
+      ("-keep-asm", Set keep_asm,
+       " Do not delete the temporary assembly file for acme; print its name.");
       ("-where", Unit (show Where),
        " Show the location of the BreadCaml standard library and exit.");
       ("-ocamlc", Unit (show Ocamlc),
@@ -267,4 +271,5 @@ let parse () =
         ^ " " ^ String.concat " " !acme_opts in
       Fullprocess
         { ocamlc_cmdline; acme_cmdline; prgfile; externs; top_of_mem = !mem_arg;
-          stack_pages = !stack_arg; verbose = !verbose }
+          stack_pages = !stack_arg; verbose = !verbose;
+          keep_asm = !keep_asm }
