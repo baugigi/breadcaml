@@ -1066,23 +1066,59 @@ caml_sort_ofs    = TMP + 3
 }      ;; !zone caml_ARRAYS
 
 ;; -----------------------------------------------------------------------------
-;; SPECIALIZED SORTS - ASSEMBLED ONLY WITH -O spec-sort.
+;; SPECIALIZED SORTS - ASSEMBLED WITH -O fast-sort, OR -O small-sort IF SMALLER.
 ;; With this option each sort primitive is a routine of its own, specialized
 ;; by the macros below on the element size, the kind of array and the
 ;; comparison: no run-time tests, no self-modifying code, the integers are
-;; compared inline.  The decreasing order is obtained by reversing the array
-;; after the sort.  Without it, the primitives share the engine further on
+;; compared inline.  The decreasing order is obtained by swapping the
+;; operands of the comparisons (self-modifying code, set in the prologue).
+;; Without it, the primitives share the engine further on
 ;; (smaller when several types of sort are used).
+;;
+;; caml_SORT_SPEC is defined if the specialized routines are to be assembled:
+;; with -O fast-sort always; with -O small-sort (and not -O fast-sort) only if
+;; they take less room than the shared engine for the sorts that the program
+;; uses (the primitives in the table).  The engine is paid once whatever the
+;; number of sorts, so it is all or nothing: a mixed choice never wins.  The
+;; sizes, in bytes, are measured (see below).  The lines below do not
+;; begin with !ifdef, which tools/mkdepends takes for the start of a block.
 ;; -----------------------------------------------------------------------------
-!ifdef caml_O_SPECSORT {
-caml_SORT_FAST = 1
+!ifdef caml_O_FASTSORT {
+caml_SORT_SPEC = 1
+}
+!ifdef caml_O_SMALLSORT {
+ !ifndef caml_O_FASTSORT {
+  !set caml_ss_pint = 0 : !set caml_ss_pstr = 0 : !set caml_ss_pflo = 0
+  !set caml_ss_lint = 0 : !set caml_ss_lstr = 0 : !set caml_ss_lflo = 0
+  !set caml_ss_byte = 0
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_array_sort_int         { !set caml_ss_pint = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_array_sort_string      { !set caml_ss_pstr = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_array_sort_float       { !set caml_ss_pflo = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_largearray_sort_int    { !set caml_ss_lint = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_largearray_sort_string { !set caml_ss_lstr = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_largearray_sort_float  { !set caml_ss_lflo = 1 } }
+  !if 1 = 1 { !ifdef caml_PRIM__caml_nonstd_bytes_sort             { !set caml_ss_byte = 1 } }
+  !set caml_ss_plain = caml_ss_pint | caml_ss_pstr | caml_ss_pflo
+  !set caml_ss_large = caml_ss_lint | caml_ss_lstr | caml_ss_lflo
+  !set caml_ss_arr = caml_ss_plain | caml_ss_large
+  ;; gain = size of the shared engine - size of the specialized routines, for
+  ;; the sorts that the program uses: the engine (~695) is paid once, the
+  ;; specialized routines are paid one by one.  The coefficients come from a
+  ;; fit of the sizes of the programs that use each of the 127 combinations of
+  ;; the 7 primitives (the error is at most 18 bytes, the smallest gain in
+  ;; absolute value is 18, and the sign is always right): measure them again if the sorts change.
+  !set caml_ss_gain = 695 - 26 * caml_ss_arr + 23 * caml_ss_plain + 109 * caml_ss_large - 195 * caml_ss_byte - 351 * caml_ss_pint - 309 * caml_ss_pstr - 401 * caml_ss_pflo - 638 * caml_ss_lint - 596 * caml_ss_lstr - 669 * caml_ss_lflo
+  !if caml_ss_gain > 0 {
+caml_SORT_SPEC = 1
+  }
+ }
 }
 caml_sortf_ptr = TMP + 11               ;address of an element (2 bytes)
 
         ;; the variables (absolute memory: the comparison routines of the
         ;; runtime clobber ACCU and TMP)
 !ifdef caml_AUX__caml_sortf_vars {
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
 caml_sortf_ar   !word 0                 ;plain: array - ES; large: array
 caml_sortf_n    !word 0                 ;no. of elements
 caml_sortf_i    !word 0
@@ -1091,7 +1127,6 @@ caml_sortf_b    !word 0
 caml_sortf_c    !word 0
 caml_sortf_t2   !word 0
 caml_sortf_t3   !byte 0
-caml_sortf_d    !byte 0                 ;<> 0: decreasing order
 caml_sortf_sel  !byte 0                 ;buffer holding the chosen child
 caml_sortf_buf  !fill 18                ;E (offset 0), T (6), Q (12)
   }
@@ -1099,7 +1134,7 @@ caml_sortf_buf  !fill 18                ;E (offset 0), T (6), Q (12)
 
         ;; the variables of the counting sort of Bytes.sort
 !ifdef caml_AUX__caml_sortb_vars {
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
 caml_sortb_d    !byte 0                 ;<> 0: decreasing order
 caml_sortb_sgn  !byte 0                 ;$80: signed bytes, 0: unsigned
 caml_sortb_rem  !word 0                 ;characters still to count
@@ -1114,7 +1149,7 @@ caml_sortb_cn   !word 0                 ;copies of the value still to write
 
         ;; comparison routines: N := (buffer X) < (buffer Y)
 !ifdef caml_AUX__caml_sortf_lt_str {
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
 caml_sortf_lt_str
         LDA caml_sortf_buf,X
         STA ACCU
@@ -1129,7 +1164,7 @@ caml_sortf_lt_str
 }
 
 !ifdef caml_AUX__caml_sortf_lt_flo {
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
 caml_sortf_lt_flo
         CLC
         TXA
@@ -1148,6 +1183,44 @@ caml_sortf_lt_flo
         LDA # 1                         ;total ordering (nan < -inf < ...)
         STA TMP + 5
         JMP caml_compare_val_double_tag
+  }
+}
+
+        ;; decreasing order: A = 0 (increasing) or <> 0 (decreasing).  The
+        ;; operands of the comparison are swapped by patching the operands of
+        ;; the STAs of caml_sortf_lt_str (offsets 4, 9, 14, 19) and the TXA and
+        ;; TYA of caml_sortf_lt_flo (offsets 1, 13).
+!ifdef caml_AUX__caml_sortf_smc_str {
+  !ifdef caml_SORT_SPEC {
+caml_sortf_smc_str
+        LDX # ACCU
+        LDY # TMP
+        CMP # 0
+        BEQ +
+        LDX # TMP
+        LDY # ACCU
++       STX caml_sortf_lt_str + 4
+        INX
+        STX caml_sortf_lt_str + 9
+        STY caml_sortf_lt_str + 14
+        INY
+        STY caml_sortf_lt_str + 19
+        RTS
+  }
+}
+
+!ifdef caml_AUX__caml_sortf_smc_flo {
+  !ifdef caml_SORT_SPEC {
+caml_sortf_smc_flo
+        LDX # $8A                       ;TXA
+        LDY # $98                       ;TYA
+        CMP # 0
+        BEQ +
+        LDX # $98
+        LDY # $8A
++       STX caml_sortf_lt_flo + 1
+        STY caml_sortf_lt_flo + 13
+        RTS
   }
 }
 
@@ -1194,7 +1267,29 @@ caml_sortf_lt_flo
         LDY # 0
         LDA (SP),Y
         AND # 2
-        STA caml_sortf_d
+  !if .ty = 0 {                         ;decreasing: swap the operands of the
+        TAX                             ; inline comparisons, at @s1 and @s2:
+        BEQ .asc                        ; LDA abs,X (BD) / CMP abs,Y (D9) /
+        LDA # $B9                       ; LDA abs,X (BD) / SBC abs,Y (F9)
+        LDX # $DD                       ; become LDA abs,Y (B9) / CMP abs,X (DD)
+        LDY # $FD                       ; / LDA abs,Y (B9) / SBC abs,X (FD)
+        BNE .patch                      ;BNE=JMP
+.asc    LDA # $BD
+        LDX # $D9
+        LDY # $F9
+.patch  STA @s1
+        STA @s1 + 6
+        STA @s2
+        STA @s2 + 6
+        STX @s1 + 3
+        STX @s2 + 3
+        STY @s1 + 9
+        STY @s2 + 9
+  } elif .ty = 1 {
+        JSR caml_sortf_smc_str
+  } else {
+        JSR caml_sortf_smc_flo
+  }
         SEC                             ;ar := array - ES, so that the element
         LDA ACCU                        ; number j (1-based) is at ar + ES * j
         SBC # .es
@@ -1254,30 +1349,6 @@ caml_sortf_lt_flo
         LDA caml_sortf_i
         CMP # 2
         BCS @ext
-        ;; decreasing order: reverse the array
-        LDA caml_sortf_d
-        BEQ @done
-        LDA # 1                         ;I := 1; K := N
-        STA caml_sortf_i
-        LDA caml_sortf_n
-        STA caml_sortf_k
-@rev    LDA caml_sortf_i                ;E := a[I]; T := a[K]
-        LDX # 0
-        JSR @ld
-        LDA caml_sortf_k
-        LDX # 6
-        JSR @ld
-        LDA caml_sortf_i                ;a[I] := T; a[K] := E
-        LDX # 6
-        JSR @st
-        LDA caml_sortf_k
-        LDX # 0
-        JSR @st
-        INC caml_sortf_i
-        DEC caml_sortf_k
-        LDA caml_sortf_i
-        CMP caml_sortf_k
-        BCC @rev
 @done   LDY # 0
         STY ACCU + 1
         LDA # <Val_unit
@@ -1302,6 +1373,7 @@ caml_sortf_lt_flo
         JSR @ld
         LDX # 12                        ;Q < T ?
         LDY # 6
+@s1
         +caml_sortf_lt .ty
         BMI @right
         LDA # 12                        ;no: the child is Q
@@ -1318,6 +1390,7 @@ caml_sortf_lt_flo
         STA caml_sortf_sel
 @cmpe   LDX # 0                         ;E < child ?
         LDY caml_sortf_sel
+@s2
         +caml_sortf_lt .ty
         BPL @put                        ;no: the hole is at its place
         LDA caml_sortf_k                ;yes: a[K] := child; K := C
@@ -1379,7 +1452,29 @@ caml_sortf_lt_flo
         LDY # 0
         LDA (SP),Y
         AND # 2
-        STA caml_sortf_d
+  !if .ty = 0 {                         ;decreasing: swap the operands of the
+        TAX                             ; inline comparisons, at @s1 and @s2:
+        BEQ .asc                        ; LDA abs,X (BD) / CMP abs,Y (D9) /
+        LDA # $B9                       ; LDA abs,X (BD) / SBC abs,Y (F9)
+        LDX # $DD                       ; become LDA abs,Y (B9) / CMP abs,X (DD)
+        LDY # $FD                       ; / LDA abs,Y (B9) / SBC abs,X (FD)
+        BNE .patch                      ;BNE=JMP
+.asc    LDA # $BD
+        LDX # $D9
+        LDY # $F9
+.patch  STA @s1
+        STA @s1 + 6
+        STA @s2
+        STA @s2 + 6
+        STX @s1 + 3
+        STX @s2 + 3
+        STY @s1 + 9
+        STY @s2 + 9
+  } elif .ty = 1 {
+        JSR caml_sortf_smc_str
+  } else {
+        JSR caml_sortf_smc_flo
+  }
         LDA ACCU
         STA caml_sortf_ar
         LDA ACCU + 1
@@ -1514,45 +1609,6 @@ caml_sortf_lt_flo
         LDA caml_sortf_i
         CMP # 2
         BCS @ext
-        ;; decreasing order: reverse the array
-        LDA caml_sortf_d
-        BEQ @done
-        LDA # 1                         ;I := 1; K := N
-        STA caml_sortf_i
-        LDA # 0
-        STA caml_sortf_i + 1
-        LDA caml_sortf_n
-        STA caml_sortf_k
-        LDA caml_sortf_n + 1
-        STA caml_sortf_k + 1
-@rev    LDA caml_sortf_i                ;E := a[I]; T := a[K]
-        LDY caml_sortf_i + 1
-        LDX # 0
-        JSR @ld
-        LDA caml_sortf_k
-        LDY caml_sortf_k + 1
-        LDX # 6
-        JSR @ld
-        LDA caml_sortf_i                ;a[I] := T; a[K] := E
-        LDY caml_sortf_i + 1
-        LDX # 6
-        JSR @st
-        LDA caml_sortf_k
-        LDY caml_sortf_k + 1
-        LDX # 0
-        JSR @st
-        INC caml_sortf_i                ;I := I + 1; K := K - 1
-        BNE +
-        INC caml_sortf_i + 1
-+       LDA caml_sortf_k
-        BNE +
-        DEC caml_sortf_k + 1
-+       DEC caml_sortf_k
-        LDA caml_sortf_i                ;continue while I < K
-        CMP caml_sortf_k
-        LDA caml_sortf_i + 1
-        SBC caml_sortf_k + 1
-        BCC @rev
 @done   LDY # 0
         STY ACCU + 1
         LDA # <Val_unit
@@ -1593,6 +1649,7 @@ caml_sortf_lt_flo
         JSR @ld
         LDX # 12                        ;Q < T ?
         LDY # 6
+@s1
         +caml_sortf_lt .ty
         BMI @right
         LDA # 12                        ;no: the child is Q
@@ -1612,6 +1669,7 @@ caml_sortf_lt_flo
         STA caml_sortf_sel
 @cmpe   LDX # 0                         ;E < child ?
         LDY caml_sortf_sel
+@s2
         +caml_sortf_lt .ty
         BPL @put                        ;no: the hole is at its place
         LDA caml_sortf_k                ;yes: a[K] := child; K := C
@@ -1705,7 +1763,7 @@ caml_sortf_lt_flo
 ;; -----------------------------------------------------------------------------
 
 !ifdef caml_AUX__caml_sort_engine {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
         ;; the variables, by byte offset from caml_sort_vars
 caml_sort_vars
 caml_sort_arr   !word 0                 ; 0: the array
@@ -2008,7 +2066,7 @@ caml_sort_ltvec
         ;; common start: A:X = comparison routine, Y = element size;
         ;; ACCU = array, SP[0] = desc
 !ifdef caml_AUX__caml_sort_start {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_start
         STA caml_sort_ltvec + 1
         STX caml_sort_ltvec + 2
@@ -2031,7 +2089,7 @@ caml_sort_start
 
         ;; A := A / 3 if the element size is 6 (floats), A otherwise
 !ifdef caml_AUX__caml_sort_nelem {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_nelem
         LDY caml_sort_es
         CPY # 6
@@ -2048,7 +2106,7 @@ caml_sort_nelem
 }
 
 !ifdef caml_AUX__caml_sort_plain {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_plain
         JSR caml_sort_start
         LDX # 0
@@ -2062,7 +2120,7 @@ caml_sort_plain
 }
 
 !ifdef caml_AUX__caml_sort_large {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_large
         JSR caml_sort_start             ;A := no. of chunks
         LDX # 1
@@ -2123,7 +2181,7 @@ caml_sort_large
 
         ;; comparison routines: N := (buffer X) < (buffer Y)
 !ifdef caml_AUX__caml_sort_lt_int {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_lt_int
         LDA caml_sort_buf,X
         CMP caml_sort_buf,Y
@@ -2136,7 +2194,7 @@ caml_sort_lt_int
 }
 
 !ifdef caml_AUX__caml_sort_lt_str {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_lt_str
         LDA caml_sort_buf,X
         STA ACCU
@@ -2151,7 +2209,7 @@ caml_sort_lt_str
 }
 
 !ifdef caml_AUX__caml_sort_lt_flo {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_lt_flo
         CLC
         TXA
@@ -2174,7 +2232,7 @@ caml_sort_lt_flo
 }
 
 !ifdef caml_AUX__caml_sort_lt_sbyte {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_lt_sbyte
         SEC
         LDA caml_sort_buf,X
@@ -2186,7 +2244,7 @@ caml_sort_lt_sbyte
 }
 
 !ifdef caml_AUX__caml_sort_lt_byte {
-  !ifndef caml_SORT_FAST {
+  !ifndef caml_SORT_SPEC {
 caml_sort_lt_byte
         LDA caml_sort_buf,X
         CMP caml_sort_buf,Y             ;C = 0 iff (X) < (Y), unsigned
@@ -2199,7 +2257,7 @@ caml_sort_lt_byte
         ;; the primitives
 !ifdef caml_PRIM__caml_nonstd_array_sort_int {
 caml_nonstd_array_sort_int
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf8 2, 0
         ;; fallthrough caml_sortf_vars
   } else {
@@ -2211,8 +2269,9 @@ caml_nonstd_array_sort_int
 }
 !ifdef caml_PRIM__caml_nonstd_array_sort_string {
 caml_nonstd_array_sort_string
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf8 2, 1
+        ;; fallthrough caml_sortf_smc_str
         ;; fallthrough caml_sortf_vars
         ;; fallthrough caml_sortf_lt_str
   } else {
@@ -2224,8 +2283,9 @@ caml_nonstd_array_sort_string
 }
 !ifdef caml_PRIM__caml_nonstd_array_sort_float {
 caml_nonstd_array_sort_float
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf8 6, 2
+        ;; fallthrough caml_sortf_smc_flo
         ;; fallthrough caml_sortf_vars
         ;; fallthrough caml_sortf_lt_flo
   } else {
@@ -2237,7 +2297,7 @@ caml_nonstd_array_sort_float
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_int {
 caml_nonstd_largearray_sort_int
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf16 2, 0
         ;; fallthrough caml_sortf_vars
   } else {
@@ -2249,8 +2309,9 @@ caml_nonstd_largearray_sort_int
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_string {
 caml_nonstd_largearray_sort_string
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf16 2, 1
+        ;; fallthrough caml_sortf_smc_str
         ;; fallthrough caml_sortf_vars
         ;; fallthrough caml_sortf_lt_str
   } else {
@@ -2262,8 +2323,9 @@ caml_nonstd_largearray_sort_string
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_float {
 caml_nonstd_largearray_sort_float
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         +caml_sortf16 6, 2
+        ;; fallthrough caml_sortf_smc_flo
         ;; fallthrough caml_sortf_vars
         ;; fallthrough caml_sortf_lt_flo
   } else {
@@ -2276,14 +2338,14 @@ caml_nonstd_largearray_sort_float
 
         ;; Bytes.sort: ACCU = bytes, SP[0] = desc, SP[1] = signed.  The shared
         ;; engine (bytes are compared as unsigned or signed) or, with
-        ;; -O spec-sort, a counting sort: the counters are the 256 bytes of a
+        ;; -O fast-sort (or -O small-sort if smaller), a counting sort: the counters are the 256 bytes of a
         ;; string allocated on the heap (the GC frees it), patched into
         ;; INC abs,X and LDA abs,X.  The string has at most 509 characters,
         ;; so at most one counter wraps at 256: it is recorded in
         ;; caml_sortb_big, caml_sortb_flag.
 !ifdef caml_PRIM__caml_nonstd_bytes_sort {
 caml_nonstd_bytes_sort
-  !ifdef caml_SORT_FAST {
+  !ifdef caml_SORT_SPEC {
         ;; fallthrough caml_sortb_vars
         ;; fallthrough caml_string_length_yx
         LDY # 0

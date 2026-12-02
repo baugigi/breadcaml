@@ -19,7 +19,7 @@
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]fast-path | [no-]direct-call |
-             [no-]fused-instr | [no-]spec-sort]...
+             [no-]fused-instr | [no-]fast-sort | [no-]small-sort]...
 *)
 
 (* The type for the result of command line parsing *)
@@ -147,10 +147,15 @@ let speclist = Arg.(
        ^+ "               (not for bcamlc);"
        ^+ "  fused-instr  fusion of constant operands and compares into the"
        ^+ "               instructions that use them (not for bcamlc);"
-       ^+ "  spec-sort    a routine of its own for each sort"
+       ^+ "  fast-sort    a routine of its own for each sort"
        ^+ "               (Array.sort_int, Bytes.sort...);"
-       ^+ "  time         all of the above (default for bcamlopt);"
-       ^+ "  size         only those that never enlarge the program"
+       ^+ "  small-sort   the same routines, but only if the program is"
+       ^+ "               smaller than with the engine shared by the sorts"
+       ^+ "               (fast-sort has priority over it);"
+       ^+ "  time         the speed optimizations: all but small-sort"
+       ^+ "               (default for bcamlopt);"
+       ^+ "  size         those that never enlarge the program:"
+       ^+ "               fused-instr, small-sort"
        ^+ "               (default for bcamlc).")]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");

@@ -874,9 +874,10 @@ val sort : ?desc:bool -> ?signed:bool -> bytes -> unit
     {!Bytes.get_uint8} and {!Bytes.set_uint8}, to convert them. For a string
     use [Bytes.to_string] of the sorted copy.
 
-    With [-O spec-sort] (the default of [bcamlopt]) it is a counting sort
-    (it allocates temporarily 258 bytes of heap); otherwise it is a heap sort
-    sharing the code of {!Array.sort_int}. It is not stable
+    With [-O fast-sort] (the default of [bcamlopt]), or with [-O small-sort]
+    when it makes the program smaller, it is a counting sort (it allocates
+    temporarily 258 bytes of heap); otherwise it is a heap sort sharing the
+    code of {!Array.sort_int}. It is not stable
     (equal bytes are indistinguishable anyway).} *)
 (* ++*)
 

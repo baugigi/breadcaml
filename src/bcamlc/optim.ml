@@ -36,12 +36,18 @@ let fast_path   = make "fast-path"   "caml_O_FASTPATH"   false
 let direct_call = make "direct-call" "caml_O_DIRECTCALL" false
 (* Fusion of constant operands and compares into instructions (peephole) *)
 let fused_instr = make "fused-instr" "caml_O_FUSEDINSTR" false
-(* A routine for each type of sort and kind of array (Array.sort_int...) *)
-let spec_sort   = make "spec-sort"   "caml_O_SPECSORT"   true
+(* A routine for each type of sort and kind of array (Array.sort_int...),
+   always: it has priority over small_sort *)
+let fast_sort   = make "fast-sort"   "caml_O_FASTSORT"   true
+(* The same routines, but only if the program (all the sorts it uses
+   together) is smaller than with the engine shared by the sorts *)
+let small_sort  = make "small-sort"  "caml_O_SMALLSORT"  true
 
-let all = [fast_path; direct_call; fused_instr; spec_sort]
-let time = all
-let size = [fused_instr]
+let all = [fast_path; direct_call; fused_instr; fast_sort; small_sort]
+(* small_sort is not in time: -O time -O no-fast-sort must give the shared
+   engine *)
+let time = [fast_path; direct_call; fused_instr; fast_sort]
+let size = [fused_instr; small_sort]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off
    with bcamlc *)
