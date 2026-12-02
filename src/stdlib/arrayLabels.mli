@@ -323,6 +323,10 @@ val sort : cmp:('a -> 'a -> int) -> 'a array -> unit
    When [sort] returns, [a] contains the same elements as before,
    reordered in such a way that for all i and j valid indices of [a] :
 -   [cmp a.(i) a.(j)] >= 0 if and only if i >= j
+
+   {i {b BreadCaml Note} If the elements are integers, strings or floats, use
+   {!sort_int}, {!sort_string} or {!sort_float}: they are much smaller and
+   faster.}
 *)
 
 val stable_sort : cmp:('a -> 'a -> int) -> 'a array -> unit
@@ -333,11 +337,43 @@ val stable_sort : cmp:('a -> 'a -> int) -> 'a array -> unit
    The current implementation uses Merge Sort. It uses a temporary array of
    length [n/2], where [n] is the length of the array.  It is usually faster
    than the current implementation of {!sort}.
+
+   {i {b BreadCaml Note} If the elements are integers, strings or floats, use
+   {!sort_int}, {!sort_string} or {!sort_float}: they are much smaller and
+   faster.}
 *)
 
 val fast_sort : cmp:('a -> 'a -> int) -> 'a array -> unit
 (** Same as {!sort} or {!stable_sort}, whichever is
-    faster on typical input. *)
+    faster on typical input.
+
+    {i {b BreadCaml Note} If the elements are integers, strings or floats,
+    use {!sort_int}, {!sort_string} or {!sort_float}: they are much smaller and
+    faster.} *)
+
+(*++ *)
+val sort_int : ?desc:bool -> int array -> unit
+(** {i {b BreadCaml Note} [sort_int a] sorts the array of integers [a] in
+    place, in increasing order, or in decreasing order if [~desc:true].
+
+    It is written in assembly and calls no comparison function: it is much
+    smaller (about 0.25 KB, against 2 KB or more for {!sort}) and faster than
+    [sort compare a]. It runs in constant heap space and it is not stable
+    (equal integers are indistinguishable anyway).} *)
+
+val sort_string : ?desc:bool -> string array -> unit
+(** {i {b BreadCaml Note} [sort_string a] sorts the array of strings [a] in
+    place, in increasing order (the one of [String.compare]), or in decreasing
+    order if [~desc:true]. Same implementation, and same advantages, as
+    {!sort_int}.} *)
+
+val sort_float : ?desc:bool -> float array -> unit
+(** {i {b BreadCaml Note} [sort_float a] sorts the array of floats [a] in
+    place, in increasing order, or in decreasing order if [~desc:true]. The
+    order is the one of [Float.compare]: [nan] is smaller than any other float
+    (so it comes first in increasing order). Same implementation, and same
+    advantages, as {!sort_int}.} *)
+(* ++*)
 
 
 (** {1 Arrays and Sequences} *)

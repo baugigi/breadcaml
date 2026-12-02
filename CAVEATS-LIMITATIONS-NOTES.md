@@ -61,6 +61,13 @@
   than `85` elements.  
   The  OCaml `Bigarray`  module  is not  implemented; for  larger
   arrays (up to `16320` elements), see the `LargeArray` module.
+  `Array.sort`  and `Array.stable_sort`  (and the `LargeArray` ones)
+  have a smaller implementation (binary heap sort, top-down merge
+  sort): the order of equal elements after `sort` may differ from
+  OCaml's (it is unspecified anyway). `Array.sort_int`,  `sort_string`
+  and `sort_float` (also in `LargeArray`; optional argument `~desc`)
+  are BreadCaml additions, written in assembly: use them to sort
+  integers, strings and floats.
 
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and

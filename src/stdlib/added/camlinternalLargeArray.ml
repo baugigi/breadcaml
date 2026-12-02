@@ -280,6 +280,7 @@ let combine a b =
     res
   end
 
+(*--
 exception Bottom of int
 let sort cmp a =
   (* Heap Sort.
@@ -394,8 +395,63 @@ let stable_sort cmp a =
     sortto l1 t 0 l2;
     sortto 0 a l2 l1;
     merge l2 l1 t 0 l2 a 0
+--*)
+(*++ *)
+let sort cmp a =
+  (* Heap Sort (binary heap): the code is much smaller than the original one.
+     Not a stable sorting algorithm, but it runs in constant heap space. *)
+  let l = length a in
+  let rec sift i n e =
+    let c = i + i + 1 in
+    if c < n then begin
+      let c = if c + 1 < n && cmp (get a c) (get a (c + 1)) < 0
+              then c + 1 else c in
+      if cmp e (get a c) < 0 then (set a i (get a c); sift c n e)
+      else set a i e
+    end else set a i e in
+  for i = l / 2 - 1 downto 0 do sift i l (get a i) done;
+  for n = l - 1 downto 1 do
+    let e = get a n in
+    set a n (get a 0);
+    sift 0 n e
+  done
+
+let stable_sort cmp a =
+  (* Merge Sort: the code is much smaller than the original one. *)
+  let n = length a in
+  if n > 1 then begin
+    let t = make ((n + 1) / 2) (get a 0) in
+    let rec msort lo hi =
+      if hi - lo > 1 then begin
+        let mid = (lo + hi) / 2 in
+        msort lo mid;
+        msort mid hi;
+        blit a lo t 0 (mid - lo);
+        let i = ref 0 and j = ref mid and k = ref lo in
+        while !k < !j do
+          if !j < hi && cmp (get a !j) (get t !i) < 0
+          then (set a !k (get a !j); incr j)
+          else (set a !k (get t !i); incr i);
+          incr k
+        done
+      end in
+    msort 0 n
+  end
+(* ++*)
 
 let fast_sort = stable_sort
+
+(*++ *)
+external sort_int_ : int array array -> bool -> unit =
+  "caml_nonstd_largearray_sort_int"
+external sort_string_ : string array array -> bool -> unit =
+  "caml_nonstd_largearray_sort_string"
+external sort_float_ : float array array -> bool -> unit =
+  "caml_nonstd_largearray_sort_float"
+let sort_int ?(desc = false) a = sort_int_ a desc
+let sort_string ?(desc = false) a = sort_string_ a desc
+let sort_float ?(desc = false) a = sort_float_ a desc
+(* ++*)
 
 let to_seq a =
   let n = length a in
