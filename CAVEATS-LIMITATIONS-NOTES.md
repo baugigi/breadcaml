@@ -79,6 +79,9 @@
   written in assembly (`Smallint.(a + b)`, `msb`, signed comparison...). It
   is meant for computations where `int` is too big and slow: convert
   from and to `int` once, at the beginning and at the end.
+  With `-O fused-instr` (`bcamlopt`) the calls of `add`, `sub`, `neg`,
+  `succ`, `pred`, `msb`, `logand`, `logor`, `logxor`, `lognot` and `of_int`
+  become native instructions, faster than the `int` ones.
 
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and

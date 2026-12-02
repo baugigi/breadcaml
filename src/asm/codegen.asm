@@ -881,6 +881,33 @@
   }
 }
 
+;; SMADD, SMSUB, SMNEG, SMSUCC, SMPRED, SMMSB (opcodes $d0-$d5): the Smallint
+;; primitives add, sub, neg, succ, pred, msb (modulo 256, see stdlib_smallint.asm)
+!macro  id0 {                                   ;SMADD
+        !set    caml_gen_SMADD = 1
+        JSR caml_SMADD
+}
+!macro  id1 {                                   ;SMSUB
+        !set    caml_gen_SMSUB = 1
+        JSR caml_SMSUB
+}
+!macro  id2 {                                   ;SMNEG
+        !set    caml_gen_SMNEG = 1
+        JSR caml_SMNEG
+}
+!macro  id3 {                                   ;SMSUCC
+        !set    caml_gen_SMSUCC = 1
+        JSR caml_SMSUCC
+}
+!macro  id4 {                                   ;SMPRED
+        !set    caml_gen_SMPRED = 1
+        JSR caml_SMPRED
+}
+!macro  id5 {                                   ;SMMSB
+        !set    caml_gen_SMMSB = 1
+        JSR caml_SMMSB
+}
+
 ;; Fused compare-and-branch. A compare followed by BRANCHIF or BRANCHIFNOT
 ;; leaves a boolean in ACCU, and the code that follows may read it; the fused
 ;; instruction jumps if the relation holds, and its .mode says where ACCU must

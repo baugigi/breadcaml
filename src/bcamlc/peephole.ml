@@ -311,8 +311,56 @@ let find_fusions code is_pointed repl removed =
     i := !i + max 1 used
   done
 
+(* SMALLINT PRIMITIVES (-O fused-instr).  The calls of the primitives of the
+   Smallint module that can be done with the instructions on the Caml values
+   (a smallint is the integer 2n+1, 0 <= n <= 255, as a char) are replaced
+   by them:
+     and, or, xor     ->  ANDINT, ORINT, XORINT
+     not              ->  XORI 255
+     of_int           ->  ANDI 255
+     add, sub, neg    ->  SMADD, SMSUB, SMNEG (0xD0-0xD2): the integer
+     succ, pred           instruction, and the result modulo 256
+     msb                  SMSUCC, SMPRED, SMMSB (0xD3-0xD5)
+   The primitives whose every call is replaced are not linked. *)
+let opc_smadd = 0xD0 and opc_smsub = 0xD1 and opc_smneg = 0xD2
+and opc_smsucc = 0xD3 and opc_smpred = 0xD4 and opc_smmsb = 0xD5
+
+(* (opcode, arguments) that replaces C_CALLn p, if any *)
+let smallint_repl prim instr =
+  let by_name p =
+    match prim.(p) with
+    | "caml_nonstd_smallint_and" -> Some (opc_of ANDINT, [])
+    | "caml_nonstd_smallint_or"  -> Some (opc_of ORINT, [])
+    | "caml_nonstd_smallint_xor" -> Some (opc_of XORINT, [])
+    | "caml_nonstd_smallint_not" -> Some (opc_xori, [Num 255])
+    | "caml_nonstd_smallint_of_int" -> Some (opc_andi, [Num 255])
+    | "caml_nonstd_smallint_add" -> Some (opc_smadd, [])
+    | "caml_nonstd_smallint_sub" -> Some (opc_smsub, [])
+    | "caml_nonstd_smallint_neg" -> Some (opc_smneg, [])
+    | "caml_nonstd_smallint_succ" -> Some (opc_smsucc, [])
+    | "caml_nonstd_smallint_pred" -> Some (opc_smpred, [])
+    | "caml_nonstd_smallint_msb" -> Some (opc_smmsb, [])
+    | _ -> None in
+  match instr with
+  | C_CALL1 p | C_CALL2 p -> by_name p
+  | _ -> None
+
+(* [dropped.(p)] is true iif every call of the primitive p is replaced *)
+let dropped_prims code prim =
+  let calls = Array.make (Array.length prim) 0 in
+  let repl = Array.make (Array.length prim) 0 in
+  Array.iter (fun i ->
+      match i with
+      | C_CALL1 p | C_CALL2 p | C_CALL3 p | C_CALL4 p | C_CALL5 p
+      | C_CALLN (_, p) ->
+        calls.(p) <- calls.(p) + 1;
+        if Optim.fused_instr.on && smallint_repl prim i <> None
+        then repl.(p) <- repl.(p) + 1
+      | _ -> ()) code;
+  Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
+
 (* The pass applied by [Opcodes.export] *)
-let optimize code is_pointed =
+let optimize ~prim code is_pointed =
   let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
   let targets =
     if Optim.direct_call.on then begin
@@ -320,5 +368,12 @@ let optimize code is_pointed =
       Hashtbl.iter (Hashtbl.replace repl) r;
       t
     end else [] in
-  if Optim.fused_instr.on then find_fusions code is_pointed repl removed;
+  if Optim.fused_instr.on then begin
+    find_fusions code is_pointed repl removed;
+    Array.iteri (fun a i ->
+        if not (Hashtbl.mem repl a) then
+          match smallint_repl prim i with
+          | Some r -> Hashtbl.replace repl a r
+          | None -> ()) code
+  end;
   { repl; removed; targets }

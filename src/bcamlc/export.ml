@@ -14,15 +14,21 @@
 open Printf
 
 module Primitives = struct
-  let export_used_prims ch prim =
+  (* The primitives that are not called (see Peephole.dropped_prims) are not
+     defined, and their entries in the jumptable are 0 *)
+  let export_used_prims ch prim dropped =
     let l = Array.length prim in
     if l > 256 then failwith (sprintf "Too many primitives: %d > 256" l)
-    else Array.iter (fprintf ch "caml_PRIM__%s = 1\n") prim
-  let export_jumptable ch prim =
+    else Array.iteri (fun p name ->
+        if not dropped.(p) then fprintf ch "caml_PRIM__%s = 1\n" name) prim
+  let export_jumptable ch prim dropped =
+    let entry sel p name =
+      if dropped.(p) then fprintf ch "\t!byte 0\n"
+      else fprintf ch "\t!byte %c(%s)\n" sel name in
     output_string ch "caml_externals_lo\n";
-    Array.iter (fprintf ch "\t!byte <(%s)\n") prim;
+    Array.iteri (entry '<') prim;
     output_string ch "caml_externals_hi\n";
-    Array.iter (fprintf ch "\t!byte >(%s)\n") prim
+    Array.iteri (entry '>') prim
 end
 
 module Includes = struct
@@ -117,20 +123,21 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     Includes.source ch Config.header_includes;
     let bytecode = OByteLib.Bytefile.read bytefile in
     let code, prim, data = OCamlclean.clean bytecode in
-    Primitives.export_used_prims ch prim;
+    let icode = OByteLib.Normalised_code.to_code code in
+    let dropped = Peephole.dropped_prims icode prim in
+    Primitives.export_used_prims ch prim dropped;
     let globals = Globals.collect (Array.map OByteLib.Value.of_obj data) in
     if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
     Includes.source ch Config.pre_code_includes;
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
-    Opcodes.export ~peephole:Peephole.optimize ch
-      (OByteLib.Normalised_code.to_code code);
+    Opcodes.export ~peephole:(Peephole.optimize ~prim) ch icode;
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
     Includes.source ch Config.post_code_includes;
     fprintf ch "!align $01, $00\n";
-    Primitives.export_jumptable ch prim;
+    Primitives.export_jumptable ch prim dropped;
     Globals.export ch globals;    
     fprintf ch
       "!if caml_stack_start < caml_glob_end {\n\

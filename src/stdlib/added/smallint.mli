@@ -18,7 +18,9 @@
     (its code is the value). The arithmetic is {e modulo 256}: the result of an
     operation is the remainder of the mathematical result divided by 256, so
     there is no overflow error, and the operations are small and fast
-    primitives written in assembly. The cost of the conversions from and to
+    primitives written in assembly (with [-O fused-instr], the default of
+    [bcamlopt], the calls of the simplest ones are replaced by instructions of
+    the compiled code). The cost of the conversions from and to
     [int] (see {!of_int}, {!to_int}) is paid only at the beginning and at the
     end of a computation.
 
@@ -43,75 +45,75 @@ val one : t
 val max_value : t
 (** The smallint 255. *)
 
-val of_int : int -> t
+external of_int : int -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
 (** [of_int i] is the remainder of [i] divided by 256, taken in the range 0 to
     255 (so, [of_int (-1)] is 255). *)
 
-val to_int : t -> int
+external to_int : t -> int = "%identity"
 (** [to_int x] is [x] as an integer in the range 0 to 255. *)
 
-val to_signed_int : t -> int
+external to_signed_int : t -> int = "caml_nonstd_smallint_to_signed" [@@noalloc]
 (** [to_signed_int x] is [x] as a signed integer in the range -128 to 127 (the
     bit 7 of [x] is the sign). *)
 
-val of_char : char -> t
+external of_char : char -> t = "%identity"
 (** [of_char c] is the smallint with the code of [c]. *)
 
-val to_char : t -> char
+external to_char : t -> char = "%identity"
 (** [to_char x] is the char with the code [x]. *)
 
-val add : t -> t -> t
+external add : t -> t -> t = "caml_nonstd_smallint_add" [@@noalloc]
 (** Addition, modulo 256. *)
 
-val sub : t -> t -> t
+external sub : t -> t -> t = "caml_nonstd_smallint_sub" [@@noalloc]
 (** Subtraction, modulo 256. *)
 
-val mul : t -> t -> t
+external mul : t -> t -> t = "caml_nonstd_smallint_mul" [@@noalloc]
 (** Multiplication, modulo 256. *)
 
-val div : t -> t -> t
+external div : t -> t -> t = "caml_nonstd_smallint_div" [@@noalloc]
 (** Integer division of unsigned numbers.
     @raise Division_by_zero if the second argument is 0. *)
 
-val rem : t -> t -> t
+external rem : t -> t -> t = "caml_nonstd_smallint_rem" [@@noalloc]
 (** Remainder of the integer division of unsigned numbers.
     @raise Division_by_zero if the second argument is 0. *)
 
-val neg : t -> t
+external neg : t -> t = "caml_nonstd_smallint_neg" [@@noalloc]
 (** Unary negation, modulo 256: [neg x] is [256 - x] (0 for 0). *)
 
-val succ : t -> t
+external succ : t -> t = "caml_nonstd_smallint_succ" [@@noalloc]
 (** [succ x] is [x + 1], modulo 256. *)
 
-val pred : t -> t
+external pred : t -> t = "caml_nonstd_smallint_pred" [@@noalloc]
 (** [pred x] is [x - 1], modulo 256. *)
 
-val logand : t -> t -> t
+external logand : t -> t -> t = "caml_nonstd_smallint_and" [@@noalloc]
 (** Bitwise logical and. *)
 
-val logor : t -> t -> t
+external logor : t -> t -> t = "caml_nonstd_smallint_or" [@@noalloc]
 (** Bitwise logical or. *)
 
-val logxor : t -> t -> t
+external logxor : t -> t -> t = "caml_nonstd_smallint_xor" [@@noalloc]
 (** Bitwise logical exclusive or. *)
 
-val lognot : t -> t
+external lognot : t -> t = "caml_nonstd_smallint_not" [@@noalloc]
 (** Bitwise logical negation: [lognot x] is [255 - x]. *)
 
-val shift_left : t -> int -> t
+external shift_left : t -> int -> t = "caml_nonstd_smallint_shl" [@@noalloc]
 (** [shift_left x n] shifts [x] to the left by [n] bits, discarding the bits
     out of the bit 7. The result is 0 if [n] is 8 or more, or negative. *)
 
-val shift_right : t -> int -> t
+external shift_right : t -> int -> t = "caml_nonstd_smallint_shr" [@@noalloc]
 (** [shift_right x n] shifts [x] to the right by [n] bits, inserting zeros.
     The result is 0 if [n] is 8 or more, or negative. *)
 
-val shift_right_signed : t -> int -> t
+external shift_right_signed : t -> int -> t = "caml_nonstd_smallint_asr" [@@noalloc]
 (** [shift_right_signed x n] shifts [x] to the right by [n] bits, replicating
     the bit 7. If [n] is 8 or more, or negative, the result is 0 or 255
     according to the bit 7 of [x]. *)
 
-val msb : t -> bool
+external msb : t -> bool = "caml_nonstd_smallint_msb" [@@noalloc]
 (** [msb x] is [true] if the bit 7 of [x] is set, that is if [x >= 128] (if
     [x] is negative, as a signed number). *)
 
@@ -121,7 +123,7 @@ val equal : t -> t -> bool
 val compare : t -> t -> int
 (** The total ordering, as unsigned numbers. *)
 
-val compare_signed : t -> t -> int
+external compare_signed : t -> t -> int = "caml_nonstd_smallint_compare_signed" [@@noalloc]
 (** [compare_signed x y] compares [x] and [y] as signed numbers in the range
     -128 to 127: the result is negative, zero or positive. *)
 
@@ -133,41 +135,41 @@ val max : t -> t -> t
 
 (** {1 Operators} *)
 
-val ( ~- ) : t -> t
+external ( ~- ) : t -> t = "caml_nonstd_smallint_neg" [@@noalloc]
 (** Same as {!neg}. *)
 
-val ( + ) : t -> t -> t
+external ( + ) : t -> t -> t = "caml_nonstd_smallint_add" [@@noalloc]
 (** Same as {!add}. *)
 
-val ( - ) : t -> t -> t
+external ( - ) : t -> t -> t = "caml_nonstd_smallint_sub" [@@noalloc]
 (** Same as {!sub}. *)
 
-val ( * ) : t -> t -> t
+external ( * ) : t -> t -> t = "caml_nonstd_smallint_mul" [@@noalloc]
 (** Same as {!mul}. *)
 
-val ( / ) : t -> t -> t
+external ( / ) : t -> t -> t = "caml_nonstd_smallint_div" [@@noalloc]
 (** Same as {!div}. *)
 
-val ( mod ) : t -> t -> t
+external ( mod ) : t -> t -> t = "caml_nonstd_smallint_rem" [@@noalloc]
 (** Same as {!rem}. *)
 
-val ( land ) : t -> t -> t
+external ( land ) : t -> t -> t = "caml_nonstd_smallint_and" [@@noalloc]
 (** Same as {!logand}. *)
 
-val ( lor ) : t -> t -> t
+external ( lor ) : t -> t -> t = "caml_nonstd_smallint_or" [@@noalloc]
 (** Same as {!logor}. *)
 
-val ( lxor ) : t -> t -> t
+external ( lxor ) : t -> t -> t = "caml_nonstd_smallint_xor" [@@noalloc]
 (** Same as {!logxor}. *)
 
-val lnot : t -> t
+external lnot : t -> t = "caml_nonstd_smallint_not" [@@noalloc]
 (** Same as {!lognot}. *)
 
-val ( lsl ) : t -> int -> t
+external ( lsl ) : t -> int -> t = "caml_nonstd_smallint_shl" [@@noalloc]
 (** Same as {!shift_left}. *)
 
-val ( lsr ) : t -> int -> t
+external ( lsr ) : t -> int -> t = "caml_nonstd_smallint_shr" [@@noalloc]
 (** Same as {!shift_right}. *)
 
-val ( asr ) : t -> int -> t
+external ( asr ) : t -> int -> t = "caml_nonstd_smallint_asr" [@@noalloc]
 (** Same as {!shift_right_signed}. *)
