@@ -361,6 +361,15 @@ caml_PHRET
             INY
             TXA
             STA (SP),Y
+  !ifdef caml_O_CMNFRAME {
+            LDX # 2                     ;STACK[1] := ENV, STACK[2] := XARGS
+            LDY # 4                     ;  (ENV and XARGS are adjacent)
+-           LDA ENV,X
+            STA (SP),Y
+            DEY
+            DEX
+            BPL -
+  } else {
             INY
             LDA ENV                     ;STACK[1] := ENV
             STA (SP),Y
@@ -370,6 +379,7 @@ caml_PHRET
             INY
             LDA XARGS                   ;STACK[2] := XARGS
             STA (SP),Y
+  }
             LDY # 0
             +caml_NEXT                  ;{Y = 0}
 }
@@ -737,6 +747,14 @@ caml_GORETURN
         @PC = TMP
   }
             LDY # 4                     ;get return frame:
+  !ifdef caml_O_CMNFRAME {
+            LDX # 2                     ;XARGS := STACK[2], ENV := STACK[1]
+-           LDA (SP),Y
+            STA ENV,X
+            DEY
+            DEX
+            BPL -                       ;{Y = 1}
+  } else {
             LDA (SP),Y
             STA XARGS                   ;XARGS := STACK[2]
             DEY
@@ -746,6 +764,7 @@ caml_GORETURN
             LDA (SP),Y
             STA ENV
             DEY
+  }
             LDA (SP),Y                  ;@PC := STACK[0] = ret.addr.
             STA @PC + 1
             DEY
@@ -1469,6 +1488,14 @@ caml_PHTRP
   }
             +caml_grow_stack_sh 4
             LDY # 6
+  !ifdef caml_O_CMNFRAME {
+            LDX # 4                     ;push trap frame on stack:
+-           LDA TRAPSP,X                ;SP[1] := TRAPSP, SP[2] := ENV,
+            STA (SP),Y                  ;SP[3] := XARGS (they are adjacent)
+            DEY
+            DEX
+            BPL -                       ;{Y = 1}
+  } else {
             LDA XARGS                   ;push trap frame on stack:
             STA (SP),Y                  ;SP[3] := XARGS
             DEY
@@ -1484,6 +1511,7 @@ caml_PHTRP
             LDA TRAPSP
             STA (SP),Y                  ;SP[1] := TRAPSP
             DEY
+  }
             LDA TMP + 1
             STA (SP),Y
             DEY
@@ -1531,6 +1559,14 @@ caml_hw_stack_ptr = * + 1
             LDA TRAPSP + 1
             STA SP + 1
             LDY # 6                     ;ignore hi byte
+  !ifdef caml_O_CMNFRAME {
+            LDX # 4                     ;get XARGS, ENV and TRAPSP from stack
+-           LDA (SP),Y                  ;  (they are adjacent)
+            STA TRAPSP,X
+            DEY
+            DEX
+            BPL -                       ;{Y = 1}
+  } else {
             LDA (SP),Y                  ;get XARGS from stack
             STA XARGS
             DEY
@@ -1546,6 +1582,7 @@ caml_hw_stack_ptr = * + 1
             LDA (SP),Y
             STA TRAPSP                  ;get TRAPSP from stack
             DEY
+  }
             LDA (SP),Y
             STA @PC + 1
             DEY

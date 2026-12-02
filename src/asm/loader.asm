@@ -54,10 +54,17 @@ caml_loader
 !addr {
 	ACCU	= C64_FREKZP     	; 	  2 by. Accumulator
         SP      = C64_FREKZP + 2 	; 	  2 by. Stack Pointer
+  !ifndef caml_INTERP {
+        ;; TRAPSP, ENV and XARGS are adjacent, in the same order of the trap frame
+        ;; and of the return frame on the stack, so that the frames can be moved
+        ;; with a loop (-O cmn-frame).
+        TRAPSP  = $2B 			;-$2C     2 by. Trap Pointer
+        ENV     = $2D 			;-$2E     2 by. Environment
+        XARGS   = $2F 			; 	  1 by. Extra_args
+  } else {
         XARGS   = C64_UNUSZP     	; 	  1 by. Extra_args
         ENV     = $2B 			;-$2C     2 by. Environment
         TRAPSP  = $2D 			;-$2E     2 by. Trap Pointer
-  !ifdef caml_INTERP {
         caml_interp_fetch = $2F 	;-$3D    15 by. FETCH-EXEC LOOP
         PC                = $30 	;-$31           Program Counter
   }

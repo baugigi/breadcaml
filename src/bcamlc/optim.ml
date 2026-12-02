@@ -51,12 +51,16 @@ let cmn_growstk = make "cmn-growstk" "caml_O_CMNGROWSTK" false
 (* cmn-stk2blk: the copy of words from the stack into a block, with the pop *)
 let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
 
+(* cmn-frame: loops for the transfer of the return frame and of the trap frame
+   between the registers and the stack (they are adjacent in the zero page) *)
+let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
+
 let all = [fast_path; direct_call; fused_instr; fast_sort; small_sort;
-           cmn_growstk; cmn_stk2blk]
+           cmn_growstk; cmn_stk2blk; cmn_frame]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
 let time = [fast_path; direct_call; fused_instr; fast_sort]
-let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk]
+let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off
    with bcamlc *)
