@@ -1011,6 +1011,7 @@ module Result       = Stdlib__result
 (* removed: module Scanf *)
 module Seq          = Stdlib__seq
 module Set          = Stdlib__set
+module Smallint     = Stdlib__smallint  (* BreadCaml addition *)
 module Stack        = Stdlib__stack
 module StdLabels    = Stdlib__stdLabels
 module Stream       = Stdlib__stream

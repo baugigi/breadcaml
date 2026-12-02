@@ -1,7 +1,7 @@
 diff -ruN a/prim.ml b/prim.ml
 --- a/prim.ml	2026-11-27 15:19:16.712567655 +0000
 +++ b/prim.ml	2026-11-30 08:19:05.877751922 +0000
-@@ -55,11 +55,54 @@
+@@ -55,11 +55,71 @@
  
  let no_side_effect prim_name =
    match prim_name with
@@ -42,6 +42,23 @@ diff -ruN a/prim.ml b/prim.ml
 +    | "caml_nonstd_scr_cursor"
 +    | "caml_nonstd_scr_peek"
 +    | "caml_nonstd_sign_float"
++    | "caml_nonstd_smallint_add"
++    | "caml_nonstd_smallint_and"
++    | "caml_nonstd_smallint_asr"
++    | "caml_nonstd_smallint_compare_signed"
++    | "caml_nonstd_smallint_msb"
++    | "caml_nonstd_smallint_mul"
++    | "caml_nonstd_smallint_neg"
++    | "caml_nonstd_smallint_not"
++    | "caml_nonstd_smallint_of_int"
++    | "caml_nonstd_smallint_or"
++    | "caml_nonstd_smallint_pred"
++    | "caml_nonstd_smallint_shl"
++    | "caml_nonstd_smallint_shr"
++    | "caml_nonstd_smallint_sub"
++    | "caml_nonstd_smallint_succ"
++    | "caml_nonstd_smallint_to_signed"
++    | "caml_nonstd_smallint_xor"
 +    | "caml_nonstd_string_of_float"
 +    | "caml_nonstd_string_of_int"
 +    | "caml_nonstd_sys_argv"

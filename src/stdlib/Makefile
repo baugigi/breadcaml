@@ -44,7 +44,7 @@ vpath %.mli added
 
 # Modules added in BreadCaml (SORTED BY DEPENDENCIES); they are linked just
 # before std_exit, which must stay the last one
-ADDED := camlinternalLargeArray largeArray
+ADDED := camlinternalLargeArray largeArray smallint
 
 # Modules added in BreadCaml that must come before char (the Ascii submodules
 # of Char, Bytes and String are aliases of them)

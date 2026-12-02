@@ -73,6 +73,13 @@
   specialized routines are used only if the program is smaller that way
   (one or two types of sort), otherwise the sorts share a smaller engine.
 
+* **SMALL INTEGERS:**
+  the `Smallint` module (a BreadCaml addition) has 8-bit unsigned
+  integers, as chars with an arithmetic modulo 256 and fast operations
+  written in assembly (`Smallint.(a + b)`, `msb`, signed comparison...). It
+  is meant for computations where `int` is too big and slow: convert
+  from and to `int` once, at the beginning and at the end.
+
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and
   `32768` constant constructors.
