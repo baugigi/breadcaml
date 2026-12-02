@@ -1066,6 +1066,618 @@ caml_sort_ofs    = TMP + 3
 }      ;; !zone caml_ARRAYS
 
 ;; -----------------------------------------------------------------------------
+;; FAST SORTS - NOT ASSEMBLED FOR 'bcamlc' AND 'bcamlopt -O size'.
+;; With 'bcamlopt' (no -O, or -O time) each sort primitive is a routine of its
+;; own, specialized by the macros below on the element size, the kind of array
+;; and the comparison: no run-time tests, no self-modifying code, the integers
+;; are compared inline.  The decreasing order is obtained by reversing the
+;; array after the sort.  For the others, see the shared engine further on.
+;; -----------------------------------------------------------------------------
+!ifndef caml_OSIZE {
+  !ifndef caml_INTERP {
+caml_SORT_FAST = 1
+  }
+}
+caml_sortf_ptr = TMP + 11               ;address of an element (2 bytes)
+
+        ;; the variables (absolute memory: the comparison routines of the
+        ;; runtime clobber ACCU and TMP)
+!ifdef caml_AUX__caml_sortf_vars {
+  !ifdef caml_SORT_FAST {
+caml_sortf_ar   !word 0                 ;plain: array - ES; large: array
+caml_sortf_n    !word 0                 ;no. of elements
+caml_sortf_i    !word 0
+caml_sortf_k    !word 0
+caml_sortf_b    !word 0
+caml_sortf_c    !word 0
+caml_sortf_t2   !word 0
+caml_sortf_t3   !byte 0
+caml_sortf_d    !byte 0                 ;<> 0: decreasing order
+caml_sortf_sel  !byte 0                 ;buffer holding the chosen child
+caml_sortf_buf  !fill 18                ;E (offset 0), T (6), Q (12)
+  }
+}
+
+        ;; comparison routines: N := (buffer X) < (buffer Y)
+!ifdef caml_AUX__caml_sortf_lt_str {
+  !ifdef caml_SORT_FAST {
+caml_sortf_lt_str
+        LDA caml_sortf_buf,X
+        STA ACCU
+        LDA caml_sortf_buf + 1,X
+        STA ACCU + 1
+        LDA caml_sortf_buf,Y
+        STA TMP
+        LDA caml_sortf_buf + 1,Y
+        STA TMP + 1
+        JMP caml_compare_val_string_tag ;A = -1/0/1, N set if -1
+  }
+}
+
+!ifdef caml_AUX__caml_sortf_lt_flo {
+  !ifdef caml_SORT_FAST {
+caml_sortf_lt_flo
+        CLC
+        TXA
+        ADC # <caml_sortf_buf
+        STA ACCU
+        LDA # >caml_sortf_buf
+        ADC # 0
+        STA ACCU + 1
+        CLC
+        TYA
+        ADC # <caml_sortf_buf
+        STA TMP
+        LDA # >caml_sortf_buf
+        ADC # 0
+        STA TMP + 1
+        LDA # 1                         ;total ordering (nan < -inf < ...)
+        STA TMP + 5
+        JMP caml_compare_val_double_tag
+  }
+}
+
+        ;; N := (buffer X) < (buffer Y); .ty = 0: int, 1: string, 2: float
+!macro caml_sortf_lt .ty {
+  !if .ty = 0 {
+        LDA caml_sortf_buf,X
+        CMP caml_sortf_buf,Y
+        LDA caml_sortf_buf + 1,X
+        SBC caml_sortf_buf + 1,Y
+        BVC +
+        EOR # $80
++
+  } elif .ty = 1 {
+        JSR caml_sortf_lt_str
+  } else {
+        JSR caml_sortf_lt_flo
+  }
+}
+
+        ;; copy .es bytes: buffer at X <- (caml_sortf_ptr) (.dir = 0) or (caml_sortf_ptr) <- buffer
+!macro caml_sortf_copy .es, .dir {
+        LDY # 0
+  !for .j, 1, .es {
+    !if .dir = 0 {
+        LDA (caml_sortf_ptr),Y
+        STA caml_sortf_buf,X
+    } else {
+        LDA caml_sortf_buf,X
+        STA (caml_sortf_ptr),Y
+    }
+    !if .j < .es {
+        INY
+        INX
+    }
+  }
+        RTS
+}
+
+        ;; the sort of a plain array (at most 255 words, so the indices are
+        ;; bytes); .es = element size (2 or 6), .ty = type of the elements
+        ;; ACCU = array, SP[0] = desc
+!macro caml_sortf8 .es, .ty {
+        LDY # 0
+        LDA (SP),Y
+        AND # 2
+        STA caml_sortf_d
+        SEC                             ;ar := array - ES, so that the element
+        LDA ACCU                        ; number j (1-based) is at ar + ES * j
+        SBC # .es
+        STA caml_sortf_ar
+        LDA ACCU + 1
+        SBC # 0
+        STA caml_sortf_ar + 1
+        LDY # -1                        ;A := size of the block
+        DEC ACCU + 1
+        LDA (ACCU),Y
+        INC ACCU + 1
+  !if .es = 6 {
+        LDX # 0                         ;A := A / 3
+-       SEC
+        SBC # 3
+        BCC +
+        INX
+        BCS -
++       TXA
+  }
+        STA caml_sortf_n
+        CMP # 2
+        BCS @go
+        JMP @done
+        ;; build the heap: I = n/2 downto 1
+@go     LSR
+        STA caml_sortf_i
+@build  LDA caml_sortf_i                ;E := a[I]
+        LDX # 0
+        JSR @ld
+        LDA caml_sortf_i                ;K := I; B := N
+        STA caml_sortf_k
+        LDA caml_sortf_n
+        STA caml_sortf_b
+        JSR @sift
+        DEC caml_sortf_i
+        BNE @build
+        ;; extract the maximum: I = n downto 2
+        LDA caml_sortf_n
+        STA caml_sortf_i
+@ext    LDA caml_sortf_i                ;E := a[I]
+        LDX # 0
+        JSR @ld
+        LDA # 1                         ;T := a[1]
+        LDX # 6
+        JSR @ld
+        LDA caml_sortf_i                ;a[I] := T
+        LDX # 6
+        JSR @st
+        LDA # 1                         ;K := 1; B := I - 1
+        STA caml_sortf_k
+        LDX caml_sortf_i
+        DEX
+        STX caml_sortf_b
+        JSR @sift
+        DEC caml_sortf_i
+        LDA caml_sortf_i
+        CMP # 2
+        BCS @ext
+        ;; decreasing order: reverse the array
+        LDA caml_sortf_d
+        BEQ @done
+        LDA # 1                         ;I := 1; K := N
+        STA caml_sortf_i
+        LDA caml_sortf_n
+        STA caml_sortf_k
+@rev    LDA caml_sortf_i                ;E := a[I]; T := a[K]
+        LDX # 0
+        JSR @ld
+        LDA caml_sortf_k
+        LDX # 6
+        JSR @ld
+        LDA caml_sortf_i                ;a[I] := T; a[K] := E
+        LDX # 6
+        JSR @st
+        LDA caml_sortf_k
+        LDX # 0
+        JSR @st
+        INC caml_sortf_i
+        DEC caml_sortf_k
+        LDA caml_sortf_i
+        CMP caml_sortf_k
+        BCC @rev
+@done   LDY # 0
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
+        RTS
+
+        ;; sift E down from the hole K in the heap a[1..B]
+@sift   LDA caml_sortf_k                ;C := 2 * K
+        ASL
+        BCS @put                        ;C > 255: no children
+        STA caml_sortf_c
+        CMP caml_sortf_b
+        BEQ @one                        ;C = B: one child only
+        BCS @put                        ;C > B: no children
+        LDA caml_sortf_c                ;Q := a[C]; T := a[C+1]
+        LDX # 12
+        JSR @ld
+        LDA caml_sortf_c
+        CLC
+        ADC # 1
+        LDX # 6
+        JSR @ld
+        LDX # 12                        ;Q < T ?
+        LDY # 6
+        +caml_sortf_lt .ty
+        BMI @right
+        LDA # 12                        ;no: the child is Q
+        STA caml_sortf_sel
+        BNE @cmpe                       ;BNE=JMP
+@right  INC caml_sortf_c                ;yes: C := C + 1, the child is T
+        LDA # 6
+        STA caml_sortf_sel
+        BNE @cmpe                       ;BNE=JMP
+@one    LDA caml_sortf_c                ;T := a[C]
+        LDX # 6
+        JSR @ld
+        LDA # 6
+        STA caml_sortf_sel
+@cmpe   LDX # 0                         ;E < child ?
+        LDY caml_sortf_sel
+        +caml_sortf_lt .ty
+        BPL @put                        ;no: the hole is at its place
+        LDA caml_sortf_k                ;yes: a[K] := child; K := C
+        LDX caml_sortf_sel
+        JSR @st
+        LDA caml_sortf_c
+        STA caml_sortf_k
+        JMP @sift
+@put    LDA caml_sortf_k                ;a[K] := E
+        LDX # 0
+        ;; a[A] := buffer at offset X
+@st     JSR @adr
+        +caml_sortf_copy .es, 1
+        ;; buffer at offset X := a[A]
+@ld     JSR @adr
+        +caml_sortf_copy .es, 0
+        ;; caml_sortf_ptr := ar + ES * A  (A is a byte; X is preserved)
+@adr
+  !if .es = 2 {
+        ASL
+        STA caml_sortf_ptr
+        LDA # 0
+        ROL
+        STA caml_sortf_ptr + 1
+  } else {
+        ASL                             ;caml_sortf_ptr := 2 * A
+        STA caml_sortf_ptr
+        LDA # 0
+        ROL
+        STA caml_sortf_ptr + 1
+        LDA caml_sortf_ptr                        ;t2 := 2 * A; caml_sortf_ptr := 4 * A + 2 * A
+        STA caml_sortf_t2
+        LDA caml_sortf_ptr + 1
+        STA caml_sortf_t2 + 1
+        ASL caml_sortf_ptr
+        ROL caml_sortf_ptr + 1
+        CLC
+        LDA caml_sortf_ptr
+        ADC caml_sortf_t2
+        STA caml_sortf_ptr
+        LDA caml_sortf_ptr + 1
+        ADC caml_sortf_t2 + 1
+        STA caml_sortf_ptr + 1
+  }
+        CLC
+        LDA caml_sortf_ptr
+        ADC caml_sortf_ar
+        STA caml_sortf_ptr
+        LDA caml_sortf_ptr + 1
+        ADC caml_sortf_ar + 1
+        STA caml_sortf_ptr + 1
+        RTS
+}
+
+        ;; the sort of a large array (indices are words; the array is an array
+        ;; of chunks of 64 elements); .es, .ty as above
+        ;; ACCU = array, SP[0] = desc
+!macro caml_sortf16 .es, .ty {
+        LDY # 0
+        LDA (SP),Y
+        AND # 2
+        STA caml_sortf_d
+        LDA ACCU
+        STA caml_sortf_ar
+        LDA ACCU + 1
+        STA caml_sortf_ar + 1
+        LDY # -1                        ;A := no. of chunks
+        DEC ACCU + 1
+        LDA (ACCU),Y
+        INC ACCU + 1
+        TAX
+        BNE +
+        JMP @done                       ;empty
++       DEX
+        STX caml_sortf_t2               ;t2 := no. of chunks - 1
+        TXA                             ;TMP := arr + 2 * (chunks - 1)
+        ASL
+        STA TMP
+        LDA # 0
+        ROL
+        STA TMP + 1
+        CLC
+        LDA TMP
+        ADC caml_sortf_ar
+        STA TMP
+        LDA TMP + 1
+        ADC caml_sortf_ar + 1
+        STA TMP + 1
+        LDY # 0                         ;the last chunk
+        LDA (TMP),Y
+        TAX
+        INY
+        LDA (TMP),Y
+        STA TMP + 1
+        STX TMP
+        LDY # -1                        ;A := its size
+        DEC TMP + 1
+        LDA (TMP),Y
+  !if .es = 6 {
+        LDX # 0                         ;A := A / 3
+-       SEC
+        SBC # 3
+        BCC +
+        INX
+        BCS -
++       TXA
+  }
+        STA caml_sortf_n                ;n := 64 * (chunks - 1) + its length
+        LDA caml_sortf_t2
+        LSR
+        LSR
+        STA caml_sortf_n + 1
+        LDA caml_sortf_t2
+        AND # 3
+        ASL
+        ASL
+        ASL
+        ASL
+        ASL
+        ASL
+        CLC
+        ADC caml_sortf_n
+        STA caml_sortf_n
+        BCC +
+        INC caml_sortf_n + 1
++       LDA caml_sortf_n + 1
+        BNE @go
+        LDA caml_sortf_n
+        CMP # 2
+        BCS @go
+        JMP @done
+        ;; build the heap: I = n/2 downto 1
+@go     LDA caml_sortf_n + 1
+        LSR
+        STA caml_sortf_i + 1
+        LDA caml_sortf_n
+        ROR
+        STA caml_sortf_i
+@build  LDA caml_sortf_i                ;E := a[I]
+        LDY caml_sortf_i + 1
+        LDX # 0
+        JSR @ld
+        LDA caml_sortf_i                ;K := I; B := N
+        STA caml_sortf_k
+        LDA caml_sortf_i + 1
+        STA caml_sortf_k + 1
+        LDA caml_sortf_n
+        STA caml_sortf_b
+        LDA caml_sortf_n + 1
+        STA caml_sortf_b + 1
+        JSR @sift
+        LDA caml_sortf_i                ;I := I - 1
+        BNE +
+        DEC caml_sortf_i + 1
++       DEC caml_sortf_i
+        LDA caml_sortf_i
+        ORA caml_sortf_i + 1
+        BNE @build
+        ;; extract the maximum: I = n downto 2
+        LDA caml_sortf_n
+        STA caml_sortf_i
+        LDA caml_sortf_n + 1
+        STA caml_sortf_i + 1
+@ext    LDA caml_sortf_i                ;E := a[I]
+        LDY caml_sortf_i + 1
+        LDX # 0
+        JSR @ld
+        LDA # 1                         ;T := a[1]
+        LDY # 0
+        LDX # 6
+        JSR @ld
+        LDA caml_sortf_i                ;a[I] := T
+        LDY caml_sortf_i + 1
+        LDX # 6
+        JSR @st
+        LDA # 1                         ;K := 1
+        STA caml_sortf_k
+        LDA # 0
+        STA caml_sortf_k + 1
+        LDA caml_sortf_i                ;B := I - 1
+        SEC
+        SBC # 1
+        STA caml_sortf_b
+        LDA caml_sortf_i + 1
+        SBC # 0
+        STA caml_sortf_b + 1
+        JSR @sift
+        LDA caml_sortf_i                ;I := I - 1
+        BNE +
+        DEC caml_sortf_i + 1
++       DEC caml_sortf_i
+        LDA caml_sortf_i + 1
+        BNE @ext
+        LDA caml_sortf_i
+        CMP # 2
+        BCS @ext
+        ;; decreasing order: reverse the array
+        LDA caml_sortf_d
+        BEQ @done
+        LDA # 1                         ;I := 1; K := N
+        STA caml_sortf_i
+        LDA # 0
+        STA caml_sortf_i + 1
+        LDA caml_sortf_n
+        STA caml_sortf_k
+        LDA caml_sortf_n + 1
+        STA caml_sortf_k + 1
+@rev    LDA caml_sortf_i                ;E := a[I]; T := a[K]
+        LDY caml_sortf_i + 1
+        LDX # 0
+        JSR @ld
+        LDA caml_sortf_k
+        LDY caml_sortf_k + 1
+        LDX # 6
+        JSR @ld
+        LDA caml_sortf_i                ;a[I] := T; a[K] := E
+        LDY caml_sortf_i + 1
+        LDX # 6
+        JSR @st
+        LDA caml_sortf_k
+        LDY caml_sortf_k + 1
+        LDX # 0
+        JSR @st
+        INC caml_sortf_i                ;I := I + 1; K := K - 1
+        BNE +
+        INC caml_sortf_i + 1
++       LDA caml_sortf_k
+        BNE +
+        DEC caml_sortf_k + 1
++       DEC caml_sortf_k
+        LDA caml_sortf_i                ;continue while I < K
+        CMP caml_sortf_k
+        LDA caml_sortf_i + 1
+        SBC caml_sortf_k + 1
+        BCC @rev
+@done   LDY # 0
+        STY ACCU + 1
+        LDA # <Val_unit
+        STA ACCU                        ;ACCU <- ()
+        RTS
+
+        ;; sift E down from the hole K in the heap a[1..B]
+@sift   LDA caml_sortf_k                ;C := 2 * K
+        ASL
+        STA caml_sortf_c
+        LDA caml_sortf_k + 1
+        ROL
+        STA caml_sortf_c + 1
+        LDA caml_sortf_b                ;B < C: no children
+        CMP caml_sortf_c
+        LDA caml_sortf_b + 1
+        SBC caml_sortf_c + 1
+        BCS +
+        JMP @put
++
+        LDA caml_sortf_c                ;C = B: one child only
+        CMP caml_sortf_b
+        BNE @two
+        LDA caml_sortf_c + 1
+        CMP caml_sortf_b + 1
+        BEQ @one
+@two    LDA caml_sortf_c                ;Q := a[C]; T := a[C+1]
+        LDY caml_sortf_c + 1
+        LDX # 12
+        JSR @ld
+        LDA caml_sortf_c
+        LDY caml_sortf_c + 1
+        CLC
+        ADC # 1
+        BCC +
+        INY
++       LDX # 6
+        JSR @ld
+        LDX # 12                        ;Q < T ?
+        LDY # 6
+        +caml_sortf_lt .ty
+        BMI @right
+        LDA # 12                        ;no: the child is Q
+        STA caml_sortf_sel
+        BNE @cmpe                       ;BNE=JMP
+@right  INC caml_sortf_c                ;yes: C := C + 1, the child is T
+        BNE +
+        INC caml_sortf_c + 1
++       LDA # 6
+        STA caml_sortf_sel
+        BNE @cmpe                       ;BNE=JMP
+@one    LDA caml_sortf_c                ;T := a[C]
+        LDY caml_sortf_c + 1
+        LDX # 6
+        JSR @ld
+        LDA # 6
+        STA caml_sortf_sel
+@cmpe   LDX # 0                         ;E < child ?
+        LDY caml_sortf_sel
+        +caml_sortf_lt .ty
+        BPL @put                        ;no: the hole is at its place
+        LDA caml_sortf_k                ;yes: a[K] := child; K := C
+        LDY caml_sortf_k + 1
+        LDX caml_sortf_sel
+        JSR @st
+        LDA caml_sortf_c
+        STA caml_sortf_k
+        LDA caml_sortf_c + 1
+        STA caml_sortf_k + 1
+        JMP @sift
+@put    LDA caml_sortf_k                ;a[K] := E
+        LDY caml_sortf_k + 1
+        LDX # 0
+        ;; a[Y:A] := buffer at offset X
+@st     JSR @adr
+        +caml_sortf_copy .es, 1
+        ;; buffer at offset X := a[Y:A]
+@ld     JSR @adr
+        +caml_sortf_copy .es, 0
+        ;; caml_sortf_ptr := address of the element number Y:A (1-based);
+        ;; X is preserved
+@adr    SEC                             ;e := Y:A - 1 (0-based)
+        SBC # 1
+        STA caml_sortf_ptr
+        TYA
+        SBC # 0
+        STA caml_sortf_ptr + 1
+        LDA caml_sortf_ptr              ;ptr+1 := chunk number = e / 64
+        ASL
+        ROL caml_sortf_ptr + 1
+        ASL
+        ROL caml_sortf_ptr + 1
+        LDA caml_sortf_ptr              ;t2 := ES * (e mod 64)
+        AND # 63
+        ASL
+  !if .es = 2 {
+        STA caml_sortf_t2
+        LDA # 0
+        STA caml_sortf_t2 + 1
+  } else {
+        STA caml_sortf_t2               ;2 * w
+        ASL                             ;4 * w
+        CLC
+        ADC caml_sortf_t2
+        STA caml_sortf_t2
+        LDA # 0
+        ROL
+        STA caml_sortf_t2 + 1
+  }
+        LDA caml_sortf_ptr + 1          ;ptr := arr + 2 * chunk
+        ASL
+        STA caml_sortf_ptr
+        LDA # 0
+        ROL
+        STA caml_sortf_ptr + 1
+        CLC
+        LDA caml_sortf_ptr
+        ADC caml_sortf_ar
+        STA caml_sortf_ptr
+        LDA caml_sortf_ptr + 1
+        ADC caml_sortf_ar + 1
+        STA caml_sortf_ptr + 1
+        LDY # 0                         ;ptr := the chunk + t2
+        LDA (caml_sortf_ptr),Y
+        STA caml_sortf_t3
+        INY
+        LDA (caml_sortf_ptr),Y
+        STA caml_sortf_ptr + 1
+        LDA caml_sortf_t3
+        CLC
+        ADC caml_sortf_t2
+        STA caml_sortf_ptr
+        LDA caml_sortf_ptr + 1
+        ADC caml_sortf_t2 + 1
+        STA caml_sortf_ptr + 1
+        RTS
+}
+
+;; -----------------------------------------------------------------------------
 ;; Sorting of arrays of int, string and float (Array.sort_int, _string, _float,
 ;; and the same for LargeArray): a heap sort with the comparison done in
 ;; assembly (no closure is called), increasing or decreasing ("desc").
@@ -1079,6 +1691,7 @@ caml_sort_ofs    = TMP + 3
 ;; -----------------------------------------------------------------------------
 
 !ifdef caml_AUX__caml_sort_engine {
+  !ifndef caml_SORT_FAST {
         ;; the variables, by byte offset from caml_sort_vars
 caml_sort_vars
 caml_sort_arr   !word 0                 ; 0: the array
@@ -1372,11 +1985,13 @@ caml_sort_lt
         LDY caml_sort_ofs
 caml_sort_ltvec
         JMP $0000                       ;SMC: JMP caml_sort_lt_xxx
+  }
 }
 
         ;; common start: A:X = comparison routine, Y = element size;
         ;; ACCU = array, SP[0] = desc
 !ifdef caml_AUX__caml_sort_start {
+  !ifndef caml_SORT_FAST {
 caml_sort_start
         STA caml_sort_ltvec + 1
         STX caml_sort_ltvec + 2
@@ -1394,10 +2009,12 @@ caml_sort_start
         LDA (ACCU),Y
         INC ACCU + 1
         RTS
+  }
 }
 
         ;; A := A / 3 if the element size is 6 (floats), A otherwise
 !ifdef caml_AUX__caml_sort_nelem {
+  !ifndef caml_SORT_FAST {
 caml_sort_nelem
         LDY caml_sort_es
         CPY # 6
@@ -1410,9 +2027,11 @@ caml_sort_nelem
         BCS -
 +       TXA
 @ret    RTS
+  }
 }
 
 !ifdef caml_AUX__caml_sort_plain {
+  !ifndef caml_SORT_FAST {
 caml_sort_plain
         JSR caml_sort_start
         LDX # 0
@@ -1422,9 +2041,11 @@ caml_sort_plain
         LDA # 0
         STA caml_sort_n + 1
         JMP caml_sort_engine
+  }
 }
 
 !ifdef caml_AUX__caml_sort_large {
+  !ifndef caml_SORT_FAST {
 caml_sort_large
         JSR caml_sort_start             ;A := no. of chunks
         LDX # 1
@@ -1480,10 +2101,12 @@ caml_sort_large
         BCC +
         INC caml_sort_n + 1
 +       JMP caml_sort_engine
+  }
 }
 
         ;; comparison routines: N := (buffer X) < (buffer Y)
 !ifdef caml_AUX__caml_sort_lt_int {
+  !ifndef caml_SORT_FAST {
 caml_sort_lt_int
         LDA caml_sort_buf,X
         CMP caml_sort_buf,Y
@@ -1492,9 +2115,11 @@ caml_sort_lt_int
         BVC +
         EOR # $80
 +       RTS
+  }
 }
 
 !ifdef caml_AUX__caml_sort_lt_str {
+  !ifndef caml_SORT_FAST {
 caml_sort_lt_str
         LDA caml_sort_buf,X
         STA ACCU
@@ -1505,9 +2130,11 @@ caml_sort_lt_str
         LDA caml_sort_buf + 1,Y
         STA TMP + 1
         JMP caml_compare_val_string_tag ;A = -1/0/1, N set if -1
+  }
 }
 
 !ifdef caml_AUX__caml_sort_lt_flo {
+  !ifndef caml_SORT_FAST {
 caml_sort_lt_flo
         CLC
         TXA
@@ -1526,48 +2153,83 @@ caml_sort_lt_flo
         LDA # 1                         ;total ordering (nan < -inf < ...)
         STA TMP + 5
         JMP caml_compare_val_double_tag
+  }
 }
 
         ;; the primitives
 !ifdef caml_PRIM__caml_nonstd_array_sort_int {
 caml_nonstd_array_sort_int
+  !ifdef caml_SORT_FAST {
+        +caml_sortf8 2, 0
+        ;; fallthrough caml_sortf_vars
+  } else {
         LDA # <caml_sort_lt_int
         LDX # >caml_sort_lt_int
         LDY # 2
         JMP caml_sort_plain
+  }
 }
 !ifdef caml_PRIM__caml_nonstd_array_sort_string {
 caml_nonstd_array_sort_string
+  !ifdef caml_SORT_FAST {
+        +caml_sortf8 2, 1
+        ;; fallthrough caml_sortf_vars
+        ;; fallthrough caml_sortf_lt_str
+  } else {
         LDA # <caml_sort_lt_str
         LDX # >caml_sort_lt_str
         LDY # 2
         JMP caml_sort_plain
+  }
 }
 !ifdef caml_PRIM__caml_nonstd_array_sort_float {
 caml_nonstd_array_sort_float
+  !ifdef caml_SORT_FAST {
+        +caml_sortf8 6, 2
+        ;; fallthrough caml_sortf_vars
+        ;; fallthrough caml_sortf_lt_flo
+  } else {
         LDA # <caml_sort_lt_flo
         LDX # >caml_sort_lt_flo
         LDY # 6
         JMP caml_sort_plain
+  }
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_int {
 caml_nonstd_largearray_sort_int
+  !ifdef caml_SORT_FAST {
+        +caml_sortf16 2, 0
+        ;; fallthrough caml_sortf_vars
+  } else {
         LDA # <caml_sort_lt_int
         LDX # >caml_sort_lt_int
         LDY # 2
         JMP caml_sort_large
+  }
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_string {
 caml_nonstd_largearray_sort_string
+  !ifdef caml_SORT_FAST {
+        +caml_sortf16 2, 1
+        ;; fallthrough caml_sortf_vars
+        ;; fallthrough caml_sortf_lt_str
+  } else {
         LDA # <caml_sort_lt_str
         LDX # >caml_sort_lt_str
         LDY # 2
         JMP caml_sort_large
+  }
 }
 !ifdef caml_PRIM__caml_nonstd_largearray_sort_float {
 caml_nonstd_largearray_sort_float
+  !ifdef caml_SORT_FAST {
+        +caml_sortf16 6, 2
+        ;; fallthrough caml_sortf_vars
+        ;; fallthrough caml_sortf_lt_flo
+  } else {
         LDA # <caml_sort_lt_flo
         LDX # >caml_sort_lt_flo
         LDY # 6
         JMP caml_sort_large
+  }
 }
