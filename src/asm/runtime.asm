@@ -70,6 +70,21 @@ caml_runtime
             JMP caml_stack_overflow
 + }}
 
+!ifdef caml_gen_APPLY   { !set caml_gen_ENTERCLOS = 1 }
+!ifdef caml_gen_APPTRM1 { !set caml_gen_ENTERCLOS = 1 }
+!ifdef caml_gen_RETURN  { !set caml_gen_ENTERCLOS = 1 }
+
+                                        ;Same, in a shared subroutine if -O cmn-growstk
+!macro caml_grow_stack_sh .w {          ;(the callers don't need A, C, Z)
+  !ifdef caml_O_CMNGROWSTK {
+            LDA # 2 * .w
+            JSR caml_GROWSTK
+            !set caml_GROWSTK_used = 1
+  } else {
+            +caml_grow_stack .w
+  }
+}
+
 caml_stack_overflow
             +caml_raise Stack_overflow
 
@@ -108,6 +123,18 @@ caml_ACCL
 
 caml_PUSH
 !ifdef caml_gen_PUSH {                  ;{Y = 0}
+  !ifdef caml_O_CMNGROWSTK {
+            LDA # 2
+            JSR caml_GROWSTK
+            !set caml_GROWSTK_used = 1
+            LDA ACCU                    ;SP[0] := ACCU
+            STA (SP),Y
+            INY
+            LDA ACCU + 1
+            STA (SP),Y
+            DEY
+            RTS                         ;{X = x, Y = 0}
+  } else {
             LDA SP                      ;Read the stack pointer, lo
             BNE +                       ;If zero then
             DEC SP + 1                  ;decrement the stack ptr, hi
@@ -123,6 +150,7 @@ caml_PUSH
             STA (SP),Y                  ;to SP[0], lo byte
             ;; No +caml_NEXT here! Always called by JSR
             RTS                         ;{X = x, Y = 0}
+  }
 }
 
 ;; PUSHACC n and PUSHENVACC n for n < 128, in one subroutine each (native code
@@ -131,6 +159,11 @@ caml_PUSH
 !ifndef caml_INTERP {
 caml_PHACCL
 !ifdef caml_gen_PHACCL {                ;{Y = <2n, n > 0}
+  !ifdef caml_O_CMNGROWSTK {
+            LDA # 2                     ;Make room for the old ACCU
+            JSR caml_GROWSTK
+            !set caml_GROWSTK_used = 1
+  } else {
             LDA SP                      ;Read the stack pointer, lo
             BNE +                       ;If zero then
             DEC SP + 1                  ;decrement the stack ptr, hi
@@ -140,6 +173,7 @@ caml_PHACCL
             JMP caml_stack_overflow
 +           DEC SP                      ;Make room for the old ACCU
             DEC SP
+  }
             LDA (SP),Y                  ;Read SP[n], lo byte
             TAX
             INY
@@ -165,6 +199,17 @@ caml_PHENV
             LDA (ENV),Y                 ;Read ENV[n], hi byte
             STA TMP
             LDY # 0
+  !ifdef caml_O_CMNGROWSTK {
+            LDA # 2                     ;Push the old ACCU
+            JSR caml_GROWSTK
+            !set caml_GROWSTK_used = 1
+            LDA ACCU
+            STA (SP),Y
+            INY
+            LDA ACCU + 1
+            STA (SP),Y
+            DEY
+  } else {
             LDA SP                      ;Read the stack pointer, lo
             BNE +                       ;If zero then
             DEC SP + 1                  ;decrement the stack ptr, hi
@@ -178,6 +223,7 @@ caml_PHENV
             DEC SP
             LDA ACCU
             STA (SP),Y
+  }
             STX ACCU                    ;Load the new ACCU
             LDA TMP
             STA ACCU + 1
@@ -281,7 +327,7 @@ caml_PHRET
   } else {                              ;{A = <adr, X = >adr, Y = 0}
         STA TMP
   }
-            +caml_grow_stack 3
+            +caml_grow_stack_sh 3
             LDA TMP
             STA (SP),Y                  ;STACK[0] := return address
             INY
@@ -313,7 +359,7 @@ caml_APPLY13
             STA @SP
             LDA SP + 1
             STA @SP + 1
-            +caml_grow_stack 3
+            +caml_grow_stack_sh 3
 -           LDA (@SP),Y                 ;Slide n arguments by 3 slots (it's safe
             STA (SP),Y                  ;to copy backwards because n <= 3)
             DEY
@@ -350,25 +396,34 @@ caml_APPLY13
 }
 
 caml_APPLY
-!ifdef caml_gen_APPLY {
+!ifdef caml_gen_APPLY {                 ;{Y = 2n-1}
+            STY XARGS                   ;XARGS := Val_Int(n-1)
+            LDY # 0
+            ;; fallthrough caml_ENTERCLOS
+}
+
+;; ENTERCLOS: give control to the closure in ACCU, that is ENV := ACCU and jump
+;; to its code pointer, Code(ACCU). Shared by APPLY (it falls into it), APPTRM1
+;; and RETURN.
+caml_ENTERCLOS
+!ifdef caml_gen_ENTERCLOS {             ;{Y = 0}
   !ifdef caml_INTERP {
                 @PC = PC
   } else {
         @PC = TMP
-  }                                     ;{Y = 2n-1}
-            STY XARGS                   ;XARGS := Val_Int(n-1)
+  }
             LDA ACCU                    ;ENV := ACCU (&closure)
             STA ENV
             LDA ACCU + 1
             STA ENV + 1
-            LDY # 1                     ;@PC := Code(ACCU)
+            LDA (ACCU),Y                ;@PC := Code(ACCU)
+            STA @PC
+            INY
             LDA (ACCU),Y
             STA @PC + 1
             DEY
-            LDA (ACCU),Y
-            STA @PC
-            +caml_JMP_CODEPTR @PC
-}                                       ;{Y = 0}
+            +caml_JMP_CODEPTR @PC       ;{Y = 0}
+}
 
 ;;
 ;; BEGIN 'bcamlopt -otime' SECTION
@@ -480,11 +535,6 @@ caml_APPTRMN
 
 caml_APPTRM1
 !ifdef caml_gen_APPTRM1 {
-  !ifdef caml_INTERP {
-                @PC = PC
-  } else {
-        @PC = TMP
-  }
             LDA SP                      ;{X=2(s-n), Y=2n-1}
             STA TMP
             LDA SP + 1
@@ -501,17 +551,7 @@ caml_APPTRM1
             BNE -
             LDA (TMP),Y
             STA (SP),Y
-            LDA ACCU
-            STA ENV
-            LDA ACCU + 1
-            STA ENV + 1                 ;ENV := ACCU (closure)
-            LDA (ACCU),Y
-            STA @PC
-            INY
-            LDA (ACCU),Y
-            STA @PC + 1                 ;@PC := ACCU[0] (closure code)
-            DEY
-            +caml_JMP_CODEPTR @PC       ;{Y = 0}
+            JMP caml_ENTERCLOS          ;{Y = 0}
 }
 
 ;; RESTART and GRAB:
@@ -551,6 +591,11 @@ caml_RESTART
             ;CLC                        ;(C clear as size(@ENV0)-2<128)
             ADC XARGS                   ;Incr. XARGS by size(@ENV0)-2
             STA XARGS
+  !ifdef caml_O_CMNGROWSTK {
+            TYA
+            JSR caml_GROWSTK            ;SP := SP - 2 * (size(@ENV0)-2)
+            !set caml_GROWSTK_used = 1
+  } else {
             LDA SP
             STY SP
             SEC
@@ -562,7 +607,8 @@ caml_RESTART
             CMP # >caml_stack_start
             BCS +
             JMP caml_stack_overflow
-+           CLC
++ }
+            CLC
             LDA # 4                     ;@ENV0 := &Field(@ENV0, 2)
             ADC @ENV0
             STA @ENV0
@@ -686,13 +732,11 @@ caml_GORETURN
 caml_RETURN
 !ifdef caml_gen_RETURN {
   !ifdef caml_INTERP {
-                @PC = PC
                 JSR caml_interp_getarg
                 TAX                     ;set Z flag according to A
                ;CLC
                 BEQ +
   } else {                              ;{A = 2n}
-        @PC = TMP
         CLC
         BEQ +
   }
@@ -705,17 +749,7 @@ caml_RETURN
             SBC # (Val_one & $FE) -1    ; (-1 as C is clear)
             BCC caml_GORETURN           ;then get return frame
             STA XARGS                   ;else XARGS := XARGS - Val_one
-            LDA ACCU
-            STA ENV                     ; ENV := ACCU
-            LDA ACCU + 1
-            STA ENV + 1
-            LDA (ACCU),Y                ; TMP := Code(ACCU)
-            STA @PC
-            INY
-            LDA (ACCU),Y
-            STA @PC + 1
-            DEY                         ; reset Y
-            +caml_JMP_CODEPTR @PC       ;{Y = 0}
+            JMP caml_ENTERCLOS          ;and enter the closure in ACCU
 }
 
 caml_CLOSURE
@@ -1379,7 +1413,7 @@ caml_PHTRP
         STA TMP                         ;save address
         STX TMP + 1
   }
-            +caml_grow_stack 4
+            +caml_grow_stack_sh 4
             LDY # 6
             LDA XARGS                   ;push trap frame on stack:
             STA (SP),Y                  ;SP[3] := XARGS
@@ -2665,6 +2699,24 @@ caml_interp_jmptbl
                 !wo caml_ASRINT, caml_EQ, caml_NEQ, caml_LTINT, caml_LEINT
                 !wo caml_GTINT, caml_GEINT, caml_OFSINT
 } ;ifdef caml_INTERP
+
+;; GROWSTK (-O cmn-growstk): SP := SP - A, with the stack overflow check; A is
+;; an even number (2 * number of words), X and Y are preserved. It is placed
+;; here, after all the code that uses it, to know whether it is needed.
+!ifdef caml_GROWSTK_used {
+caml_GROWSTK
+            EOR # $FF
+            SEC
+            ADC SP
+            STA SP
+            BCS +
+            DEC SP + 1
+            LDA SP + 1
+            CMP # >caml_stack_start
+            BCS +
+            JMP caml_stack_overflow
++           RTS
+}
 
 caml_runtime_end
 } ;zone caml_RUNTIME

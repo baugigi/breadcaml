@@ -43,11 +43,17 @@ let fast_sort   = make "fast-sort"   "caml_O_FASTSORT"   true
    together) is smaller than with the engine shared by the sorts *)
 let small_sort  = make "small-sort"  "caml_O_SMALLSORT"  true
 
-let all = [fast_path; direct_call; fused_instr; fast_sort; small_sort]
+(* Common code: one copy in the runtime, in a subroutine, of the code that the
+   instructions repeat to grow the stack with the overflow check.  Smaller, but
+   slower *)
+let cmn_growstk = make "cmn-growstk" "caml_O_CMNGROWSTK" false
+
+let all = [fast_path; direct_call; fused_instr; fast_sort; small_sort;
+           cmn_growstk]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
 let time = [fast_path; direct_call; fused_instr; fast_sort]
-let size = [fused_instr; small_sort]
+let size = [fused_instr; small_sort; cmn_growstk]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off
    with bcamlc *)

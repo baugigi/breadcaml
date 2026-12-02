@@ -19,7 +19,8 @@
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]fast-path | [no-]direct-call |
-             [no-]fused-instr | [no-]fast-sort | [no-]small-sort]...
+             [no-]fused-instr | [no-]fast-sort | [no-]small-sort |
+             [no-]cmn-growstk]...
 *)
 
 (* The type for the result of command line parsing *)
@@ -152,10 +153,13 @@ let speclist = Arg.(
        ^+ "  small-sort   the same routines, but only if the program is"
        ^+ "               smaller than with the engine shared by the sorts"
        ^+ "               (fast-sort has priority over it);"
-       ^+ "  time         the speed optimizations: all but small-sort"
+       ^+ "  cmn-growstk  one copy of the code that grows the stack"
+       ^+ "               (not for bcamlc): smaller, slower;"
+       ^+ "  time         the speed optimizations: all but small-sort and"
+       ^+ "               cmn-growstk"
        ^+ "               (default for bcamlopt);"
        ^+ "  size         those that never enlarge the program:"
-       ^+ "               fused-instr, small-sort"
+       ^+ "               fused-instr, small-sort, cmn-growstk"
        ^+ "               (default for bcamlc).")]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
