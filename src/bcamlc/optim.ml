@@ -48,12 +48,15 @@ let small_sort  = make "small-sort"  "caml_O_SMALLSORT"  true
    slower *)
 let cmn_growstk = make "cmn-growstk" "caml_O_CMNGROWSTK" false
 
+(* cmn-stk2blk: the copy of words from the stack into a block, with the pop *)
+let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
+
 let all = [fast_path; direct_call; fused_instr; fast_sort; small_sort;
-           cmn_growstk]
+           cmn_growstk; cmn_stk2blk]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
 let time = [fast_path; direct_call; fused_instr; fast_sort]
-let size = [fused_instr; small_sort; cmn_growstk]
+let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off
    with bcamlc *)

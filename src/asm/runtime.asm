@@ -85,6 +85,34 @@ caml_runtime
   }
 }
 
+!macro caml_stk2blk_routine {
+;; STK2BLK (-O cmn-stk2blk): copy X > 0 words from the stack SP[0].. to the
+;; block fields from (BLK), then pop them. Y = 0 at entry and at exit.
+!ifdef caml_STK2BLK_used {
+caml_STK2BLK
+-           LDA (SP),Y
+            STA (BLK),Y
+            INY
+            LDA (SP),Y
+            STA (BLK),Y
+            INY
+            BNE +
+            INC SP + 1
+            INC BLK + 1
++           DEX
+            BNE -
+            TYA
+            BEQ +
+            CLC
+            ADC SP
+            STA SP
+            BCC ++
+            INC SP + 1
+++          LDY # 0
++           RTS
+}
+}
+
 caml_stack_overflow
             +caml_raise Stack_overflow
 
@@ -675,7 +703,16 @@ caml_GRAB
             STA BLK
             BCC +
             INC BLK + 1
-+           LDY XARGS                   ;Y := 2 * Int_Val(XARGS) + 1
++ !ifdef caml_O_CMNSTK2BLK {
+            LDA XARGS                   ;X := Int_Val(XARGS) + 1
+            LSR
+            TAX
+            INX
+            LDY # 0                     ;Field(ACCU, i+2) := SP[i],
+            JSR caml_STK2BLK            ;  0 <= i <= XARGS, and pop them
+            !set caml_STK2BLK_used = 1  ;{Y = 0}
+  } else {
+            LDY XARGS                   ;Y := 2 * Int_Val(XARGS) + 1
 -           LDA (SP),Y                  ;Field(ACCU, i+2) := SP[i],
             STA (BLK),Y                 ;  0 <= i <= XARGS
             DEY
@@ -688,7 +725,8 @@ caml_GRAB
             STA SP
             BCC +
             INC SP + 1                  ;{Y = 0}
-+           ;; fallthrough caml_GORETURN
++ }
+            ;; fallthrough caml_GORETURN
 }
 
 caml_GORETURN
@@ -791,6 +829,11 @@ caml_CLOSURE
             BCC +
             INC BLK + 1
 +           DEX
+  !ifdef caml_O_CMNSTK2BLK {
+            LDY # 0                     ;for i := 0 to n - 2
+            JSR caml_STK2BLK            ; Field(BLK,2+i) := SP[i],
+            !set caml_STK2BLK_used = 1  ;then pop n - 1 elements
+  } else {
             STX @NM1
             LDY # 0                     ;for i := 0 to n - 2
 -           LDA (SP),Y                  ; Field(BLK,2+i) := SP[i]
@@ -808,6 +851,7 @@ caml_CLOSURE
             STA SP
             BCC ++
             INC SP + 1
+  }
 ++          LDY # 0
             +caml_NEXT                  ;{Y = 0}
 }
@@ -889,6 +933,10 @@ caml_CLOSREC
 +           LDX @NVAR
             BEQ @grwstk                 ;If @NVAR = 0 then exit
             LDY # 0
+  !ifdef caml_O_CMNSTK2BLK {
+            JSR caml_STK2BLK            ;Copy vars from stack to Fld(2f-1),
+            !set caml_STK2BLK_used = 1  ; ..., Fld(2f+v-2), and pop them
+  } else {
 @vars       LDA (SP),Y                  ;Loop: copy vars from stack to
             STA (BLK),Y                 ; Fld(2f-1), ..., Fld(2f+v-2)
             INY
@@ -906,6 +954,7 @@ caml_CLOSREC
             STA SP
             BCC @grwstk
             INC SP + 1
+  }
 @grwstk     LDA @NFUN
             ASL
             TAY
@@ -1006,7 +1055,11 @@ caml_MKBLK
             INC BLK
             BNE +
             INC BLK + 1
-+:-         LDA (SP),Y                  ;copy .sz-1 elts from stack
++ !ifdef caml_O_CMNSTK2BLK {
+            JSR caml_STK2BLK            ;copy .sz-1 elts from stack to the
+            !set caml_STK2BLK_used = 1  ;newblock's fields, and pop them
+  } else {
+-           LDA (SP),Y                  ;copy .sz-1 elts from stack
             STA (BLK),Y
             INY
             LDA (SP),Y
@@ -1025,6 +1078,7 @@ caml_MKBLK
             BCC +
             INC SP + 1
 +           LDY # 0
+  }
 ++          +caml_NEXT                  ;{Y = 0}
 }
 
@@ -2654,6 +2708,8 @@ caml_INVALID    JMP C64_RESET           ;invalid/unused opcode -> reset
                 ;; of fetched opcode, then accesses this table using 2*opcode as
                 ;; an index.
 
+                +caml_stk2blk_routine           ;here, in the room left by the alignment
+
                 !align  $FF, $00
 caml_interp_jmptbl
                 ;; $00...$0F/$80...$8F  (UNUSED OPCODES: $0A, $82, $8D, $8E)
@@ -2716,6 +2772,10 @@ caml_GROWSTK
             BCS +
             JMP caml_stack_overflow
 +           RTS
+}
+
+!ifndef caml_INTERP {
++caml_stk2blk_routine
 }
 
 caml_runtime_end

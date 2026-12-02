@@ -20,7 +20,7 @@
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]fast-path | [no-]direct-call |
              [no-]fused-instr | [no-]fast-sort | [no-]small-sort |
-             [no-]cmn-growstk]...
+             [no-]cmn-growstk | [no-]cmn-stk2blk]...
 *)
 
 (* The type for the result of command line parsing *)
@@ -157,11 +157,14 @@ let speclist = Arg.(
        ^+ "               (fast-sort has priority over it);"
        ^+ "  cmn-growstk  one copy of the code that grows the stack"
        ^+ "               (not for bcamlc): smaller, slower;"
+       ^+ "  cmn-stk2blk  one copy of the code that moves words from the"
+       ^+ "               stack into a block (closures, blocks): smaller,"
+       ^+ "               slower;"
        ^+ "  time         the speed optimizations: all but small-sort and"
-       ^+ "               cmn-growstk"
+       ^+ "               cmn-growstk and cmn-stk2blk"
        ^+ "               (default for bcamlopt);"
        ^+ "  size         those that never enlarge the program:"
-       ^+ "               fused-instr, small-sort, cmn-growstk"
+       ^+ "               fused-instr, small-sort, cmn-growstk, cmn-stk2blk"
        ^+ "               (default for bcamlc).")]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
