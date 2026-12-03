@@ -16,6 +16,7 @@
 
 let header_includes    = ["c64defs.asm"]
 let pre_code_includes  = ["depends.asm"; "loader.asm"; "nooverlap.asm";
+                          "divide.asm";
                           "codegen.asm"]
 let post_code_includes = ["runtime.asm"; "memory_mc.asm"; "memory_sc.asm";
                           "stdlib.asm"]

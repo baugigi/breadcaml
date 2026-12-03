@@ -82,6 +82,10 @@
   With `-O fused-instr` (`bcamlopt`) the calls of `add`, `sub`, `neg`,
   `succ`, `pred`, `msb`, `logand`, `logor`, `logxor`, `lognot` and `of_int`
   become native instructions, faster than the `int` ones.
+  With `-O kdiv-smint` (`bcamlopt -O time`) `Smallint.div` and
+  `Smallint.rem` by a literal from `2` to `32` of a variable are done inline
+  with the routines of `divide.asm` (several times faster than the generic
+  division, a few bytes larger each).
 
 * **INTEGER LAYOUT:**
   by default an `int` is stored as `2n+1` in little endian. Assembling with

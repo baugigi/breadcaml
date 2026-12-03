@@ -937,6 +937,128 @@
         JSR caml_SMMSB
 }
 
+;; SMDIVK k, SMREMK k (opcodes $d6, $d7; -O kdiv-smint): Smallint.div and
+;; Smallint.rem by the literal k, 2 <= k <= 32, with the macros of divide.asm
+;; (unsigned 8 bit division by a constant, by Omegamatrix) instead of the
+;; division loop. The dividend is in ACCU, the (popped) divisor is not pushed.
+temp = TMP                                      ;zero-page byte used by divide.asm
+!macro caml_sm_load {                           ;A := n of the smallint in ACCU
+  !if caml_BE = 0 {
+        LDA ACCU + 1
+        LSR
+        LDA ACCU
+        ROR
+  } else {
+        LDA ACCU + 1
+  }
+}
+!macro caml_sm_store {                          ;ACCU := Val_int(A)
+  !if caml_BE = 0 {
+        ASL
+        ORA # 1
+        STA ACCU
+        LDA # 0
+        ROL
+        STA ACCU + 1
+  } else {
+        STA ACCU + 1
+  }
+}
+!macro caml_div_k .k {                          ;A := A / k
+  !if .k = 2 { +div_by_2
+  } elif .k = 3 { +div_by_3
+  } elif .k = 4 { +div_by_4
+  } elif .k = 5 { +div_by_5
+  } elif .k = 6 { +div_by_6
+  } elif .k = 7 { +div_by_7
+  } elif .k = 8 { +div_by_8
+  } elif .k = 9 { +div_by_9
+  } elif .k = 10 { +div_by_10
+  } elif .k = 11 { +div_by_11
+  } elif .k = 12 { +div_by_12
+  } elif .k = 13 { +div_by_13
+  } elif .k = 14 { +div_by_14
+  } elif .k = 15 { +div_by_15
+  } elif .k = 16 { +div_by_16
+  } elif .k = 17 { +div_by_17
+  } elif .k = 18 { +div_by_18
+  } elif .k = 19 { +div_by_19
+  } elif .k = 20 { +div_by_20
+  } elif .k = 21 { +div_by_21
+  } elif .k = 22 { +div_by_22
+  } elif .k = 23 { +div_by_23
+  } elif .k = 24 { +div_by_24
+  } elif .k = 25 { +div_by_25
+  } elif .k = 26 { +div_by_26
+  } elif .k = 27 { +div_by_27
+  } elif .k = 28 { +div_by_28
+  } elif .k = 29 { +div_by_29
+  } elif .k = 30 { +div_by_30
+  } elif .k = 31 { +div_by_31
+  } elif .k = 32 { +div_by_32
+  } else { !serious "caml_div_k: k out of range" }
+}
+!macro caml_mul_k .k {                          ;A := A * k (no overflow: A*k < 256)
+  !if .k >= 16 {
+    !set .top = 4
+  } elif .k >= 8 {
+    !set .top = 3
+  } elif .k >= 4 {
+    !set .top = 2
+  } else {
+    !set .top = 1
+  }
+        STA TMP + 2                             ;double and add, from the bit
+  !if .top > 3 {                                ; below the most significant one
+        ASL
+    !if .k & 8 {
+        CLC
+        ADC TMP + 2
+    }
+  }
+  !if .top > 2 {
+        ASL
+    !if .k & 4 {
+        CLC
+        ADC TMP + 2
+    }
+  }
+  !if .top > 1 {
+        ASL
+    !if .k & 2 {
+        CLC
+        ADC TMP + 2
+    }
+  }
+        ASL
+  !if .k & 1 {
+        CLC
+        ADC TMP + 2
+  }
+}
+!macro  id6 .k  {                               ;SMDIVK k
+        +caml_range 2, .k, 32, "SMDIVK k: k"
+        +caml_sm_load
+        +caml_div_k .k
+        +caml_sm_store
+}
+!macro  id7 .k  {                               ;SMREMK k
+        +caml_range 2, .k, 32, "SMREMK k: k"
+        +caml_sm_load
+  !if (.k & (.k - 1)) = 0 {
+        AND # .k - 1                            ;k is a power of 2
+  } else {
+        STA TMP + 1                             ;remainder := n - (n / k) * k
+        +caml_div_k .k
+        +caml_mul_k .k
+        STA TMP + 2
+        LDA TMP + 1
+        SEC
+        SBC TMP + 2
+  }
+        +caml_sm_store
+}
+
 ;; Fused compare-and-branch. A compare followed by BRANCHIF or BRANCHIFNOT
 ;; leaves a boolean in ACCU, and the code that follows may read it; the fused
 ;; instruction jumps if the relation holds, and its .mode says where ACCU must

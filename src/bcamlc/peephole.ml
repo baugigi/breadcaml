@@ -345,6 +345,77 @@ let smallint_repl prim instr =
   | C_CALL1 p | C_CALL2 p -> by_name p
   | _ -> None
 
+(* SMALLINT DIVISION BY A LITERAL (-O kdiv-smint).  The sequence that the
+   compiler emits for Smallint.div x (Smallint.of_int k) and Smallint.rem ...,
+   with k a literal in 2..32 and x loaded by a single instruction L that does
+   not push (acc, envacc, getglobal):
+     CONST k; C_CALL1 of_int; PUSH; L; C_CALL2 div|rem
+     CONST k; C_CALL1 of_int; PUSHL; C_CALL2 div|rem     (PUSHL = PUSH; L)
+   becomes
+     L; SMDIVK k | SMREMK k          (opcodes 0xD6, 0xD7)
+   (the offset of an ACC drops by 1, as the PUSH is gone). *)
+let opc_smdivk = 0xD6 and opc_smremk = 0xD7
+
+(* The instruction that replaces the load L once the PUSH is gone, as
+   (instruction, argument) *)
+let kdiv_acc k = if k >= 1 then Some (ACC 0, k - 1) else None
+let kdiv_load = function
+  | ACC1 -> kdiv_acc 1 | ACC2 -> kdiv_acc 2 | ACC3 -> kdiv_acc 3
+  | ACC4 -> kdiv_acc 4 | ACC5 -> kdiv_acc 5 | ACC6 -> kdiv_acc 6
+  | ACC7 -> kdiv_acc 7 | ACC k -> kdiv_acc k
+  | ENVACC1 -> Some (ENVACC 0, 1) | ENVACC2 -> Some (ENVACC 0, 2)
+  | ENVACC3 -> Some (ENVACC 0, 3) | ENVACC4 -> Some (ENVACC 0, 4)
+  | ENVACC n -> Some (ENVACC 0, n)
+  | GETGLOBAL n -> Some (GETGLOBAL 0, n)
+  | _ -> None
+
+(* The same, for PUSHL *)
+let kdiv_pushload = function
+  | PUSHACC1 -> kdiv_acc 1 | PUSHACC2 -> kdiv_acc 2 | PUSHACC3 -> kdiv_acc 3
+  | PUSHACC4 -> kdiv_acc 4 | PUSHACC5 -> kdiv_acc 5 | PUSHACC6 -> kdiv_acc 6
+  | PUSHACC7 -> kdiv_acc 7 | PUSHACC k -> kdiv_acc k
+  | PUSHENVACC1 -> Some (ENVACC 0, 1) | PUSHENVACC2 -> Some (ENVACC 0, 2)
+  | PUSHENVACC3 -> Some (ENVACC 0, 3) | PUSHENVACC4 -> Some (ENVACC 0, 4)
+  | PUSHENVACC n -> Some (ENVACC 0, n)
+  | PUSHGETGLOBAL n -> Some (GETGLOBAL 0, n)
+  | _ -> None
+
+(* The set of the addresses that are the target of a pointer *)
+let pointed_set code =
+  let module S = Set.Make(Int) in
+  let s = Array.fold_left
+      (fun s i -> List.fold_left (Fun.flip S.add) s (get_ptrs i))
+      (S.add 0 S.empty) code in
+  fun a -> S.mem a s
+
+(* The sites: (address i, k, rem, (load instruction, argument), length) *)
+let kdiv_sites prim code is_pointed =
+  let n = Array.length code in
+  let name p = prim.(p) in
+  let sites = ref [] in
+  let add i len k q l =
+    let ok = ref true in
+    for a = i + 1 to i + len - 1 do if is_pointed a then ok := false done;
+    if !ok then
+      match name q with
+      | "caml_nonstd_smallint_div" -> sites := (i, k, false, l, len) :: !sites
+      | "caml_nonstd_smallint_rem" -> sites := (i, k, true, l, len) :: !sites
+      | _ -> () in
+  for i = 0 to n - 4 do
+    match loaded_const code.(i), code.(i + 1) with
+    | Some k, C_CALL1 p
+      when 2 <= k && k <= 32 && name p = "caml_nonstd_smallint_of_int" ->
+      (match kdiv_pushload code.(i + 2), code.(i + 3) with
+       | Some l, C_CALL2 q -> add i 4 k q l
+       | _ ->
+         if i + 4 < n && code.(i + 2) = PUSH then
+           match kdiv_load code.(i + 3), code.(i + 4) with
+           | Some l, C_CALL2 q -> add i 5 k q l
+           | _ -> ())
+    | _ -> ()
+  done;
+  List.rev !sites
+
 (* [dropped.(p)] is true iif every call of the primitive p is replaced *)
 let dropped_prims code prim =
   let calls = Array.make (Array.length prim) 0 in
@@ -357,6 +428,11 @@ let dropped_prims code prim =
         if Optim.fused_instr.on && smallint_repl prim i <> None
         then repl.(p) <- repl.(p) + 1
       | _ -> ()) code;
+  if Optim.kdiv_smint.on then
+    List.iter (fun (i, _, _, _, len) ->
+        match code.(i + len - 1) with
+        | C_CALL2 q -> repl.(q) <- repl.(q) + 1
+        | _ -> ()) (kdiv_sites prim code (pointed_set code));
   Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
 
 (* The pass applied by [Opcodes.export] *)
@@ -368,10 +444,17 @@ let optimize ~prim code is_pointed =
       Hashtbl.iter (Hashtbl.replace repl) r;
       t
     end else [] in
+  if Optim.kdiv_smint.on then
+    List.iter (fun (i, k, rem, (l, arg), len) ->
+        Hashtbl.replace repl i (opc_of l, [Num arg]);
+        for a = i + 1 to i + len - 2 do Hashtbl.replace removed a () done;
+        Hashtbl.replace repl (i + len - 1)
+          ((if rem then opc_smremk else opc_smdivk), [Num k]))
+      (kdiv_sites prim code is_pointed);
   if Optim.fused_instr.on then begin
     find_fusions code is_pointed repl removed;
     Array.iteri (fun a i ->
-        if not (Hashtbl.mem repl a) then
+        if not (Hashtbl.mem repl a || Hashtbl.mem removed a) then
           match smallint_repl prim i with
           | Some r -> Hashtbl.replace repl a r
           | None -> ()) code
