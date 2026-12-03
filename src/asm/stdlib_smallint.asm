@@ -27,6 +27,7 @@
 ;; caml_sm_ret: A = n (the result); ACCU := Val_int(n)   {Y = 0}
 !ifdef caml_AUX__caml_sm_ret {
 caml_sm_ret
+  !if caml_BE = 0 {
         ASL                             ;C := bit 7 of n
         ORA # 1                         ;lo byte := 2n + 1 mod 256
         STA ACCU
@@ -34,11 +35,18 @@ caml_sm_ret
         ROL                             ;hi byte := C
         STA ACCU + 1
         RTS
+  } else {
+        STA ACCU + 1                    ;[1][n]
+        LDA # 1
+        STA ACCU
+        RTS
+  }
 }
 
 ;; caml_sm_ld2: A := n of ACCU, TMP := n of SP[0]   {Y = 0 at entry and at exit}
 !ifdef caml_AUX__caml_sm_ld2 {
 caml_sm_ld2
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         LSR                             ;C := bit 0 of the hi byte
@@ -51,11 +59,20 @@ caml_sm_ld2
         LDA ACCU
         ROR
         RTS
+  } else {
+        LDY # 1
+        LDA (SP),Y
+        STA TMP                         ;TMP := n
+        DEY
+        LDA ACCU + 1                    ;A := n
+        RTS
+  }
 }
 
 ;; caml_sm_cnt: X := min(8, Int_val(SP[0])), the count of a shift (8 if < 0)
 !ifdef caml_AUX__caml_sm_cnt {
 caml_sm_cnt
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         BNE +                           ;hi byte <> 0: the count is not in 0..127
@@ -64,6 +81,15 @@ caml_sm_cnt
         LSR
         CMP # 8
         BCC ++
+  } else {
+        LDA (SP),Y                      ;(Y = 0)
+        CMP # 1
+        BNE +                           ;1st byte <> 1: not in 0..255
+        INY
+        LDA (SP),Y
+        CMP # 8
+        BCC ++
+  }
 +       LDA # 8
 ++      TAX
         LDY # 0
@@ -73,32 +99,54 @@ caml_sm_cnt
 !ifdef caml_PRIM__caml_nonstd_smallint_of_int {
 ;; caml_nonstd_smallint_of_int: int -> smallint: n := i mod 256
 caml_nonstd_smallint_of_int
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
         JMP caml_sm_ret
+  } else {
+        LDA ACCU + 1                    ;n := the 2nd byte
+        JMP caml_sm_ret
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_to_signed {
 ;; caml_nonstd_smallint_to_signed: smallint -> int in -128..127
 caml_nonstd_smallint_to_signed
+  !if caml_BE = 0 {
         LDA ACCU + 1                    ;(Val_int(n) - 512 if n >= 128)
         BEQ +
         LDA # $FF
         STA ACCU + 1
 +       RTS
+  } else {
+        LDA ACCU + 1                    ;n >= 128: 1st byte := $FF
+        BPL +
+        LDA # $FF
+        STA ACCU
++       RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_msb {
 ;; caml_nonstd_smallint_msb: smallint -> bool: bit 7 (n >= 128)
 caml_nonstd_smallint_msb
+  !if caml_BE = 0 {
         LDA ACCU + 1
         ASL
         ORA # 1
         STA ACCU
         STY ACCU + 1
         RTS
+  } else {
+        LDA ACCU + 1
+        CMP # $80                       ;C := bit 7
+        LDA # 0
+        ROL
+        STA ACCU + 1                    ;[1][bit 7]
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_add {
@@ -119,6 +167,7 @@ caml_nonstd_smallint_sub
 
 !ifdef caml_PRIM__caml_nonstd_smallint_succ {
 caml_nonstd_smallint_succ
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
@@ -126,10 +175,15 @@ caml_nonstd_smallint_succ
         SEC                             ;+1
         ADC # 0
         JMP caml_sm_ret
+  } else {
+        INC ACCU + 1
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_pred {
 caml_nonstd_smallint_pred
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
@@ -137,10 +191,15 @@ caml_nonstd_smallint_pred
         SEC
         SBC # 1
         JMP caml_sm_ret
+  } else {
+        DEC ACCU + 1
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_neg {
 caml_nonstd_smallint_neg
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
@@ -149,6 +208,13 @@ caml_nonstd_smallint_neg
         SEC                             ;+1
         ADC # 0
         JMP caml_sm_ret
+  } else {
+        LDA # 0
+        SEC
+        SBC ACCU + 1
+        STA ACCU + 1
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_smallint_mul {
@@ -246,6 +312,7 @@ caml_nonstd_smallint_xor
 !ifdef caml_PRIM__caml_nonstd_smallint_not {
 ;; caml_nonstd_smallint_not: Val_int(255 - n) = 512 - Val_int(n)
 caml_nonstd_smallint_not
+  !if caml_BE = 0 {
         SEC
         LDA # 0
         SBC ACCU
@@ -254,17 +321,28 @@ caml_nonstd_smallint_not
         EOR # 1
         STA ACCU + 1
         RTS
+  } else {
+        LDA ACCU + 1
+        EOR # $FF
+        STA ACCU + 1
+        RTS
+  }
 }
 
 ;; The shifts: the count is Int_val(SP[0]); if it is >= 8 (or negative) the
 ;; result is 0 (for the arithmetic shift: 0 or 255, the sign of the operand).
 !ifdef caml_PRIM__caml_nonstd_smallint_shl {
 caml_nonstd_smallint_shl
+  !if caml_BE = 0 {
         JSR caml_sm_cnt
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
+  } else {
+        JSR caml_sm_cnt
+        LDA ACCU + 1
+  }
         INX
 -       DEX
         BEQ +
@@ -275,11 +353,16 @@ caml_nonstd_smallint_shl
 
 !ifdef caml_PRIM__caml_nonstd_smallint_shr {
 caml_nonstd_smallint_shr
+  !if caml_BE = 0 {
         JSR caml_sm_cnt
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
+  } else {
+        JSR caml_sm_cnt
+        LDA ACCU + 1
+  }
         INX
 -       DEX
         BEQ +
@@ -290,11 +373,16 @@ caml_nonstd_smallint_shr
 
 !ifdef caml_PRIM__caml_nonstd_smallint_asr {
 caml_nonstd_smallint_asr
+  !if caml_BE = 0 {
         JSR caml_sm_cnt
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
+  } else {
+        JSR caml_sm_cnt
+        LDA ACCU + 1
+  }
         INX
 -       DEX
         BEQ +
@@ -315,6 +403,7 @@ caml_nonstd_smallint_compare_signed
         CMP TMP + 1                     ;compare b' with a' (a' = a EOR $80)
         BEQ @eq
         BCC @gt                         ;b' < a': a > b
+  !if caml_BE = 0 {
         LDA # $FF                       ;a < b: -1
         STA ACCU
         STA ACCU + 1
@@ -325,6 +414,19 @@ caml_nonstd_smallint_compare_signed
         STA ACCU
         STY ACCU + 1
         RTS
+  } else {
+        LDA # $FF                       ;a < b: -1
+        STA ACCU
+        STA ACCU + 1
+        RTS
+@gt     LDA # 1                         ;a > b: 1
+        !by $2C                         ;BIT abs: skips the next LDA
+@eq     LDA # 0                         ;a = b: 0
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+        RTS
+  }
 }
 
 } ;!zone caml_SMALLINT

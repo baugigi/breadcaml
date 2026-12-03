@@ -30,6 +30,7 @@
 caml_scr_sat
         ;; in:  A = low byte and X = high byte of a tagged int, Y = maximum (< 128)
         ;; out: A := Int_val saturated to 0..Y   (Y is clobbered)
+  !if caml_BE = 0 {
         CPX # 0
         BMI @low                        ;negative
         BNE @high                       ;>= 128
@@ -38,6 +39,17 @@ caml_scr_sat
         CMP TMP + 7
         BCC @ret
         BEQ @ret
+  } else {
+        CMP # $80                       ;(A = 1st byte, X = 2nd byte)
+        BCS @low                        ;negative
+        CMP # 2
+        BCS @high                       ;>= 256
+        STY TMP + 7
+        TXA                             ;A := Int_val (0..255)
+        CMP TMP + 7
+        BCC @ret
+        BEQ @ret
+  }
 @high   TYA
         RTS
 @low    LDA # 0
@@ -122,6 +134,7 @@ caml_scr_offset
 }
 ;; A := low 8 bits of Int_val(SP[.n])   {Y = 0}
 !macro caml_scr_value .n {
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -129,13 +142,24 @@ caml_scr_offset
         LDA (SP),Y
         ROR
         LDY # 0
+  } else {
+        LDY # .n * 2 + 1
+        LDA (SP),Y
+        LDY # 0
+  }
 }
 !macro caml_scr_ret_int {               ;ACCU := Val_int(A)   {Y = 0}
+  !if caml_BE = 0 {
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+  }
 }
 !macro caml_scr_ret_unit {              ;{Y = 0}
         LDX # <Val_unit
@@ -202,6 +226,7 @@ caml_nonstd_scr_cursor
         ;; cursor_pos () = 256 * row + column
         SEC                             ;carry set = read cursor position
         JSR C64_PLOT                    ;X := row, Y := column
+  !if caml_BE = 0 {
         TYA
         SEC
         ROL
@@ -209,6 +234,13 @@ caml_nonstd_scr_cursor
         TXA
         ROL
         STA ACCU + 1                    ;ACCU := Val_int(256 * row + column)
+  } else {
+        STY ACCU + 1                    ;ACCU := Val_int(256 * row + column)
+        TXA
+        ASL
+        ORA # 1
+        STA ACCU
+  }
         LDY # 0
         RTS
 }
@@ -219,10 +251,14 @@ caml_nonstd_scr_cursor
 
 !ifdef caml_PRIM__caml_nonstd_scr_code_of_char {
 caml_nonstd_scr_code_of_char
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR                             ;A := the character (0..255)
+  } else {
+        LDA ACCU + 1                    ;A := the character (0..255)
+  }
         CMP # $20
         BCC @space
         CMP # $40
@@ -257,11 +293,16 @@ caml_nonstd_scr_code_of_char
 
 !ifdef caml_PRIM__caml_nonstd_scr_char_of_code {
 caml_nonstd_scr_char_of_code
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
-        AND # $7F                       ;A := the code (0..127)
+        AND # $7F
+  } else {
+        LDA ACCU + 1
+        AND # $7F
+  }                       ;A := the code (0..127)
         CMP # $20
         BCC @p40
         CMP # $40

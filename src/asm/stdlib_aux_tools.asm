@@ -139,6 +139,7 @@ caml_ptr_add2A
 !ifdef  caml_AUX__caml_IntValx3 {
         ;; A := 3 * Int_Val(A)
         ;; E.g.: A = %00010001 (value 8) ==> A := %00011000 (int 24)
+  !if caml_BE = 0 {
 caml_IntValx3                           ;{A = v : int}
         LSR
         STA @adc + 1                    ;SMC: set arg for ADC# below
@@ -146,6 +147,14 @@ caml_IntValx3                           ;{A = v : int}
        ;CLC
 @adc    ADC # <.dummy                   ;SMC: ADC # Int_Val(v)
         RTS                             ;{A = 3 * IntVal(v), C = overflow}
+  } else {
+caml_IntValx3                           ;{A = n = Int_Val(v)}
+        STA @adc + 1                    ;SMC: set arg for ADC# below
+        ASL
+        BCS +                           ;2n >= 256: overflow, C = 1
+@adc    ADC # <.dummy                   ;SMC: ADC # n (C = 0)
++       RTS                             ;{A = 3 * n, C = overflow}
+  }
 }
 
 !ifdef  caml_AUX__caml_block_fill0 {

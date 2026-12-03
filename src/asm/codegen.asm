@@ -242,7 +242,7 @@
 }
 !macro  i2a .n {                                ;GRAB n
         +caml_range 0, .n, $7C, "GRAB n: n"
-        +Val_Int ~.v, .n
+        .v = 2 * .n + 1                         ;XARGS-style count, 1 byte
         !set    caml_gen_GRAB = 1
         !set    caml_gen_GORETURN = 1
         !set    caml_grab_len = .end - *        ;needed by GRAB routine
@@ -447,17 +447,25 @@
         JMP .p
 }
 !macro  i55 .p {                                ;BRANCHIF p
+  !if caml_BE = 0 {
         LDA ACCU
         LSR
         ORA ACCU + 1
+  } else {                                      ;Val_true = [1][1]
+        LDA ACCU + 1
+  }
         BEQ +
         JMP .p
 +
 }
 !macro  i56 .p {                                ;BRANCHIFNOT p
+  !if caml_BE = 0 {
         LDA ACCU
         LSR
         ORA ACCU + 1
+  } else {
+        LDA ACCU + 1
+  }
         BNE +
         JMP .p
 +
@@ -471,8 +479,9 @@
   }
   !if 0 < .n {
         !set    caml_gen_SWITCHI = 1            ;iptrs: pointers are stored in
-        LDA # <(.adr - 1)                       ;ACCU = offset + 1,
-        LDX # >(.adr - 1)                       ;so base address = .adr - 1
+        LDA # <(.adr - 1 + caml_BE)             ;ACCU = offset + 1 (BE: the
+        LDX # >(.adr - 1 + caml_BE)             ;offset is in byte 2),
+                                                ;so base address = .adr - 1
         JMP caml_SWITCHI                             ;tab[0]...tab[n-1],
   }
 .pptrs
@@ -629,8 +638,7 @@
 }
 !macro  i7f .n {                                ;OFFSETINT n
         +caml_range -$4000, .n, $3FFF, "OFFSETINT n: n"
-        .n2h = >(2 * .n)
-        .n2l = <(2 * .n)
+        +caml_OfsArgs ~.n2l, ~.n2h, .n
         !set    caml_gen_OFSINT = 1
   !if .n2h > 0 {
         LDY # .n2h
@@ -640,8 +648,7 @@
 }
 !macro  i80 .n {                                ;OFFSETREF n
         +caml_range -$4000, .n, $3FFF, "OFFSETREF n: n"
-        .n2h = >(2 * .n)
-        .n2l = <(2 * .n)
+        +caml_OfsArgs ~.n2l, ~.n2h, .n
         !set    caml_gen_OFSREF = 1
   !if .n2h > 0 {
         LDY # .n2h
@@ -680,57 +687,55 @@
   }
         BNE -
 }
-!macro  i85 .n, .p {                            ;BLTINT n p
-        +caml_range -$4000, .n, $3FFF, "BLTINT n p: n"
+        ;; BLTINT, BLEINT, BGTINT, BGEINT: branch to .p if n < ACCU, n <= ACCU,
+        ;; n > ACCU, n >= ACCU. In the BE layout the tag is not the least
+        ;; significant bit of the number, so "n <= ACCU" is done as
+        ;; "n - 1 < ACCU" (and "n > ACCU" as "n - 1 >= ACCU")
+!macro  caml_BRSGN .n, .nm1, .skipN, .p, .name {
+        +caml_range -$4000, .n, $3FFF, .name
+  !if caml_BE = 0 {
         +Val_Int ~.v, .n
         !set    caml_gen_CMP_SGN = 1
+        !if .nm1 = 0 {
         LDA # <.v
+        } else {
+        LDA # $FE & <.v
+        }
+  } else {
+        !if .nm1 = 0 {
+        +Val_Int ~.v, .n
+        } else {
+        +Val_Int ~.v, .n - 1
+        }
+        !set    caml_gen_CMP_SGN = 1
+        LDA # <.v
+  }
   !if >.v > 0 {
         LDY # >.v
   }
         JSR caml_CMP_SGN
-        BPL +
+  !if .skipN = 1 { BPL + } else { BMI + }
         JMP .p
 +
+}
+!macro  i85 .n, .p {                            ;BLTINT n p
+        +caml_BRSGN .n, 0, 1, .p, "BLTINT n p: n"
 }
 !macro  i86 .n, .p {                            ;BLEINT n p
-        +caml_range -$4000, .n, $3FFF, "BLEINT n p: n"
-        +Val_Int ~.v, .n
-        !set    caml_gen_CMP_SGN = 1
-        LDA # $FE & <.v
-  !if >.v > 0 {
-        LDY # >.v
-  }
-        JSR caml_CMP_SGN
-        BPL +
+  !if (caml_BE = 1) & (.n = -$4000) {
         JMP .p
-+
+  } else {
+        +caml_BRSGN .n, 1, 1, .p, "BLEINT n p: n"
+  }
 }
 !macro  i87 .n, .p {                            ;BGTINT n p
-        +caml_range -$4000, .n, $3FFF, "BGTINT n p: n"
-        +Val_Int ~.v, .n
-        !set    caml_gen_CMP_SGN = 1
-        LDA # $FE & <.v
-  !if >.v > 0 {
-        LDY # >.v
+  !if (caml_BE = 1) & (.n = -$4000) {
+  } else {
+        +caml_BRSGN .n, 1, 0, .p, "BGTINT n p: n"
   }
-        JSR caml_CMP_SGN
-        BMI +
-        JMP .p
-+
 }
 !macro  i88 .n, .p {                            ;BGEINT n p
-        +caml_range -$4000, .n, $3FFF, "BGEINT n p: n"
-        +Val_Int ~.v, .n
-        !set    caml_gen_CMP_SGN = 1
-        LDA # <.v
-  !if >.v > 0 {
-        LDY # >.v
-  }
-        JSR caml_CMP_SGN
-        BMI +
-        JMP .p
-+
+        +caml_BRSGN .n, 0, 0, .p, "BGEINT n p: n"
 }
 !macro  i89 {                                   ;ULTINT
         !set    caml_gen_ULTINT = 1
@@ -743,6 +748,7 @@
 !macro  i8b .n, .p {                            ;BULTINT n p
         +caml_range -$4000, .n, $7FFF, "BULTINT n p: n"
         +Val_Int ~.v, .n
+  !if caml_BE = 0 {
         LDA # <.v
         CMP ACCU
   !if >.v > 0 {
@@ -752,12 +758,24 @@
   }
         SBC ACCU + 1
         BCS +
+  } else {
+  !if >.v > 0 {
+        LDA # >.v                       ;(the 2nd byte is the least significant)
+  } else {
+        TYA
+  }
+        CMP ACCU + 1
+        LDA # <.v
+        SBC ACCU
+        BCS +
+  }
         JMP .p
 +
 }
 !macro  i8c .n, .p {                            ;BUGEINT n p
         +caml_range -$4000, .n, $7FFF, "BUGEINT n p: n"
         +Val_Int ~.v, .n
+  !if caml_BE = 0 {
         LDA # <.v
         CMP ACCU
   !if >.v > 0 {
@@ -767,6 +785,17 @@
   }
         SBC ACCU + 1
         BCC +
+  } else {
+  !if >.v > 0 {
+        LDA # >.v                       ;(the 2nd byte is the least significant)
+  } else {
+        TYA
+  }
+        CMP ACCU + 1
+        LDA # <.v
+        SBC ACCU
+        BCC +
+  }
         JMP .p
 +
 }
@@ -916,13 +945,25 @@
 ;;   3: if not taken -> true, 4: if not taken -> false.
 !macro  caml_set_accu .mode, .on {              ;{Y = 0}
   !if .mode = .on {                             ;.on = 1: taken, .on = 3: not taken
+  !if caml_BE = 0 {
         LDA # Val_true
         STA ACCU
         STY ACCU + 1
+  } else {
+        LDA # 1
+        STA ACCU
+        STA ACCU + 1
+  }
   } elif .mode = .on + 1 {
+  !if caml_BE = 0 {
         LDA # Val_false
         STA ACCU
         STY ACCU + 1
+  } else {
+        LDA # 1
+        STA ACCU
+        STY ACCU + 1
+  }
   }
 }
 
@@ -994,9 +1035,15 @@
         +caml_set_accu .m, 3
 }
 ;; BCLT, BCLE, BCGT, BCGE: signed comparison, shared code in caml_CMP_SGN
-!macro  caml_bcc .lo, .skipN, .p, .m, .n, .name {
+!macro  caml_bcc .nm1, .skipN, .p, .m, .n, .name {
         +caml_range -$4000, .n, $3FFF, .name
+  !if caml_BE = 0 {
         +Val_Int ~.v, .n
+        !if .nm1 = 0 { !set .lo = <.v } else { !set .lo = $FE & <.v }
+  } else {
+        !if .nm1 = 0 { +Val_Int ~.v, .n } else { +Val_Int ~.v, .n - 1 }
+        !set .lo = <.v
+  }
         !set    caml_gen_CMP_SGN = 1
         LDA # .lo
   !if >.v > 0 {
@@ -1009,20 +1056,25 @@
 +       +caml_set_accu .m, 3
 }
 !macro  ic2 .n, .p, .m {                        ;BCLT n p m
-        +Val_Int ~.v0, .n
-        +caml_bcc <.v0, 1, .p, .m, .n, "BCLT n p m: n"
+        +caml_bcc 0, 1, .p, .m, .n, "BCLT n p m: n"
 }
 !macro  ic3 .n, .p, .m {                        ;BCLE n p m
-        +Val_Int ~.v0, .n
-        +caml_bcc $FE & <.v0, 1, .p, .m, .n, "BCLE n p m: n"
+  !if (caml_BE = 1) & (.n = -$4000) {           ;always true
+        +caml_set_accu .m, 1
+        JMP .p
+  } else {
+        +caml_bcc 1, 1, .p, .m, .n, "BCLE n p m: n"
+  }
 }
 !macro  ic4 .n, .p, .m {                        ;BCGT n p m
-        +Val_Int ~.v0, .n
-        +caml_bcc $FE & <.v0, 0, .p, .m, .n, "BCGT n p m: n"
+  !if (caml_BE = 1) & (.n = -$4000) {           ;always false
+        +caml_set_accu .m, 3
+  } else {
+        +caml_bcc 1, 0, .p, .m, .n, "BCGT n p m: n"
+  }
 }
 !macro  ic5 .n, .p, .m {                        ;BCGE n p m
-        +Val_Int ~.v0, .n
-        +caml_bcc <.v0, 0, .p, .m, .n, "BCGE n p m: n"
+        +caml_bcc 0, 0, .p, .m, .n, "BCGE n p m: n"
 }
 
 } else { ;caml_INTERP=1
@@ -1414,7 +1466,7 @@
                 !by $66 }
 !macro i67 .n { +caml_range -$4000, .n, $7FFF, "CONSTINT n: n"
                 !set    caml_gen_CSTN=1
-                !by $67 : !wo 2 * .n + 1 }
+                !by $67 : +Val_Int ~.v, .n : !wo .v }
 !macro i68 {    !set    caml_gen_PHCST03=1
                 !set    caml_gen_PUSH=1
                 !by $68 }
@@ -1431,7 +1483,7 @@
                 !set    caml_gen_PHCSTN=1
                 !set    caml_gen_PUSH=1
                 !set    caml_gen_CSTN=1
-                !by $6c : !wo 2 * .n + 1 }
+                !by $6c : +Val_Int ~.v, .n : !wo .v }
 !macro i6d {    !set    caml_gen_NEGINT=1
                 !by $6d }
 !macro i6e {    !set    caml_gen_ADDINT=1
@@ -1479,11 +1531,11 @@
                 !by $7e }
 !macro i7f .n { +caml_range -$4000, .n, $3FFF, "OFFSETINT n: n"
                 !set    caml_gen_OFSINT=1
-                !by $7f : !wo 2 * .n }
+                !by $7f : +caml_OfsArgs ~.l, ~.h, .n : !by .l, .h }
 !macro i80 .n { +caml_range -$4000, .n, $3FFF, "OFFSETREF n: n"
                 !set    caml_gen_ACC0_OFSREF=1
                 !set    caml_gen_OFSREF=1
-                !by $80 : !wo 2 * .n }
+                !by $80 : +caml_OfsArgs ~.l, ~.h, .n : !by .l, .h }
 !macro i81 {    !set    caml_gen_ACC1_ISINT=1
                 !set    caml_gen_ISINT=1
                 !by $81 }
@@ -1491,36 +1543,46 @@
                 +caml_range -$4000, .n, $3FFF, "BEQ n p: n"
                 !set    caml_gen_ACC3_BEQ=1
                 !set    caml_gen_BEQ=1
-                !by $83 : !wo 2 * .n + 1, .p }
+                !by $83 : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i84 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BNEQ n p: n"
                 !set    caml_gen_ACC4_BNEQ=1
                 !set    caml_gen_BNEQ=1
-                !by $84 : !wo 2 * .n + 1, .p }
+                !by $84 : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i85 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BLTINT n p: n"
                 !set    caml_gen_ACC5_BLTINT=1
                 !set    caml_gen_BLTLEINT=1
                 !set    caml_gen_CMP_SGN=1
-                !by $85 : !wo 2 * .n + 1, .p }
+                !by $85 : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i86 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BLEINT n p: n"
                 !set    caml_gen_ACC6_BLEINT=1
                 !set    caml_gen_BLTLEINT=1
                 !set    caml_gen_CMP_SGN=1
-                !by $86 : !wo 2 * .n, .p }      ;Note: 2 * .n, not 2 * .n + 1!
+  !if caml_BE = 0 {
+                !by $86 : !wo 2 * .n, .p        ;Note: 2 * .n, not 2 * .n + 1!
+  } elif .n = -$4000 {                          ;n <= ACCU always true
+                !by $54 : !wo .p                ;BRANCH p
+  } else {                                      ;n <= ACCU <=> n - 1 < ACCU
+                !by $86 : +Val_Int ~.v, .n - 1 : !wo .v, .p
+  } }
 !macro i87 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BGTINT n p: n"
                 !set    caml_gen_ACC7_BGTINT=1
                 !set    caml_gen_BGTGEINT=1
                 !set    caml_gen_CMP_SGN=1
-                !by $87 : !wo 2 * .n, .p }      ;Note: 2 * .n, not 2 * .n + 1!
+  !if caml_BE = 0 {
+                !by $87 : !wo 2 * .n, .p        ;Note: 2 * .n, not 2 * .n + 1!
+  } elif .n > -$4000 {                          ;n > ACCU <=> n - 1 >= ACCU
+                !by $87 : +Val_Int ~.v, .n - 1 : !wo .v, .p
+  } }
 !macro i88 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BGEINT n p: n"
                 !set    caml_gen_ACC_BGEINT=1
                 !set    caml_gen_BGTGEINT=1
                 !set    caml_gen_CMP_SGN=1
-                !by $88 : !wo 2 * .n + 1, .p }
+                !by $88 : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i89 {    !set    caml_gen_PUSH_ULTINT=1
                 !set    caml_gen_ULTINT=1
                 !by $89 }
@@ -1530,12 +1592,12 @@
                 +caml_range -$4000, .n, $7FFF, "BULTINT n p: n"
                 !set    caml_gen_PHACC1_BULTINT=1
                 !set    caml_gen_BULTINT=1
-                !by $8b : !wo 2 * .n + 1, .p }
+                !by $8b : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i8c .n, .p {
                 +caml_range -$4000, .n, $7FFF, "BUGEINT n p: n"
                 !set    caml_gen_PHACC2_BUGEINT=1
                 !set    caml_gen_BUGEINT=1
-                !by $8c : !wo 2 * .n + 1, .p }
+                !by $8c : +Val_Int ~.v, .n : !wo .v, .p }
 !macro i8f {    !set    caml_gen_PHACC5_STOP=1
                 !by $8f }
 !macro i90 { }                                  ;EVENT = NOP

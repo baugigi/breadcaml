@@ -20,6 +20,7 @@
 caml_nonstd_mem_peek
         ;; Sys.mem_peek lo hi returns the content of memory location at address
         ;; 256*hi+lo as an integer; lo, hi are taken modulo 256.
+  !if caml_BE = 0 {
         INY
         LDA (SP),Y
         LSR
@@ -35,6 +36,17 @@ caml_nonstd_mem_peek
         STY ACCU + 1
         ROL ACCU + 1
         RTS
+  } else {
+        INY
+        LDA (SP),Y                      ;lo (2nd byte of the int)
+        STA ACCU                        ;ACCU := address (hi = 2nd byte of
+        DEY                             ; the int in ACCU, already in place)
+        LDA (ACCU),Y
+        STA ACCU + 1                    ;result [1][byte]
+        LDA # 1
+        STA ACCU
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_sys_argv {
@@ -241,6 +253,7 @@ caml_sys_exit
         ;; high byte in C64_SXREG ("X", PEEK(781)).  The loader clears them at
         ;; start, and caml_end reloads A and X from them before returning.
         ;; ACCU = Val_int(n) = 2n + 1, so n = ACCU >> 1 (arithmetic shift).
+  !if caml_BE = 0 {
         LDA ACCU + 1
         CMP # $80                       ;C := sign
         ROR
@@ -248,6 +261,14 @@ caml_sys_exit
         LDA ACCU
         ROR
         STA C64_SAREG                   ;low byte of n
+  } else {
+        LDA ACCU
+        CMP # $80                       ;C := sign
+        ROR
+        STA C64_SXREG                   ;high byte of n
+        LDA ACCU + 1
+        STA C64_SAREG                   ;low byte of n
+  }
         LDX caml_hw_stack_ptr           ;Clean exit from all JSRs (see
         TXS                             ; caml_RAISE in runtime.asm)
         JMP caml_end

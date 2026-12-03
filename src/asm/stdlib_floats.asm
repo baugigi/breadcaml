@@ -129,6 +129,7 @@ caml_nonstd_sign_float
         STA ACCU + 1
         LDY # 0
         RTS
+  !if caml_BE = 0 {
 @pos    LDA # Val_one                   ;else set ACCU=Val_Int(1)
         BNE @store                      ; BNE=JMP.
 @zero   LDA # Val_zero                  ;Zero: set ACCU=Val_Int(0).
@@ -136,6 +137,16 @@ caml_nonstd_sign_float
         LDY # 0
         STY ACCU + 1
         RTS                             ;Y=0 at exit.
+  } else {
+@pos    LDA # >Val_one                  ;else set ACCU=Val_Int(1)
+        BNE @store                      ; BNE=JMP.
+@zero   LDA # >Val_zero                 ;Zero: set ACCU=Val_Int(0).
+@store  STA ACCU + 1
+        LDA # 1
+        STA ACCU
+        LDY # 0
+        RTS                             ;Y=0 at exit.
+  }
 }
 
 !ifdef caml_PRIM__caml_neg_float {
@@ -437,6 +448,7 @@ caml_classify_float
         +Val_Int ~@FP_zero,      2
         +Val_Int ~@FP_infinite,  3
         +Val_Int ~@FP_nan,       4
+  !if caml_BE = 0 {
         LDY # Float_flag
         LDA (ACCU),Y
         BNE @spec
@@ -458,12 +470,34 @@ caml_classify_float
         LDY # 0
         STY ACCU + 1
         RTS
+  } else {
+        LDY # Float_flag
+        LDA (ACCU),Y
+        BNE @spec
+        TAY                             ;.Y = 0
+        LDA (ACCU),Y                    ;exponent
+        BEQ @zero
+        LDX # >@FP_normal
+        BEQ @set                        ;BEQ=JMP
+@zero   LDX # >@FP_zero
+        BNE @set                        ;BNE=JMP
+@spec   LDX # >@FP_infinite
+        CMP # Fl_nan
+        BNE @set
+        LDX # >@FP_nan
+@set    STX ACCU + 1                    ;ACCU := [1][n]
+        LDA # 1
+        STA ACCU
+        LDY # 0
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_int_of_float {
 caml_int_of_float
         JSR caml_float_unop
         BCC @fin
+  !if caml_BE = 0 {
         LDX # $FF                       ;special value (.A = flag):
         LDY # $7F                       ; +inf gives the largest int,
         CMP # Fl_pinf
@@ -473,6 +507,18 @@ caml_int_of_float
         CMP # Fl_ninf
         BEQ @set
         LDY # 0                         ; nan gives 0.
+  } else {
+        LDX # $7F                       ;special value (.A = flag):
+        LDY # $FF                       ; +inf gives the largest int,
+        CMP # Fl_pinf
+        BEQ @set
+        LDX # $81                       ; -inf the smallest,
+        LDY # $00
+        CMP # Fl_ninf
+        BEQ @set
+        LDX # $01                       ; nan gives 0.
+        LDY # 0
+  }
 @set    STX ACCU
         STY ACCU + 1
         LDY # 0
@@ -493,15 +539,28 @@ caml_int_of_float
         LDA # 0
         SBC ACCU + 1
         STA ACCU + 1
+  !if caml_BE = 0 {
 +       SEC
         ROL ACCU                        ;OCaml int repr
         ROL ACCU + 1
         LDY # 0
         RTS
+  } else {
++       LDA ACCU + 1                    ;OCaml int repr: [2*hi|1][lo]
+        ASL
+        ORA # 1
+        TAX
+        LDA ACCU
+        STA ACCU + 1
+        STX ACCU
+        LDY # 0
+        RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_float_of_int {
 caml_float_of_int
+  !if caml_BE = 0 {
         LDA ACCU + 1
         CMP # $80                       ;CMP + ROR = arithm. shift right
         ROR
@@ -510,6 +569,13 @@ caml_float_of_int
         LDY ACCU
         TXA
         +caml_JSR_BASROM C64_GIVAYF
+  } else {
+        LDA ACCU
+        CMP # $80                       ;CMP + ROR = arithm. shift right
+        ROR                             ;A := hi byte of n
+        LDY ACCU + 1                    ;Y := lo byte of n
+        +caml_JSR_BASROM C64_GIVAYF
+  }
         JMP caml_float_alloc_result
 }
 
@@ -771,6 +837,7 @@ caml_ldexp_float
         LDA (ACCU),Y                    ;(biased) exponent of the source
         BEQ @save                       ;0.0 * 2^N = 0.0: don't add N to exp 0
         STA TMP
+  !if caml_BE = 0 {
         INY
         LDA (SP),Y                      ;hi byte of Val_int(N)
         TAX                             ;X: bit 7 = sign of N
@@ -781,6 +848,16 @@ caml_ldexp_float
         STA TMP + 1
         TXA
         BMI @neg                        ;N < 0 ?
+  } else {
+        LDA (SP),Y                      ;1st byte of Val_int(N)
+        TAX                             ;X: bit 7 = sign of N
+        INY
+        LDA (SP),Y                      ;A := low byte of N (two's complement)
+        STA TMP + 1
+        DEY
+        TXA
+        BMI @neg                        ;N < 0 ?
+  }
         LDA TMP + 1                     ;no: exp := exp + N
         CLC
         ADC TMP
@@ -851,6 +928,7 @@ caml_frexp_float
         LDA ACCU + 1
         STA (BLK),Y                     ;field0 := new float
         INY
+  !if caml_BE = 0 {
         LDX # 0
         PLA                             ;reload biased exponent
         BNE @debias                     ;exp = 0?
@@ -869,6 +947,23 @@ caml_frexp_float
         ROL                             ; compute >Val_int(exponent)
 @fld1h  INY
         STA (BLK),Y                     ;field1,hi := >Val_int(exponent)
+  } else {
+        LDX # 1                         ;X := 1st byte of Val_int(exp)
+        PLA                             ;reload biased exponent
+        BNE @debias                     ;exp = 0?
+        LDA # 0                         ;yes: field1 := Val_int(0)
+        BEQ @fld1                       ; beq=jmp
+@debias SEC                             ;no:
+        SBC # $80                       ; compute debiased exponent
+        BCS @fld1                       ; if negative,
+        LDX # $FF                       ;  set the 1st byte = $FF
+@fld1   PHA
+        TXA
+        STA (BLK),Y                     ;field1, 1st byte
+        PLA
+        INY
+        STA (BLK),Y                     ;field1, 2nd byte = exponent
+  }
         LDY # 0
         JMP caml_load_newblk   
 }

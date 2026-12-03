@@ -45,11 +45,23 @@ caml_nonstd_snd_frame_cycles
         LDA # $FF
         SBC C64_CIA2_TBHI
         STA ACCU + 1                    ;elapsed cycles (up to 20280)
+  !if caml_BE = 0 {
         LSR ACCU + 1
         ROR ACCU                        ;halved: must fit 15 bits
         SEC
         ROL ACCU
         ROL ACCU + 1                    ;Val_int
+  } else {
+        LSR ACCU + 1
+        ROR ACCU                        ;halved: must fit 15 bits
+        LDA ACCU + 1                    ;Val_int: [2*hi+1][lo]
+        ASL
+        ORA # 1
+        TAX
+        LDA ACCU
+        STA ACCU + 1
+        STX ACCU
+  }
         PLP
         LDY # 0
         RTS

@@ -55,6 +55,7 @@ caml_gfx_R      = TMP + 14              ;       remainder (16 bit)
 
 ;; ACCU := Int_val(ACCU), sign extended, stored in .dst (16 bit)
 !macro caml_gfx_arg_acc .dst {
+  !if caml_BE = 0 {
         LDA ACCU + 1
         CMP # $80
         ROR
@@ -62,9 +63,18 @@ caml_gfx_R      = TMP + 14              ;       remainder (16 bit)
         LDA ACCU
         ROR
         STA .dst
+  } else {
+        LDA ACCU
+        CMP # $80
+        ROR
+        STA .dst + 1
+        LDA ACCU + 1
+        STA .dst
+  }
 }
 ;; .dst := Int_val(SP[.n]), sign extended   {Y = 0}
 !macro caml_gfx_arg_sp .n, .dst {
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         CMP # $80
@@ -75,13 +85,30 @@ caml_gfx_R      = TMP + 14              ;       remainder (16 bit)
         ROR
         STA .dst
         LDY # 0
+  } else {
+        LDY # .n * 2
+        LDA (SP),Y
+        CMP # $80
+        ROR
+        STA .dst + 1
+        INY
+        LDA (SP),Y
+        STA .dst
+        LDY # 0
+  }
 }
 !macro caml_gfx_ret_int {               ;ACCU := Val_int(A)   {Y = 0}
+  !if caml_BE = 0 {
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+  }
 }
 !macro caml_gfx_ret_unit {              ;{Y = 0}
         LDX # <Val_unit
@@ -670,8 +697,12 @@ caml_nonstd_gfx_exit
 !ifdef caml_PRIM__caml_nonstd_gfx_pen {
 caml_nonstd_gfx_pen
         ;; Gfx.pen p: hires 0 / 1; multicolor 0..3
+  !if caml_BE = 0 {
         LDA ACCU
         LSR                             ;A := p (low byte)
+  } else {
+        LDA ACCU + 1                    ;A := p (low byte)
+  }
         LDX caml_gfx_data__mc
         BNE @mc
         AND # 1

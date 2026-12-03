@@ -46,12 +46,20 @@ caml_make_vect
         CMP # Double_tag
         BEQ @float
         ;; check array length
+  !if caml_BE = 0 {
 @chklen LDA ACCU + 1
         LSR
         BNE @error
         LDA ACCU
         ROR
         BNE @noflo
+  } else {
+@chklen LDA ACCU
+        LSR
+        BNE @error
+        LDA ACCU + 1
+        BNE @noflo
+  }
         JMP caml_mkatom0
 @error  +caml_raise Invalid_argument, "Array.make"
         ;; init is a float
@@ -127,12 +135,23 @@ caml_fill_floats
         ;; ACCU = length
 caml_floatarray_create
 @NFLO2 = TMP                            ;shared with caml_make_vect
+  !if caml_BE = 0 {
         LDA ACCU + 1                    ;load and check length
         BNE @error
         LDA ACCU
         AND # $FE
         STA @NFLO2                      ;@NFLO2 = 2 * no. of array elements
         BNE +
+  } else {
+        LDA ACCU                        ;load and check length
+        LSR
+        BNE @error
+        LDA ACCU + 1
+        BMI @error
+        ASL
+        STA @NFLO2                      ;@NFLO2 = 2 * no. of array elements
+        BNE +
+  }
         CLC                             ;atom0 => no GC, tell caml_make_vect
         JMP caml_mkatom0
 +       LSR
@@ -256,6 +275,7 @@ caml_array_get_addr__loadsize
         LDA (ACCU),Y
         STA @SZ
         INC ACCU + 1                    ;restore ACCU+1
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y                      ;load index, hi
         LSR
@@ -268,6 +288,22 @@ caml_array_get_addr__loadsize
         ROR
         CMP @SZ
         BCS @error                      ;exn if index >= size
+  } else {
+        LDY # 0
+        LDA (SP),Y                      ;load 1st byte of index
+        CMP # 1
+        BNE @error                      ;exn if index>255 or index<0
+        INY
+        LDA (SP),Y                      ;load index, lo
+        CMP @SZ
+        BCS @error                      ;exn if index >= size
+        SEC
+        ROL                             ;A := 2*index+1, C = index > 127
+        TAY                             ;now ACCU+Y points to elt, hi
+        BCC +
+        INC ACCU + 1                    ;inc ACCU if index > 127
++
+  }
         LDA (ACCU),Y                    ;get array elt, hi
         TAX
         DEY
@@ -298,6 +334,7 @@ caml_floatarray_get__loadsize
         LDX # Double_wosize
         JSR caml_alloc
         ;; load index, hi
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         BNE @error                      ;exn if hi > 0
@@ -306,6 +343,17 @@ caml_floatarray_get__loadsize
         LDA (SP),Y
         ;; exn if 3 * index >= size
         JSR caml_IntValx3
+  } else {
+        LDY # 0
+        LDA (SP),Y
+        CMP # 1
+        BNE @error                      ;exn if index > 255 or < 0
+        INY
+        LDA (SP),Y                      ;index, lo
+        DEY
+        ;; exn if 3 * index >= size
+        JSR caml_IntValx3
+  }
         BCS @error
         CMP @SZ
         BCS @error
@@ -331,6 +379,7 @@ caml_array_unsafe_get
         LDY # 0
         CMP # Double_array_tag          ;check if float
         BEQ caml_floatarray_unsafe_get  ;yes: special case
+  !if caml_BE = 0 {
         LDA (SP),Y                      ;Val_int(index), lo
         STA TMP
         INY
@@ -339,6 +388,17 @@ caml_array_unsafe_get
         INC ACCU + 1
 +       LDY TMP
         ;; get array element
+  } else {
+        INY
+        LDA (SP),Y                      ;index
+        SEC
+        ROL                             ;A := 2 * index + 1, C = index > 127
+        TAY
+        BCC +
+        INC ACCU + 1
++
+        ;; get array element
+  }
         LDA (ACCU),Y                    ;array[index], hi
         TAX
         DEY
@@ -359,6 +419,7 @@ caml_floatarray_unsafe_get
         LDX # Double_wosize
         JSR caml_alloc
         ;; load index, lo (ignore hi byte)
+  !if caml_BE = 0 {
         LDA (SP),Y                      ;2*i+1
         ;; calc 3 * i
         JSR caml_IntValx3
@@ -367,6 +428,18 @@ caml_floatarray_unsafe_get
         JSR caml_ptr_add2A
         ;; copy float
         +caml_move_float ACCU, BLK
+  } else {
+        INY
+        LDA (SP),Y                      ;i
+        DEY
+        ;; calc 3 * i
+        JSR caml_IntValx3
+        ;; ACCU <- &array[index]
+        LDX # ACCU
+        JSR caml_ptr_add2A
+        ;; copy float
+        +caml_move_float ACCU, BLK
+  }
         ;; return float
         JMP caml_load_newblk   
 }
@@ -411,6 +484,7 @@ caml_array_set_addr__loadsize
         DEY
         LDA (SP),Y
         STA @NEW
+  !if caml_BE = 0 {
         ;; load index, hi
         DEY
         LDA (SP),Y
@@ -424,6 +498,19 @@ caml_array_set_addr__loadsize
         ;; exn if index >= size
         CMP @SZ
         BCS @error
+  } else {
+        ;; load index
+        DEY
+        DEY
+        LDA (SP),Y
+        CMP # 1
+        BNE @error                      ;exn if index > 255 or index < 0
+        INY
+        LDA (SP),Y
+        ;; exn if index >= size
+        CMP @SZ
+        BCS @error
+  }
         ;; array[index] <- newval
         ASL
         BCC +
@@ -466,6 +553,7 @@ caml_floatarray_set__loadsize
         DEY
         LDA (SP),Y
         STA @NEW
+  !if caml_BE = 0 {
         ;; load index, hi
         DEY
         LDA (SP),Y
@@ -476,6 +564,18 @@ caml_floatarray_set__loadsize
         LDA (SP),Y
         ;; exn if 3 * index >= size
         JSR caml_IntValx3
+  } else {
+        ;; load index
+        DEY
+        DEY
+        LDA (SP),Y
+        CMP # 1
+        BNE @error                      ;exn if index > 255 or < 0
+        INY
+        LDA (SP),Y
+        ;; exn if 3 * index >= size
+        JSR caml_IntValx3
+  }
         BCS @error
         CMP @SZ
         BCS @error
@@ -519,6 +619,7 @@ caml_array_unsafe_set
         ;; SP[1] = newval
 caml_array_unsafe_set_addr
         ;; load index
+  !if caml_BE = 0 {
         LDA (SP),Y                      ;Val_int(index), lo
         STA TMP
         INY
@@ -529,6 +630,19 @@ caml_array_unsafe_set_addr
 +       INY
         LDA (SP),Y
         TAX
+  } else {
+        INY
+        LDA (SP),Y                      ;index
+        SEC
+        ROL                             ;A := 2 * index + 1, C = index > 127
+        STA TMP
+        BCC +
+        INC ACCU + 1
+        ;; load newval
++       LDY # 2
+        LDA (SP),Y
+        TAX
+  }
         INY
         LDA (SP),Y
         ;; array[index] <- newval
@@ -552,6 +666,7 @@ caml_array_unsafe_set_addr
         ;; SP[1] = newval
 caml_floatarray_unsafe_set
         ;; load index, lo (ignore hi byte)
+  !if caml_BE = 0 {
         LDA (SP),Y                      ;2*i+1
         ;; calc 3 * i
         JSR caml_IntValx3
@@ -559,6 +674,17 @@ caml_floatarray_unsafe_set
         LDX # ACCU
         JSR caml_ptr_add2A
         ;; load newval
+  } else {
+        INY
+        LDA (SP),Y                      ;i
+        DEY
+        ;; calc 3 * i
+        JSR caml_IntValx3
+        ;; ACCU <- &array[index]
+        LDX # ACCU
+        JSR caml_ptr_add2A
+        ;; load newval
+  }
         LDY # 2
         LDA (SP),Y
         STA TMP
@@ -595,6 +721,7 @@ caml_array_blit
         CMP # Double_array_tag
         BEQ caml_floatarray_blit
         ;; ordinary array, compute source start address
+  !if caml_BE = 0 {
         CLC
         LDA (SP),Y
         ADC ACCU
@@ -638,6 +765,31 @@ caml_array_blit
         BNE +
         DEC @NBY + 1
 +       DEC @NBY
+  } else {
+        INY
+        LDA (SP),Y                      ;ofs1
+        LDX # ACCU
+        JSR caml_ptr_add2A              ;ACCU += 2 * ofs1
+        ;; compute destination start address
+        LDY # 2
+        LDA (SP),Y
+        STA @DST
+        INY
+        LDA (SP),Y
+        STA @DST + 1
+        LDY # 5
+        LDA (SP),Y                      ;ofs2
+        LDX # @DST
+        JSR caml_ptr_add2A              ;@DST += 2 * ofs2
+        ;; compute no. of bytes to be copied: @NBY = 2n (n = SP[3])
+        LDY # 7
+        LDA (SP),Y
+        ASL
+        STA @NBY
+        LDA # 0
+        ROL
+        STA @NBY + 1
+  }
         ;; copy: ACCU = source, @DST = destination, @NBY = no. of bytes
         LDA ACCU
         STA @SRC
@@ -656,13 +808,22 @@ caml_floatarray_blit
 @SRC    = TMP                           ;the 3 operands of caml_memcpy
 @DST    = TMP + 2
 @NBY    = TMP + 4
+  !if caml_BE = 0 {
         STY @NBY + 1
         LDA (SP),Y                      ;ofs1, ignore hi byte
         JSR caml_IntValx3
+  } else {
+        STY @NBY + 1
+        INY
+        LDA (SP),Y                      ;ofs1
+        DEY
+        JSR caml_IntValx3
+  }
         ;; ACCU <- &arr1[ofs1]
         LDX # ACCU                      ;A = 6 * ofs1
         JSR caml_ptr_add2A
         ;; compute destination start address
+  !if caml_BE = 0 {
         LDY # 4
         LDA (SP),Y                      ;ofs2, ignore hi byte
         ;; calc 3 * index
@@ -672,6 +833,18 @@ caml_floatarray_blit
         TAX                             ;X = 3 * ofs2
         DEY
         LDA (SP),Y
+  } else {
+        LDY # 5
+        LDA (SP),Y                      ;ofs2
+        ;; calc 3 * index
+        JSR caml_IntValx3
+        STA @DST
+        ;; TMP <- &arr2[ofs2]
+        TAX                             ;X = 3 * ofs2
+        DEY
+        DEY
+        LDA (SP),Y
+  }
         STA @DST + 1
         TXA
         ASL                             ;A = 6 * ofs2
@@ -684,9 +857,15 @@ caml_floatarray_blit
         BCC +
         INC @DST + 1
         ;; @NBY = 6 * n (no. of bytes to be moved)
+  !if caml_BE = 0 {
 +       LDY # 6
         LDA (SP),Y                      ;ignore hi byte
         JSR caml_IntValx3
+  } else {
++       LDY # 7
+        LDA (SP),Y                      ;n
+        JSR caml_IntValx3
+  }
         ASL
         STA @NBY
         BCC +
@@ -722,6 +901,7 @@ caml_array_sub
         CMP # Double_array_tag
         BNE @ordinary
         ;; array of floats: @NB = 6 * n
+  !if caml_BE = 0 {
         LDY # 2
         LDA (SP),Y                      ;ignore hi byte
         JSR caml_IntValx3
@@ -731,9 +911,21 @@ caml_array_sub
         ROL
         STA @NB + 1
         JMP @alloc
+  } else {
+        LDY # 3
+        LDA (SP),Y                      ;n
+        JSR caml_IntValx3
+        ASL
+        STA @NB
+        LDA # 0
+        ROL
+        STA @NB + 1
+        JMP @alloc
+  }
 @ordinary
         LDA # 0
         STA @TG
+  !if caml_BE = 0 {
         LDY # 2
         LDA (SP),Y
         STA @NB
@@ -744,6 +936,15 @@ caml_array_sub
         BNE +
         DEC @NB + 1
 +       DEC @NB                         ;@NB = 2 * n
+  } else {
+        LDY # 3
+        LDA (SP),Y                      ;n
+        ASL
+        STA @NB
+        LDA # 0
+        ROL
+        STA @NB + 1                     ;@NB = 2 * n
+  }
         ;; allocate subarray (an empty one is the atom 0)
 @alloc  LDA @NB + 1
         LSR
@@ -760,6 +961,7 @@ caml_array_sub
         LDA @TG
         CMP # Double_array_tag
         BEQ @floats
+  !if caml_BE = 0 {
         CLC
         LDA ACCU
         ADC (SP),Y
@@ -775,6 +977,16 @@ caml_array_sub
         JMP @copy
 @floats LDA (SP),Y                      ;ofs, ignore hi byte
         JSR caml_IntValx3
+  } else {
+        INY
+        LDA (SP),Y                      ;ofs
+        LDX # ACCU
+        JSR caml_ptr_add2A              ;ACCU := a + 2 * ofs
+        JMP @copy
+@floats INY
+        LDA (SP),Y                      ;ofs
+        JSR caml_IntValx3
+  }
         LDX # ACCU
         JSR caml_ptr_add2A              ;ACCU := &a[ofs] (6 * ofs bytes)
         ;; copy bytes from source to destination
@@ -1007,6 +1219,7 @@ caml_array_fill
 @NEW    = TMP + 1
 caml_sort_ofs    = TMP + 3
         ;; load len; exit if zero
+  !if caml_BE = 0 {
         LDY # 3
         LDA (SP),Y
         LSR
@@ -1014,6 +1227,11 @@ caml_sort_ofs    = TMP + 3
         LDA (SP),Y
         ROR                             ;A = len (Val_int(len) >> 1)
         STA @LEN
+  } else {
+        LDY # 3
+        LDA (SP),Y                      ;A = len
+        STA @LEN
+  }
         BEQ @done
         ;; load v
         LDY # 5
@@ -1034,6 +1252,7 @@ caml_sort_ofs    = TMP + 3
         LDA ACCU + 1
         STA BLK + 1
         ;; load ofs
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         LSR
@@ -1041,6 +1260,12 @@ caml_sort_ofs    = TMP + 3
         LDA (SP),Y
         ROR                             ;A = ofs
         CPX # Double_array_tag
+  } else {
+        LDY # 1
+        LDA (SP),Y                      ;A = ofs
+        LDY # 0
+        CPX # Double_array_tag
+  }
         BEQ @float
         ;; ordinary array: BLK <- &a[ofs]
         LDX # BLK
@@ -1227,11 +1452,19 @@ caml_sortf_smc_flo
         ;; N := (buffer X) < (buffer Y); .ty = 0: int, 1: string, 2: float
 !macro caml_sortf_lt .ty {
   !if .ty = 0 {
+  !if caml_BE = 0 {
         LDA caml_sortf_buf,X
         CMP caml_sortf_buf,Y
         LDA caml_sortf_buf + 1,X
         SBC caml_sortf_buf + 1,Y
         BVC +
+  } else {
+        LDA caml_sortf_buf + 1,X
+        CMP caml_sortf_buf + 1,Y
+        LDA caml_sortf_buf,X
+        SBC caml_sortf_buf,Y
+        BVC +
+  }
         EOR # $80
 +
   } elif .ty = 1 {
@@ -1264,9 +1497,15 @@ caml_sortf_smc_flo
         ;; bytes); .es = element size (2 or 6), .ty = type of the elements
         ;; ACCU = array, SP[0] = desc
 !macro caml_sortf8 .es, .ty {
+  !if caml_BE = 0 {
         LDY # 0
         LDA (SP),Y
         AND # 2
+  } else {
+        LDY # 1
+        LDA (SP),Y
+        AND # 1
+  }
   !if .ty = 0 {                         ;decreasing: swap the operands of the
         TAX                             ; inline comparisons, at @s1 and @s2:
         BEQ .asc                        ; LDA abs,X (BD) / CMP abs,Y (D9) /
@@ -1449,9 +1688,15 @@ caml_sortf_smc_flo
         ;; of chunks of 64 elements); .es, .ty as above
         ;; ACCU = array, SP[0] = desc
 !macro caml_sortf16 .es, .ty {
+  !if caml_BE = 0 {
         LDY # 0
         LDA (SP),Y
         AND # 2
+  } else {
+        LDY # 1
+        LDA (SP),Y
+        AND # 1
+  }
   !if .ty = 0 {                         ;decreasing: swap the operands of the
         TAX                             ; inline comparisons, at @s1 and @s2:
         BEQ .asc                        ; LDA abs,X (BD) / CMP abs,Y (D9) /
@@ -2071,10 +2316,17 @@ caml_sort_start
         STA caml_sort_ltvec + 1
         STX caml_sort_ltvec + 2
         STY caml_sort_es
+  !if caml_BE = 0 {
         LDY # 0
         LDA (SP),Y
         AND # 2
         STA caml_sort_d
+  } else {
+        LDY # 1
+        LDA (SP),Y
+        AND # 1
+        STA caml_sort_d
+  }
         LDA ACCU
         STA caml_sort_arr
         LDA ACCU + 1
@@ -2183,11 +2435,19 @@ caml_sort_large
 !ifdef caml_AUX__caml_sort_lt_int {
   !ifndef caml_SORT_SPEC {
 caml_sort_lt_int
+  !if caml_BE = 0 {
         LDA caml_sort_buf,X
         CMP caml_sort_buf,Y
         LDA caml_sort_buf + 1,X
         SBC caml_sort_buf + 1,Y
         BVC +
+  } else {
+        LDA caml_sort_buf + 1,X
+        CMP caml_sort_buf + 1,Y
+        LDA caml_sort_buf,X
+        SBC caml_sort_buf,Y
+        BVC +
+  }
         EOR # $80
 +       RTS
   }
@@ -2348,6 +2608,7 @@ caml_nonstd_bytes_sort
   !ifdef caml_SORT_SPEC {
         ;; fallthrough caml_sortb_vars
         ;; fallthrough caml_string_length_yx
+  !if caml_BE = 0 {
         LDY # 0
         LDA (SP),Y
         AND # 2
@@ -2356,6 +2617,16 @@ caml_nonstd_bytes_sort
         LDA (SP),Y
         AND # 2
         BEQ +
+  } else {
+        LDY # 1
+        LDA (SP),Y
+        AND # 1
+        STA caml_sortb_d
+        LDY # 3                         ;signed
+        LDA (SP),Y
+        AND # 1
+        BEQ +
+  }
         LDA # $80
 +       STA caml_sortb_sgn
         LDY # 0
@@ -2457,10 +2728,17 @@ caml_nonstd_bytes_sort
         STA ACCU                        ;ACCU <- ()
         RTS
   } else {
+  !if caml_BE = 0 {
         LDY # 2                         ;signed ?
         LDA (SP),Y
         AND # 2
         BNE @sg
+  } else {
+        LDY # 3                         ;signed ?
+        LDA (SP),Y
+        AND # 1
+        BNE @sg
+  }
         LDA # <caml_sort_lt_byte
         LDX # >caml_sort_lt_byte
         BNE @go                         ;BNE=JMP

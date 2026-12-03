@@ -21,5 +21,9 @@ let post_code_includes = ["runtime.asm"; "memory_mc.asm"; "memory_sc.asm";
                           "stdlib.asm"]
 let trailer_includes   = ["showmem.asm"]
 
+(* Layout of the integers in the constant data: must agree with caml_BE in
+   loader.asm (false: 2n+1 little endian; true: tag in the lsb of the first byte) *)
+let int_big_endian     = false
+
 (* Auto-generated lines below this point *)
 

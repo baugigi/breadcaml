@@ -36,12 +36,17 @@
 !zone caml_C64_UP {
 
 !macro caml_up_a8 {                     ;A := low 8 bits of Int_val(ACCU)
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
+  } else {
+        LDA ACCU + 1
+  }
 }
 !macro caml_up_s8 .n {                  ;A := low 8 bits of Int_val(SP[.n])  {Y = 0}
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -49,8 +54,14 @@
         LDA (SP),Y
         ROR
         LDY # 0
+  } else {
+        LDY # .n * 2 + 1
+        LDA (SP),Y
+        LDY # 0
+  }
 }
 !macro caml_up_s16 .n, .dst {           ;.dst:.dst+1 := Int_val(SP[.n])  {Y = 0}
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -60,21 +71,45 @@
         ROR
         STA .dst
         LDY # 0
+  } else {
+        LDY # .n * 2
+        LDA (SP),Y
+        LSR
+        STA .dst + 1
+        INY
+        LDA (SP),Y
+        STA .dst
+        LDY # 0
+  }
 }
 !macro caml_up_acc16 .dst {             ;.dst:.dst+1 := Int_val(ACCU)
+  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         STA .dst + 1
         LDA ACCU
         ROR
         STA .dst
+  } else {
+        LDA ACCU
+        LSR
+        STA .dst + 1
+        LDA ACCU + 1
+        STA .dst
+  }
 }
 !macro caml_up_ret8 {                   ;ACCU := Val_int(A)  {Y = 0}
+  !if caml_BE = 0 {
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+  }
 }
 !macro caml_up_ret_bool {               ;ACCU := Val_bool(A <> 0)  {Y = 0}
         CMP # 1                         ;C := (A >= 1)
@@ -88,11 +123,19 @@
         STY ACCU + 1
 }
 !macro caml_up_ret_16 {                 ;ACCU := Val_int(X:A)  (X:A < $4000)
+  !if caml_BE = 0 {
         STA ACCU
         STX ACCU + 1
         SEC
         ROL ACCU
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        TXA
+        ASL
+        ORA # 1
+        STA ACCU
+  }
 }
 
 ;; ----- Port B ----------------------------------------------------------------
@@ -873,12 +916,19 @@ caml_nonstd_up_uart_rx
         STA C64_CIA2_CRB
         PLP
         LDY # 0
+  !if caml_BE = 0 {
         LDA # $FE                       ;Val_int(-2) = $FFFD
         STA ACCU
         LDA # $FF
         STA ACCU + 1
         LDA # $FD
         STA ACCU
+  } else {
+        LDA # $FE                       ;Val_int(-2) = [$FF][$FE]
+        STA ACCU + 1
+        LDA # $FF
+        STA ACCU
+  }
         RTS
 @tmout  LDA # 0
         STA C64_CIA2_CRA

@@ -26,13 +26,25 @@
 
 ;; short form: ACCU := sign-extended Int_val(ACCU)
 !macro caml_hw_addr_short {
+  !if caml_BE = 0 {
         LDA ACCU + 1
         CMP # $80
         ROR ACCU + 1
         ROR ACCU
+  } else {
+        LDA ACCU + 1                    ;(the 2nd byte is the low one)
+        PHA
+        LDA ACCU
+        CMP # $80
+        ROR                             ;A := n >> 8, sign-extended
+        STA ACCU + 1
+        PLA
+        STA ACCU
+  }
 }
 ;; page form: ACCU = page, SP[0] = off -> ACCU := page * 256 + off   {Y = 0}
 !macro caml_hw_addr_page {
+  !if caml_BE = 0 {
         LSR ACCU + 1
         ROR ACCU
         LDX ACCU                        ;X := page
@@ -44,6 +56,14 @@
         ROR                             ;A := off
         STA ACCU
         STX ACCU + 1
+  } else {
+        LDX ACCU + 1                    ;X := page
+        INY
+        LDA (SP),Y                      ;A := off
+        DEY
+        STA ACCU
+        STX ACCU + 1
+  }
 }
 ;; C := 1 iff ACCU (address) >= caml_stack_end (unsigned 16 bit compare)
 !macro caml_hw_check {
@@ -54,6 +74,7 @@
 }
 ;; A := low 8 bits of Int_val(SP[.n])   {leaves Y = 0}
 !macro caml_hw_value .n {
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -61,8 +82,14 @@
         LDA (SP),Y
         ROR
         LDY # 0
+  } else {
+        LDY # .n * 2 + 1
+        LDA (SP),Y
+        LDY # 0
+  }
 }
 !macro caml_hw_int16 .n {               ;TMP,TMP+1 := Int_val(SP[.n])  {Y = 0}
+  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -72,13 +99,29 @@
         ROR
         STA TMP
         LDY # 0
+  } else {
+        LDY # .n * 2
+        LDA (SP),Y
+        LSR
+        STA TMP + 1
+        INY
+        LDA (SP),Y
+        STA TMP
+        LDY # 0
+  }
 }
 !macro caml_hw_ret_int {                ;ACCU := Val_int(A)
+  !if caml_BE = 0 {
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+  }
 }
 !macro caml_hw_ret_unit {
         LDX # <Val_unit
@@ -397,18 +440,32 @@ caml_nonstd_hw_nmi_unblock
 ;; Color RAM: off = 0..999, reads return the low nybble only.
 
 !macro caml_hw_reg_peek .base {
+  !if caml_BE = 0 {
         LDA ACCU
         LSR
         TAX                             ;X := Int_val(off) mod 128
         LDA .base,X
+  } else {
+        LDA ACCU + 1
+        AND # $7F
+        TAX                             ;X := Int_val(off) mod 128
+        LDA .base,X
+  }
         +caml_hw_ret_int
         RTS
 }
 !macro caml_hw_reg_poke .base {
+  !if caml_BE = 0 {
         LDA ACCU
         LSR
         TAX                             ;X := Int_val(off) mod 128
         +caml_hw_value 0
+  } else {
+        LDA ACCU + 1
+        AND # $7F
+        TAX                             ;X := Int_val(off) mod 128
+        +caml_hw_value 0
+  }
         STA .base,X
         +caml_hw_ret_unit
         RTS
@@ -449,12 +506,22 @@ caml_nonstd_hw_cia2_poke
 
 !ifdef caml_PRIM__caml_nonstd_hw_color_peek {
 caml_nonstd_hw_color_peek
+  !if caml_BE = 0 {
         LSR ACCU + 1
         ROR ACCU                        ;ACCU := Int_val(off)
         LDA ACCU + 1
         CLC
         ADC # >C64_COLRAM
         STA ACCU + 1                    ;ACCU := C64_COLRAM + off
+  } else {
+        LDX ACCU + 1                    ;(lo byte of off)
+        LDA ACCU
+        LSR                             ;hi byte of off
+        CLC
+        ADC # >C64_COLRAM
+        STA ACCU + 1                    ;ACCU := C64_COLRAM + off
+        STX ACCU
+  }
         LDA (ACCU),Y
         AND # $0F
         +caml_hw_ret_int
@@ -462,6 +529,7 @@ caml_nonstd_hw_color_peek
 }
 !ifdef caml_PRIM__caml_nonstd_hw_color_poke {
 caml_nonstd_hw_color_poke
+  !if caml_BE = 0 {
         LSR ACCU + 1
         ROR ACCU
         LDA ACCU + 1
@@ -469,6 +537,16 @@ caml_nonstd_hw_color_poke
         ADC # >C64_COLRAM
         STA ACCU + 1
         +caml_hw_value 0
+  } else {
+        LDX ACCU + 1
+        LDA ACCU
+        LSR
+        CLC
+        ADC # >C64_COLRAM
+        STA ACCU + 1
+        STX ACCU
+        +caml_hw_value 0
+  }
         STA (ACCU),Y
         +caml_hw_ret_unit
         RTS

@@ -146,6 +146,7 @@ caml_hash
         LDA (SP),Y
         JSR @clamp
         STA .NT
+  !if caml_BE = 0 {
         LDY # 2                         ;H := SEED xor seed
         LDA (SP),Y
         EOR # <caml_hash_mix__seed
@@ -154,6 +155,20 @@ caml_hash
         LDA (SP),Y
         EOR # >caml_hash_mix__seed
         STA .H + 1
+  } else {
+        LDY # 3                         ;H := SEED xor seed
+        LDA (SP),Y
+        TAX
+        DEY
+        LDA (SP),Y
+        JSR @conv
+        EOR # <caml_hash_mix__seed
+        STA .H
+        TXA
+        EOR # >caml_hash_mix__seed
+        STA .H + 1
+        INY
+  }
         LDA # 0                         ;scramble it, else H xor w would make
         TAX                             ; seed and value interchangeable
         JSR caml_hash_mix
@@ -181,15 +196,23 @@ caml_hash
         STA .WR
         INC .QN                         ;(never zero)
         BNE @loop                       ;BNE=JMP
+  !if caml_BE = 0 {
 @int    LDA ACCU
         LDX ACCU + 1
         JSR caml_hash_mix
+  } else {
+@int    LDA ACCU
+        LDX ACCU + 1
+        JSR @conv
+        JSR caml_hash_mix
+  }
 @done   CLC                             ;pop the queue
         LDA SP
         ADC # 2 * .QSIZE
         STA SP
         BCC +
         INC SP + 1
+  !if caml_BE = 0 {
 +       LDA .H                          ;ACCU := Val_int(H and $3FFF)
         ASL
         ORA # 1
@@ -198,9 +221,19 @@ caml_hash
         AND # $3F
         ROL
         STA ACCU + 1
+  } else {
++       LDA .H + 1                      ;ACCU := Val_int(H and $3FFF)
+        AND # $3F
+        ASL
+        ORA # 1
+        STA ACCU
+        LDA .H
+        STA ACCU + 1
+  }
         LDY # 0
         RTS
 
+  !if caml_BE = 0 {
 @clamp  CPX # $80                       ;{A:X = tagged integer} => A := its value
         BCS @zero                       ; clamped to 0..255
         CPX # 2
@@ -211,6 +244,29 @@ caml_hash
         LDA .T
         ROR
         RTS
+  } else {
+@clamp  CMP # $80                       ;{A:X = the 2 bytes of an integer}
+        BCS @zero                       ; => A := its value, clamped to 0..255
+        CMP # 2
+        BCS @max
+        TXA                             ;(1st byte = 1: n is in 0..255)
+        RTS
+        ;; {A:X = the bytes of an integer} => A := lo, X := hi of the classic
+        ;; representation 2n+1 (so that the hash values do not depend on the
+        ;; layout of the integers). Y is preserved.
+@conv   CMP # $80
+        ROR                             ;A := n >> 8
+        STA .T
+        TXA
+        ASL                             ;C := bit 7 of the 2nd byte
+        ORA # 1                         ;A := lo byte of 2n+1
+        PHA
+        LDA .T
+        ROL
+        TAX                             ;X := hi byte of 2n+1
+        PLA
+        RTS
+  }
 @zero   LDA # 0
         RTS
 @max    LDA # 255
@@ -319,8 +375,14 @@ caml_hash
         STA .T                          ;.T := lo byte
         LSR
         BCC @blk
+  !if caml_BE = 0 {
         LDA .T                          ;integer: mix it
         JSR caml_hash_mix
+  } else {
+        LDA .T                          ;integer: mix it
+        JSR @conv
+        JSR caml_hash_mix
+  }
         DEC .NM
         DEC .NT
         JMP @adv
@@ -355,8 +417,14 @@ caml_hash
         STA .T
         LSR
         BCC +
+  !if caml_BE = 0 {
         LDA .T                          ;(an integer)
         JSR caml_hash_mix
+  } else {
+        LDA .T                          ;(an integer)
+        JSR @conv
+        JSR caml_hash_mix
+  }
         DEC .NM
         JMP @loop
 +       SEC                             ;(a block: .F := block - 2)
@@ -421,11 +489,20 @@ caml_hash
         STA .H
         PLA
         STA .H + 1
+  !if caml_BE = 0 {
         LDA ACCU
         LDX ACCU + 1
         JSR caml_hash_mix
         DEC .NM
         JMP @loop
+  } else {
+        LDA ACCU
+        LDX ACCU + 1
+        JSR @conv
+        JSR caml_hash_mix
+        DEC .NM
+        JMP @loop
+  }
 
 @str    LDX .CNT                        ;string of .CNT words, the last one has
         DEX                             ; only the padding: n := .CNT - 1 full

@@ -109,9 +109,61 @@ caml_loader
 ;; INTEGERS:   .___1_word__.   15-bit signed integers, bit0=1
 ;;             |_lo_1¦±_hi_|
 
+;; The representation is selected by caml_BE (0 = classic, 1 = byte0 holds the
+;; high bits): .val is the 16-bit word whose low byte is the first byte in
+;; memory (<.val) and whose high byte is the second one (>.val).
+;;   caml_BE = 0:  <.val = (2n+1) & $FF        >.val = (n >> 7) & $FF
+;;   caml_BE = 1:  <.val = ((n >> 7) & $FE) | 1  >.val = n & $FF   (n = 15 bits)
+!ifndef caml_BE {caml_BE = 0}
+
 !macro  Val_Int ~.val, .int {           ;Set .val to repr(.int)
-  !set  .val = (2 * .int) + 1
+  !if caml_BE = 0 {
+    !set  .val = (2 * .int) + 1
+  } else {
+    !set  .val = ((.int >> 7) & $FE) | 1 | ((.int & $FF) << 8)
+  }
 }
+;; Operand of OFFSETINT/OFFSETREF: .l = first byte (A), .h = second one (Y).
+;;  caml_BE = 0: (.h:.l) = 2n;  caml_BE = 1: .l = n & $FF, .h = Val_Int(n) & $FE
+!macro  caml_OfsArgs ~.l, ~.h, .n {
+  !if caml_BE = 0 {
+    !set .l = <(2 * .n)
+    !set .h = >(2 * .n)
+  } else {
+    !set .l = .n & $FF
+    !set .h = (.n >> 7) & $FE
+  }
+}
+;; BE layout only: conversions between the BE representation of ACCU,
+;; [x14..x8|1][x7..x0], and the classic one, 2n+1 in 16 bits (lo, hi). MULINT
+;; and DIVMOD still compute with the classic one. Preserve Y.
+!macro caml_accu_BE2LE {
+            LDA ACCU
+            CMP # $80                   ;C := sign
+            ROR                         ;A := n >> 8 (sign extended)
+            TAX
+            LDA ACCU + 1
+            SEC
+            ROL                         ;A := lo of 2n + 1, C = n_7
+            STA ACCU
+            TXA
+            ROL                         ;A := hi of 2n + 1
+            STA ACCU + 1
+}
+!macro caml_accu_LE2BE {
+            LDA ACCU + 1
+            CMP # $80                   ;C := sign
+            ROR                         ;A := hi of n, C = lo of 2n+1 >> 1...
+            TAX
+            LDA ACCU
+            ROR                         ;A := low byte of n
+            STA ACCU + 1
+            TXA
+            ASL
+            ORA # 1                     ;A := [x14..x8|1]
+            STA ACCU
+}
+
         +Val_Int ~Val_zero,     0       ;0 : int
         +Val_Int ~Val_one,      1       ;1 : int
         +Val_Int ~Val_false,    0       ;false : bool

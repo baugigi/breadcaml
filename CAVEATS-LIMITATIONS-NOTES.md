@@ -83,6 +83,14 @@
   `succ`, `pred`, `msb`, `logand`, `logor`, `logxor`, `lognot` and `of_int`
   become native instructions, faster than the `int` ones.
 
+* **INTEGER LAYOUT:**
+  by default an `int` is stored as `2n+1` in little endian. Assembling with
+  `-D caml_BE=1` (and `int_big_endian = true` in `config.ml`) selects the
+  alternative layout where the low byte is `n` bits 7..0 and the high one is
+  `n` bits 14..8 followed by the tag bit: it makes `Smallint`, chars, booleans
+  and multiplications faster, and `/`, `mod` and shifts slightly slower; overall
+  the speed is about the same, so it is not the default.
+
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and
   `32768` constant constructors.

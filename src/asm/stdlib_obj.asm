@@ -46,12 +46,19 @@ caml_obj_tag
 @tag    LDY # -2
         DEC ACCU + 1
         LDA (ACCU),Y
+  !if caml_BE = 0 {
         SEC
         ROL
         STA ACCU
         LDY # 0
         STY ACCU + 1
         ROL ACCU + 1
+  } else {
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+        LDY # 0
+  }
         RTS
 @chkat  CMP # < caml_atom0              ;atom(0) lies in the loader area:
         BNE @ooh                        ; its tag is 0
@@ -77,12 +84,17 @@ caml_obj_tag
 !ifdef caml_PRIM__caml_obj_set_tag {
         ;; ACCU = value, SP[0] = new tag
 caml_obj_set_tag
+  !if caml_BE = 0 {
         INY
         LDA (SP),Y
         LSR
         DEY
         LDA (SP),Y
         ROR
+  } else {
+        INY
+        LDA (SP),Y
+  }
         LDY # -2
         DEC ACCU + 1
         STA (ACCU),Y
@@ -123,19 +135,30 @@ caml_obj_make_forward
 !ifdef caml_PRIM__caml_obj_block {
         ;; ACCU = tag, SP[0] = size
 caml_obj_block
+  !if caml_BE = 0 {
         INY
         LDA (SP),Y
         LSR
         DEY
         LDA (SP),Y
         ROR
+  } else {
+        INY
+        LDA (SP),Y                      ;A := size
+        DEY
+        CMP # 0
+  }
         BNE +
         JMP caml_mkatom0
         ;; allocate a new block if size > 0
 +       TAX
+  !if caml_BE = 0 {
         LSR ACCU + 1
         LDA ACCU
         ROR
+  } else {
+        LDA ACCU + 1                    ;A := tag
+  }
         JSR caml_alloc
         JSR caml_load_newblk
         JMP caml_block_fill0
@@ -183,6 +206,7 @@ caml_obj_truncate
         CMP # Double_array_tag
         BEQ @floatarray
         ;; calculate Int_val(newsize)
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         DEY
@@ -190,6 +214,16 @@ caml_obj_truncate
         BNE @error                      ;error if newsize > 255 or < 0
         LDA (SP),Y
         ROR
+  } else {
+        LDY # 0
+        LDA (SP),Y
+        LSR
+        BNE @error                      ;error if newsize > 255 or < 0
+        INY
+        LDA (SP),Y
+        DEY
+        CMP # 0
+  }
         BEQ @error                      ;error if newsize = 0
         STA @NEWSZ
         CPX @NEWSZ
@@ -221,12 +255,24 @@ caml_obj_truncate
         RTS
         ;; calculate Int_val(newsize) * Double_wosize
 @floatarray
+  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y
         BNE @error                      ;error if newsize > 127 or < 0
         DEY
         LDA (SP),Y
         AND # %11111110                 ;A = 2 * newsize
+  } else {
+        LDY # 0
+        LDA (SP),Y
+        LSR
+        BNE @error                      ;error if newsize > 255 or < 0
+        INY
+        LDA (SP),Y
+        BMI @error                      ;error if newsize > 127
+        DEY
+        ASL                             ;A = 2 * newsize
+  }
         BEQ @error                      ;error if newsize = 0
         STA @NEWSZ                      ;NEWSZ = 2 * newsize
         LSR
@@ -243,6 +289,7 @@ caml_obj_truncate
 !ifdef caml_PRIM__caml_obj_add_offset {
         ;; ACCU = value, SP[0] = offset
 caml_obj_add_offset
+  !if caml_BE = 0 {
         LDA (SP),Y
         STA TMP
         INY
@@ -251,6 +298,15 @@ caml_obj_add_offset
         DEY
         LSR TMP + 1
         ROR TMP
+  } else {
+        LDA (SP),Y
+        LSR
+        STA TMP + 1
+        INY
+        LDA (SP),Y
+        STA TMP
+        DEY
+  }
         CLC
         LDA TMP
         ADC ACCU
