@@ -51,6 +51,7 @@ config.ml: config.ml.tpl $(CONF)
 	  echo 'let bindir  = "$(BINDIR)"'; \
 	  echo 'let acme    = "$(ACME)"'; \
 	  echo 'let version = "$(VERSION)"'; \
+	  echo 'let int_big_endian = $(INT_BE)'; \
 	} >> $@
 
 .PHONY: clean

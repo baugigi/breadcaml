@@ -88,8 +88,8 @@
   division, a few bytes larger each).
 
 * **INTEGER LAYOUT:**
-  by default an `int` is stored as `2n+1` in little endian. Assembling with
-  `-D caml_BE=1` (and `int_big_endian = true` in `config.ml`) selects the
+  by default an `int` is stored as `2n+1` in little endian. Configuring
+  BreadCaml with `./configure --big-endian` selects the
   alternative layout where the low byte is `n` bits 7..0 and the high one is
   `n` bits 14..8 followed by the tag bit: it makes `Smallint`, chars, booleans
   and multiplications faster, and `/`, `mod` and shifts slightly slower; overall

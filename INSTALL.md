@@ -166,6 +166,7 @@ The configuration script  also requires and checks  for `ar`, `bzip2`,
 | `-m`, `--mandir` | `<dir>` | Target directory for manual pages |
 | `-d`, `--docdir` | `<dir>` | Target directory for HTML documentation |
 | `-p`, `--prefix` | `<dir>` | Shortcut for `-b <dir>/bin -l <dir>/lib/breadcaml -m <dir>/man -d <dir>/doc/bcaml` |
+| `-e`, `--big-endian` |     | Integers in the compiled programs with the high byte first (default: 2n+1 little endian; same speed, see `CAVEATS-LIMITATIONS-NOTES.md`) |
 | `-y`, `--yes`    |         | Automatically accept the installation proposals (ACME, opam, OCaml 4.14.x, OByteLib) |
 | `-s`, `--silent` |         | Like `-y`, also do not display messages (except errors) |
 | `-h`, `--help`   |         | Display the help message and default installation paths |

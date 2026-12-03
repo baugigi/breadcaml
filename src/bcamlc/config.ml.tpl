@@ -22,9 +22,8 @@ let post_code_includes = ["runtime.asm"; "memory_mc.asm"; "memory_sc.asm";
                           "stdlib.asm"]
 let trailer_includes   = ["showmem.asm"]
 
-(* Layout of the integers in the constant data: must agree with caml_BE in
-   loader.asm (false: 2n+1 little endian; true: tag in the lsb of the first byte) *)
-let int_big_endian     = false
+(* int_big_endian, the layout of the integers (configure --big-endian), is
+   generated below and passed to the assembler as caml_BE *)
 
 (* Auto-generated lines below this point *)
 
