@@ -39,6 +39,9 @@ let fused_instr = make "fused-instr" "caml_O_FUSEDINSTR" false
 (* Smallint.div and Smallint.rem by a literal in 2..32: inline code, without
    the division loop (peephole; macros in divide.asm) *)
 let kdiv_smint  = make "kdiv-smint"  "caml_O_KDIVSMINT"  false
+(* The tail of a for loop (increment, compare with the limit, jump) in one
+   instruction that works in place on the stack (peephole) *)
+let fused_for   = make "fused-for"   "caml_O_FUSEDFOR"   false
 (* A routine for each type of sort and kind of array (Array.sort_int...),
    always: it has priority over small_sort *)
 let fast_sort   = make "fast-sort"   "caml_O_FASTSORT"   true
@@ -58,11 +61,12 @@ let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
    between the registers and the stack (they are adjacent in the zero page) *)
 let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
 
-let all = [fast_path; direct_call; fused_instr; kdiv_smint; fast_sort;
-           small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
+let all = [fast_path; direct_call; fused_instr; kdiv_smint; fused_for;
+           fast_sort; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
-let time = [fast_path; direct_call; fused_instr; kdiv_smint; fast_sort]
+let time = [fast_path; direct_call; fused_instr; kdiv_smint; fused_for;
+            fast_sort]
 let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off

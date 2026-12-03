@@ -1059,6 +1059,94 @@ temp = TMP                                      ;zero-page byte used by divide.a
         +caml_sm_store
 }
 
+;; FORUP p, FORDN p (opcodes $e0, $e1; -O fused-for): the end of a for loop, with the
+;; stack [limit; i; ...]: i := i + 1 (- 1 for FORDN) in place, and jump to p if
+;; the old i <> limit. ACCU is not used (it is dead: the peephole checks it); Y = 0
+;; at the entry and at the exit, as for every instruction.
+!macro caml_for_inc .dn {                       ;i := i +- 1, at (SP) + 2; Y = 2 -> 0
+  !if caml_BE = 0 {
+        LDA (SP), Y
+    !if .dn = 0 {
+        CLC
+        ADC # 2
+        STA (SP), Y
+        BCC +
+        INY
+        LDA (SP), Y
+        ADC # 0
+        STA (SP), Y
+    } else {
+        SEC
+        SBC # 2
+        STA (SP), Y
+        BCS +
+        INY
+        LDA (SP), Y
+        SBC # 0
+        STA (SP), Y
+    }
+  } else {
+        INY                                     ;byte 1 (the low one)
+        LDA (SP), Y
+    !if .dn = 0 {
+        CLC
+        ADC # 1
+        STA (SP), Y
+        BCC +
+        DEY
+        LDA (SP), Y
+        ADC # 1                                 ;+ carry: byte 0 + 2
+        STA (SP), Y
+    } else {
+        SEC
+        SBC # 1
+        STA (SP), Y
+        BCS +
+        DEY
+        LDA (SP), Y
+        SBC # 1                                 ;- 1 - borrow: byte 0 - 2
+        STA (SP), Y
+    }
+  }
++       LDY # 0                                 ;{Y = 0}
+}
+!macro caml_for .dn, .p {
+  !if caml_BE = 0 {
+        LDY # 2
+        LDA (SP), Y                             ;i, low byte
+        LDY # 0
+        CMP (SP), Y                             ;= the limit?
+        BNE .go
+        LDY # 3
+        LDA (SP), Y
+        LDY # 1
+        CMP (SP), Y
+        BEQ .stop
+  } else {
+        LDY # 3
+        LDA (SP), Y                             ;i, byte 1
+        LDY # 1
+        CMP (SP), Y
+        BNE .go
+        LDY # 2
+        LDA (SP), Y
+        LDY # 0
+        CMP (SP), Y
+        BEQ .stop
+  }
+.go     LDY # 2
+        +caml_for_inc .dn
+        JMP .p
+.stop   LDY # 2
+        +caml_for_inc .dn
+}
+!macro  ie0 .p {                                ;FORUP
+        +caml_for 0, .p
+}
+!macro  ie1 .p {                                ;FORDN
+        +caml_for 1, .p
+}
+
 ;; Fused compare-and-branch. A compare followed by BRANCHIF or BRANCHIFNOT
 ;; leaves a boolean in ACCU, and the code that follows may read it; the fused
 ;; instruction jumps if the relation holds, and its .mode says where ACCU must

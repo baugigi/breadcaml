@@ -19,7 +19,7 @@
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]fast-path | [no-]direct-call |
-             [no-]fused-instr | [no-]kdiv-smint | [no-]fast-sort |
+             [no-]fused-instr | [no-]kdiv-smint | [no-]fused-for | [no-]fast-sort |
              [no-]small-sort |
              [no-]cmn-growstk | [no-]cmn-stk2blk | [no-]cmn-frame]...
 *)
@@ -153,6 +153,8 @@ let speclist = Arg.(
        ^+ "               instructions that use them (not for bcamlc);"
        ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 2..32"
        ^+ "               done inline (not for bcamlc);"
+       ^+ "  fused-for    the end of each for loop in one instruction, that"
+       ^+ "               works in place on the stack (not for bcamlc);"
        ^+ "  fast-sort    a routine of its own for each sort"
        ^+ "               (Array.sort_int, Bytes.sort...);"
        ^+ "  small-sort   the same routines, but only if the program is"

@@ -416,6 +416,37 @@ let kdiv_sites prim code is_pointed =
   done;
   List.rev !sites
 
+(* FOR LOOPS (-O fused-for).  The end of the loop  for i = a to b | downto
+   is always (the stack is [b; i; ...], i the counter):
+     ACC1; PUSH; OFFSETINT d; ASSIGN 2; ACC1; NEQ; BRANCHIF loop   (d = +1|-1)
+   that is: i <- i + d in place, and jump if the old i <> b.  It becomes
+   FORUP p | FORDN p (opcodes 0xE0, 0xE1), that works directly on the stack
+   without touching ACCU.  The loop is followed by the load of unit, so ACCU is dead
+   at the exit; at the start of the loop it must be dead too, as the
+   original sequence leaves the boolean in it. *)
+let opc_forup = 0xE0 and opc_fordn = 0xE1
+
+let for_sites code is_pointed =
+  let n = Array.length code in
+  let sites = ref [] in
+  let loop_dead p =
+    let p = if p < n && code.(p) = CHECK_SIGNALS then p + 1 else p in
+    dead code p 0 in
+  for i = 0 to n - 8 do
+    match code.(i), code.(i + 1), code.(i + 2), code.(i + 3),
+          code.(i + 4), code.(i + 5), code.(i + 6) with
+    | ACC1, PUSH, OFFSETINT d, ASSIGN 2, ACC1, NEQ, BRANCHIF p
+      when (d = 1 || d = -1)
+        && not (is_pointed (i + 1) || is_pointed (i + 2) || is_pointed (i + 3)
+                || is_pointed (i + 4) || is_pointed (i + 5)
+                || is_pointed (i + 6))
+        && dead code (i + 7) 0
+        && loop_dead p ->
+      sites := (i, d = 1, p) :: !sites
+    | _ -> ()
+  done;
+  List.rev !sites
+
 (* [dropped.(p)] is true iif every call of the primitive p is replaced *)
 let dropped_prims code prim =
   let calls = Array.make (Array.length prim) 0 in
@@ -459,4 +490,10 @@ let optimize ~prim code is_pointed =
           | Some r -> Hashtbl.replace repl a r
           | None -> ()) code
   end;
+  if Optim.fused_for.on then
+    List.iter (fun (i, up, p) ->
+        Hashtbl.replace repl i ((if up then opc_forup else opc_fordn), [Ptr p]);
+        for a = i + 1 to i + 6 do
+          Hashtbl.remove repl a; Hashtbl.replace removed a ()
+        done) (for_sites code is_pointed);
   { repl; removed; targets }
