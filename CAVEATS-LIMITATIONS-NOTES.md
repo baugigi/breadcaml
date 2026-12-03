@@ -87,6 +87,17 @@
   with the routines of `divide.asm` (several times faster than the generic
   division, a few bytes larger each).
 
+* **OPTIMIZATION FLAGS (`-O`):**
+  each optimization has its own flag: `-O <flag>` enables it, `-O no-<flag>`
+  disables it, and the options are processed in order. `-O time` and
+  `-O size` are two sets of flags, and only the flags that exist for the
+  compiler are kept. `bcamlopt` (default `-O time`) has `fast-path`,
+  `direct-call`, `fused-instr`, `kdiv-smint`, `fused-for` and `fast-sort`
+  in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
+  and `cmn-frame` in `-O size`. `bcamlc` (default `-O size`) has only
+  `fast-sort` (`-O time`), and `small-sort` and `cmn-stk2blk` (`-O size`).
+  `bcamlc -help` and `bcamlopt -help` list the flags of each compiler.
+
 * **INTEGER LAYOUT:**
   by default an `int` is stored as `2n+1` in little endian. Configuring
   BreadCaml with `./configure --big-endian` selects the

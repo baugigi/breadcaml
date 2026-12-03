@@ -16,10 +16,13 @@
    ACME symbol [symbol] (to 1) at the top of the assembly file written by
    Export; the compiler passes (Peephole) read the flag directly.
 
-   -O time is the set of all the flags (those that apply); -O size is the set of the
-   optimizations that never enlarge a program.  The options are processed in
-   order, so that "-O time -O no-direct-call" is every optimization but the
-   direct calls.  The default is -O time for bcamlopt and -O size for bcamlc. *)
+   -O time is the set of the speed optimizations (all but small-sort and the
+   cmn-* ones); -O size is the set of the optimizations that never enlarge a
+   program.  Only the flags that apply to the compiler stay on: with bcamlc
+   (bytecode) -O time is fast-sort, -O size is small-sort and cmn-stk2blk.
+   The options are processed in order, so that "-O time -O no-direct-call" is
+   every optimization of the time set but the direct calls.  The default is
+   -O time for bcamlopt and -O size for bcamlc. *)
 
 type flag = {
   name : string;          (* argument of -O (with the "no-" prefix: off) *)

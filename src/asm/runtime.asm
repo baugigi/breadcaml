@@ -464,7 +464,7 @@ caml_ENTERCLOS
 }
 
 ;;
-;; BEGIN 'bcamlopt -otime' SECTION
+;; BEGIN 'bcamlopt -O direct-call' SECTION
 ;;
         
 ;; DIRECT CALLS. The callee is statically known and its arity equals n:
@@ -553,7 +553,7 @@ caml_APPTRMD    !ifdef caml_gen_APPTRMD { +caml_apptrmd_body 0 }
 caml_APPTRMG    !ifdef caml_gen_APPTRMG { +caml_apptrmd_body 1 }
 
 ;;
-;; END 'bcamlopt -otime' SECTION
+;; END 'bcamlopt -O direct-call' SECTION
 ;;
 
 caml_APPTRMN

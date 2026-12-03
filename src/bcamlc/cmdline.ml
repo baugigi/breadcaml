@@ -18,10 +18,11 @@
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
             [-gc mark_and_compact | stop_and_copy]
-            [-O time | size | [no-]fast-path | [no-]direct-call |
-             [no-]fused-instr | [no-]kdiv-smint | [no-]fused-for | [no-]fast-sort |
-             [no-]small-sort |
-             [no-]cmn-growstk | [no-]cmn-stk2blk | [no-]cmn-frame]...
+            [-O time | size | [no-]OPT]...
+   OPT for bcamlopt: fast-path | direct-call | fused-instr | kdiv-smint |
+            fused-for | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
+            cmn-frame
+   OPT for bcamlc: fast-sort | small-sort | cmn-stk2blk
 *)
 
 (* The type for the result of command line parsing *)
@@ -117,6 +118,52 @@ let set_once o r v =
 
 (* (key * spec * doc) list for Arg.align and Arg.parse *)
 let (^+) s1 s2 = s1 ^ "\n" ^ String.make 17 ' ' ^ s2
+(* The help of -O: each compiler lists only its own optimizations *)
+let o_help =
+  "<opt>"
+  ^ " Enable the optimization <opt>, or disable it if it begins with"
+  ^+ "'no-'; repeatable, processed in order. <opt> is one of:"
+  ^+ (match compiler with
+      | Native ->
+        "  fast-path    speed-oriented routines in the runtime;"
+        ^+ "  direct-call  direct calls to functions known at compile time;"
+        ^+ "  fused-instr  fusion of constant operands and compares into the"
+        ^+ "               instructions that use them;"
+        ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 2..32"
+        ^+ "               done inline;"
+        ^+ "  fused-for    the end of each for loop in one instruction, that"
+        ^+ "               works in place on the stack;"
+        ^+ "  fast-sort    a routine of its own for each sort"
+        ^+ "               (Array.sort_int, Bytes.sort...);"
+        ^+ "  small-sort   the same routines, but only if the program is"
+        ^+ "               smaller than with the engine shared by the sorts"
+        ^+ "               (fast-sort has priority over it);"
+        ^+ "  cmn-growstk  one copy of the code that grows the stack:"
+        ^+ "               smaller, slower;"
+        ^+ "  cmn-stk2blk  one copy of the code that moves words from the"
+        ^+ "               stack into a block (closures, blocks): smaller,"
+        ^+ "               slower;"
+        ^+ "  cmn-frame    loops for the return and trap frames: smaller,"
+        ^+ "               slower;"
+        ^+ "  time         the speed optimizations: fast-path, direct-call,"
+        ^+ "               fused-instr, kdiv-smint, fused-for, fast-sort"
+        ^+ "               (default);"
+        ^+ "  size         those that never enlarge the program:"
+        ^+ "               fused-instr, small-sort, cmn-growstk, cmn-stk2blk,"
+        ^+ "               cmn-frame."
+      | Bytecode ->
+        "  fast-sort    a routine of its own for each sort"
+        ^+ "               (Array.sort_int, Bytes.sort...);"
+        ^+ "  small-sort   the same routines, but only if the program is"
+        ^+ "               smaller than with the engine shared by the sorts"
+        ^+ "               (fast-sort has priority over it);"
+        ^+ "  cmn-stk2blk  one copy of the code that moves words from the"
+        ^+ "               stack into a block (closures, blocks): smaller,"
+        ^+ "               slower;"
+        ^+ "  time         the speed optimizations: fast-sort;"
+        ^+ "  size         those that never enlarge the program: small-sort,"
+        ^+ "               cmn-stk2blk (default).")
+
 let speclist = Arg.(
     [("-o", String (set_once "-o" o_arg),
       "<outfile>"
@@ -141,39 +188,7 @@ let speclist = Arg.(
       "<dbfile>"
       ^ " Set the pathname for the BreadCaml preprocessor database;"
       ^+ "default: <outfile> with its extension replaced by '.db'.")]
-    @[("-O", String (fun s -> o_args := s :: !o_args),
-       "<opt>"
-       ^ " Enable the optimization <opt>, or disable it if it begins with"
-       ^+ "'no-'; repeatable, processed in order. <opt> is one of:"
-       ^+ "  fast-path    speed-oriented routines in the runtime"
-       ^+ "               (not for bcamlc);"
-       ^+ "  direct-call  direct calls to functions known at compile time"
-       ^+ "               (not for bcamlc);"
-       ^+ "  fused-instr  fusion of constant operands and compares into the"
-       ^+ "               instructions that use them (not for bcamlc);"
-       ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 2..32"
-       ^+ "               done inline (not for bcamlc);"
-       ^+ "  fused-for    the end of each for loop in one instruction, that"
-       ^+ "               works in place on the stack (not for bcamlc);"
-       ^+ "  fast-sort    a routine of its own for each sort"
-       ^+ "               (Array.sort_int, Bytes.sort...);"
-       ^+ "  small-sort   the same routines, but only if the program is"
-       ^+ "               smaller than with the engine shared by the sorts"
-       ^+ "               (fast-sort has priority over it);"
-       ^+ "  cmn-growstk  one copy of the code that grows the stack"
-       ^+ "               (not for bcamlc): smaller, slower;"
-       ^+ "  cmn-stk2blk  one copy of the code that moves words from the"
-       ^+ "               stack into a block (closures, blocks): smaller,"
-       ^+ "               slower;"
-       ^+ "  cmn-frame    loops for the return and trap frames"
-       ^+ "               (not for bcamlc): smaller, slower;"
-       ^+ "  time         the speed optimizations: all but small-sort and"
-       ^+ "               the cmn-* ones"
-       ^+ "               (default for bcamlopt);"
-       ^+ "  size         those that never enlarge the program:"
-       ^+ "               fused-instr, small-sort, cmn-growstk, cmn-stk2blk,"
-       ^+ "               cmn-frame"
-       ^+ "               (default for bcamlc).")]
+    @[("-O", String (fun s -> o_args := s :: !o_args), o_help)]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
       ("-keep-asm", Set keep_asm,
