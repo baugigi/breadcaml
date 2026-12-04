@@ -219,8 +219,7 @@
   (so a primitive must never adjust `SP` to drop its own arguments).
 
 * **PROGRAM TERMINATION:**
-  there is no operating system to return to: `exit n` ends the
-  program and returns to BASIC, leaving `n` (sign-extended to 16
+  `exit n` ends the program and returns to the BASIC prompt, leaving `n` (sign-extended to 16
   bits) in the SYS register storage area, i.e. in `PEEK(780)` (low
   byte) and `PEEK(781)` (high byte); normal termination leaves `0`.  
   Functions registered with `at_exit` are run by `exit` and at normal

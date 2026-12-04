@@ -786,7 +786,7 @@ let input_line (ic : in_channel) =
     loop (bytes_create 16) 0
   end
 
-(* Program termination.  There is no operating system to return to, but BASIC
+(* Program termination.  [exit] returns to the BASIC prompt, and BASIC
    can read the exit code (16 bits) in PEEK(780) (low byte) and PEEK(781)
    (high byte) after the SYS call.
    [at_exit] functions are run by [exit] and, through Std_exit, when the
