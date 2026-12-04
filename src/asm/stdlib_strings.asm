@@ -82,7 +82,6 @@ caml_create_bytes = caml_create_string
 caml_create_string
         ;; ACCU = length
         ;; alloc a new block for a string of given length (max 509)
-  !if caml_BE = 0 {
         LDA ACCU
         STA TMP
         LDA ACCU + 1                    ;load >length
@@ -91,15 +90,6 @@ caml_create_string
         LSR
         BNE +++                         ;A>0 => len > max, raise exn.
         ROR TMP                         ;TMP :=  Int_val(lenght) / 2
-  } else {
-        LDA ACCU
-        LSR                             ;A := >Int_val(length)
-        LSR                             ;A>0 => len > max, raise exn.
-        BNE +++
-        LDA ACCU + 1                    ;length, low byte
-        ROR                             ;A := Int_val(lenght) / 2
-        STA TMP
-  }
         PHP                             ;save carry (remainder)
         LDX TMP                         ;X := block size, in words
         INX                             ;take into account Ocaml padding
@@ -134,7 +124,6 @@ caml_ml_string_length
         ;; ACCU = string
         ;; return the string length (0 to 509)
         JSR caml_string_length_yx       ;TMP, TMP + 1 := len
-  !if caml_BE = 0 {
         TYA
         SEC
         ROL
@@ -142,13 +131,6 @@ caml_ml_string_length
         TXA
         ROL
         STA ACCU + 1                    ;ACCU := Val_int(len)
-  } else {
-        STY ACCU + 1
-        TXA
-        ASL
-        ORA # 1
-        STA ACCU                        ;ACCU := Val_int(len)
-  }
         LDY # 0
         RTS
 }
@@ -162,7 +144,6 @@ caml_string_get
         ;; return string[index]
         JSR caml_string_index_y
         LDA (ACCU),Y                    ;get char
-  !if caml_BE = 0 {
         SEC
         ROL
         STA ACCU
@@ -170,12 +151,6 @@ caml_string_get
         TAY                             ;.Y := 0
         ROL
         STA ACCU + 1                    ;ACCU := Val_char(char)
-  } else {
-        STA ACCU + 1
-        LDA # 1
-        STA ACCU                        ;ACCU := Val_char(char) = [1][char]
-        LDY # 0
-  }
         RTS
 }
 
@@ -189,17 +164,12 @@ caml_string_set
 ;       TMP                             ; used by caml_string_index_y
 ;       TMP + 1                         ; used by caml_string_index_y
 @CHAR   = TMP + 2
-  !if caml_BE = 0 {
         LDY # 3
         LDA (SP),Y                      ; get newval, hi
         DEY
         LSR
         LDA (SP),Y                      ; get newval, lo
         ROR
-  } else {
-        LDY # 3
-        LDA (SP),Y                      ; get newval, char_val
-  }
         STA @CHAR                       ; save char_val(newval)
         JSR caml_string_index_y         ; Y := index
         LDA @CHAR
@@ -221,7 +191,6 @@ caml_fill_string
         ;; (unsafe, args are checked in Bytes module)
 
         ;; TMP + 1 <- int_val(num)
-  !if caml_BE = 0 {
         LDY # 3
         LDA (SP),Y
         LSR
@@ -229,20 +198,11 @@ caml_fill_string
         DEY
         LDA (SP),Y
         ROR
-  } else {
-        LDY # 2
-        LDA (SP),Y
-        LSR
-        STA TMP + 1
-        INY
-        LDA (SP),Y
-  }
         BNE +
         CMP TMP + 1
         BEQ ++                          ;num = 0, nothing to do
 +       STA TMP
         ;; ACCU <- ACCU + int_val(pos)
-  !if caml_BE = 0 {
         DEY
         LDA (SP),Y
         LSR
@@ -250,14 +210,6 @@ caml_fill_string
         DEY
         LDA (SP),Y
         ROR
-  } else {
-        LDY # 0
-        LDA (SP),Y
-        LSR
-        TAX
-        INY
-        LDA (SP),Y
-  }
         CLC
         ADC ACCU
         STA ACCU
@@ -265,17 +217,12 @@ caml_fill_string
         ADC ACCU + 1
         STA ACCU + 1
         ;; A <- int_val(char)
-  !if caml_BE = 0 {
         LDY # 5
         LDA (SP),Y
         LSR
         DEY
         LDA (SP),Y
         ROR
-  } else {
-        LDY # 5
-        LDA (SP),Y
-  }
         ;; start substitution
         LDY # 0
         LDX TMP
@@ -309,7 +256,6 @@ caml_blit_string
 @FROM   = TMP
 @TO     = TMP + 2
 @SIZE   = TMP + 4
-  !if caml_BE = 0 {
         LDY # 7
         LDA (SP),Y                      ; >len
         LSR
@@ -327,23 +273,6 @@ caml_blit_string
         ROR
         STA @TO                         ; TO := <int_val(dofs)
         DEY
-  } else {
-        LDY # 6
-        LDA (SP),Y                      ; 1st byte of len
-        LSR
-        STA @SIZE + 1                   ; SIZE + 1 := >int_val(len)
-        INY
-        LDA (SP),Y                      ; 2nd byte of len
-        STA @SIZE                       ; SIZE := <int_val(len)
-        LDY # 4
-        LDA (SP),Y                      ; 1st byte of dofs
-        LSR
-        STA @TO + 1                     ; TO := >int_val(dofs)
-        INY
-        LDA (SP),Y                      ; 2nd byte of dofs
-        STA @TO                         ; TO := <int_val(dofs)
-        LDY # 3
-  }
         LDA (SP),Y                      ; >dst
         TAX
         DEY
@@ -354,7 +283,6 @@ caml_blit_string
         TXA
         ADC @TO + 1
         STA @TO + 1                     ; TO + 1:= >(dst+int_val(dofs))
-  !if caml_BE = 0 {
         DEY
         LDA (SP),Y                      ; >sofs
         LSR
@@ -362,14 +290,6 @@ caml_blit_string
         DEY
         LDA (SP),Y                      ; <soft
         ROR
-  } else {
-        LDY # 0
-        LDA (SP),Y                      ; 1st byte of sofs
-        LSR
-        TAX
-        INY
-        LDA (SP),Y                      ; 2nd byte of sofs
-  }
         CLC
         ADC ACCU
         STA @FROM                       ; FROM := <(src + int_val(sofs))
@@ -497,7 +417,6 @@ caml_nonstd_string_of_int
         LDA # String_tag                ;Max len is 4 words:
         LDX # 4                         ;|'-','1'|'6','3'|'8','3'|\0,\1|
         JSR caml_alloc                  ;Allocate string, addr in BLK
-  !if caml_BE = 0 {
         BIT ACCU + 1
         BPL +
         SEC                             ;If value is negative,
@@ -512,28 +431,6 @@ caml_nonstd_string_of_int
         INY
 +       LSR ACCU + 1                    ;Get rid of trailing 1
         ROR ACCU
-  } else {
-        LDA ACCU                        ;ACCU := the plain 16 bit value n
-        CMP # $80                       ; (the bytes of the integer are in
-        ROR                             ;  ACCU+1: low, ACCU: high << 1 | 1;
-        TAX                             ;  no GC can occur from here on)
-        LDA ACCU + 1
-        STA ACCU
-        STX ACCU + 1
-        BIT ACCU + 1
-        BPL +
-        SEC                             ;If value is negative,
-        TYA                             ; negate it
-        SBC ACCU
-        STA ACCU
-        TYA
-        SBC ACCU + 1
-        STA ACCU + 1
-        LDA # '-'                       ; and put a '-' into the string
-        STA (BLK),Y
-        INY
-+
-  }
         LDA # '0'                       ;Set SKIPZ flag to '0' (=ignore
         STA @SKIPZ                      ; all initial zeroes)
         LDX # 3                         ;For X := 3 downto 0
@@ -795,7 +692,6 @@ caml_string_index_y
         ;; raise Invalid_argument if not 0<=index<length(string).
         ;; On exit: Y = low byte of index (NOT 0), ACCU+1 is incremented if
         ;; index >= 256 (the caller must undo it), X is destroyed.
-  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y                      ;get ARGh
         LSR                             ;Int_val(ARGh)
@@ -804,15 +700,6 @@ caml_string_index_y
         LDA (SP),Y                      ;get ARGl
         ROR                             ;Int_val(ARGl)
         STA TMP                         ;save
-  } else {
-        LDY # 1
-        LDA (SP),Y                      ;get ARGl = Int_val(ARGl)
-        STA TMP                         ;save
-        DEY
-        LDA (SP),Y                      ;get ARGh
-        LSR                             ;Int_val(ARGh)
-        STA TMP + 1                     ;save
-  }
         JSR caml_string_length_yx       ;get string length in .Y.X
         CPX TMP + 1                     ;compare hi bytes
         BCC ++                          ;.X < ARGh: error

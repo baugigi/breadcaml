@@ -25,15 +25,10 @@ caml_alloc_dummy_function = caml_alloc_dummy
         ;; allocate a dummy block for a recursive value (or function)
         ;; ACCU = size, (SP[0] = function arity, ignored)
 caml_alloc_dummy
-  !if caml_BE = 0 {
         LSR ACCU + 1
         LDA ACCU
         ROR
         BNE +                           ; size = 0
-  } else {
-        LDA ACCU + 1                    ;size (< 256)
-        BNE +                           ; size = 0
-  }
         JMP caml_mkatom0
         ;; allocate block
 +       TAX
@@ -48,27 +43,15 @@ caml_alloc_dummy
         ;; ACCU = no. of floats
 caml_alloc_dummy_float
         ;; ignore ACCU + 1, as 0 <= no. of floats <= 85
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         BNE +                           ; Atom(0)
-  } else {
-        LDA ACCU + 1
-        BNE +                           ; Atom(0)
-  }
         JMP caml_mkatom0
         ;; X <- no. of floats * Double_wosize
-  !if caml_BE = 0 {
 +       CLC
         ADC ACCU
         TAX
         DEX
-  } else {
-+       ASL                             ;A := 2n
-        CLC
-        ADC ACCU + 1                    ;X := 3n
-        TAX
-  }
         ;; allocate block
         TYA                             ; A = Y = 0
         JSR caml_alloc

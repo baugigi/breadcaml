@@ -33,17 +33,12 @@
 !zone caml_C64_KN {
 
 !macro caml_kn_a8 {                     ;A := low 8 bits of Int_val(ACCU)
-  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
-  } else {
-        LDA ACCU + 1
-  }
 }
 !macro caml_kn_s8 .n {                  ;A := low 8 bits of Int_val(SP[.n])  {Y = 0}
-  !if caml_BE = 0 {
         LDY # .n * 2 + 1
         LDA (SP),Y
         LSR
@@ -51,26 +46,14 @@
         LDA (SP),Y
         ROR
         LDY # 0
-  } else {
-        LDY # .n * 2 + 1
-        LDA (SP),Y
-        LDY # 0
-  }
 }
 !macro caml_kn_ret8 {                   ;ACCU := Val_int(A)
-  !if caml_BE = 0 {
         LDY # 0
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1
-  } else {
-        LDY # 0
-        STA ACCU + 1
-        LDA # 1
-        STA ACCU
-  }
 }
 !macro caml_kn_ret_err {                ;after a Kernal call: Val_int(C ? A : 0)
         BCS +

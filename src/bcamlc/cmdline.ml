@@ -214,12 +214,6 @@ let rec dyn_add_ocamlc_opts i accu =
       dyn_add_ocamlc_opts (succ i) ((opt, Arg.Unit (add opt), "") :: accu)
     | _ -> dyn_add_ocamlc_opts (succ i) accu
 
-(* [contains sub s]: sub is a substring of s *)
-let contains sub s =
-  let n = String.length sub and m = String.length s in
-  let rec at i = i + n <= m && (String.sub s i n = sub || at (i + 1)) in
-  at 0
-
 (* Check all arguments according to a checklist *)
 let check_args () =
   let missing = List.filter (fun f -> not (Sys.file_exists f)) !input_files in
@@ -246,9 +240,6 @@ let check_args () =
        "the argument to the -gc option is invalid.");
       (0x1000 <= !mem_arg && !mem_arg < 0xD000,
        "the argument to the -mem option is out of range.");
-      (not (List.exists (contains "caml_BE") !acme_opts),
-       "caml_BE cannot be set here: the layout of the integers is chosen when \
-        BreadCaml is configured (./configure --big-endian).");
       (!compile_only ==> not !asm,
        ".asm files are not allowed with the -c option.");
       (!compile_only ==> not !cmo,
@@ -300,7 +291,6 @@ let parse () =
       let acme_cmdline =
         Filename.quote Config.acme
         ^ " -Dcaml_gc_" ^ !gc_arg ^ "=1"
-        ^ " -Dcaml_BE=" ^ (if Config.int_big_endian then "1" else "0")
         ^ (if compiler = Bytecode      then " -Dcaml_INTERP=1"  else "")
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
         ^ (if !verbose                 then " -v9"              else "")

@@ -98,14 +98,6 @@
   `fast-sort` (`-O time`), and `small-sort` and `cmn-stk2blk` (`-O size`).
   `bcamlc -help` and `bcamlopt -help` list the flags of each compiler.
 
-* **INTEGER LAYOUT:**
-  by default an `int` is stored as `2n+1` in little endian. Configuring
-  BreadCaml with `./configure --big-endian` selects the
-  alternative layout where the low byte is `n` bits 7..0 and the high one is
-  `n` bits 14..8 followed by the tag bit: it makes `Smallint`, chars, booleans
-  and multiplications faster, and `/`, `mod` and shifts slightly slower; overall
-  the speed is about the same, so it is not the default.
-
 * **VARIANTS:**
   each  variant type  may  have at  most  `246` non-constant  and
   `32768` constant constructors.

@@ -22,8 +22,5 @@ let post_code_includes = ["runtime.asm"; "memory_mc.asm"; "memory_sc.asm";
                           "stdlib.asm"]
 let trailer_includes   = ["showmem.asm"]
 
-(* int_big_endian, the layout of the integers (configure --big-endian), is
-   generated below and passed to the assembler as caml_BE *)
-
 (* Auto-generated lines below this point *)
 

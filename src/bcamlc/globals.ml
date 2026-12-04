@@ -129,10 +129,7 @@ let rec add_global value globals = match value with
   | Int n ->
     fail_if (n < -0x4000 || n > 0x7FFF) "Integer out of range";
     let v = (n lsl 1) lor 1 in
-    let bytes =
-      if Config.int_big_endian
-      then [| 0xFF land (v lsr 8) lor 1; 0xFF land (n land 0xFF) |]
-      else [| 0xFF land v; 0xFF land (v lsr 8) |] in
+    let bytes = [| 0xFF land v; 0xFF land (v lsr 8) |] in
     globals
     |> add_item_to_table (Bytes bytes)
   | Int32 n ->

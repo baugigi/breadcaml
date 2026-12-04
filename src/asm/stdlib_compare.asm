@@ -37,7 +37,6 @@
 
 !ifdef caml_PRIM__caml_int_compare {
 caml_int_compare
-  !if caml_BE = 0 {
         LDA ACCU + 1
         SEC
         INY
@@ -56,26 +55,6 @@ caml_int_compare
 @y0_p1  DEY
         BEQ caml_return_one     	;BEQ=JMP
 @y0_m1  DEY
-  } else {                              ;1st byte (signed) then 2nd byte
-        LDA ACCU
-        SEC
-        SBC (SP),Y
-        BVC +
-        BPL @m1
-        BMI @p1
-+       BMI @m1
-        BNE @p1
-        INY
-        LDA ACCU + 1
-        CMP (SP),Y
-        BCC @y1_m1
-        BNE @y1_p1
-        DEY
-        BEQ caml_return_zero            ;BEQ=JMP
-@y1_p1  DEY
-@p1     JMP caml_return_one
-@y1_m1  DEY
-  }
 @m1	LDA # -1
         STA ACCU
         STA ACCU + 1
@@ -172,15 +151,9 @@ caml_bytes_compare = caml_string_compare
 
 !ifdef  caml_AUX__caml_return_true {
 caml_return_true
-  !if caml_BE = 0 {
         STY ACCU + 1
         LDA # <Val_true
         STA ACCU
-  } else {
-        LDA # 1
-        STA ACCU
-        STA ACCU + 1
-  }
         RTS
 }
 
@@ -385,20 +358,11 @@ caml_compare_val
         STA .V2 + 1
 .loop   LDY # 0
         STY .CMP
-  !if caml_BE = 0 {
         LDA .V1 + 1
         LDX .V1
         CPX .V2
         BEQ .eq_tst
         SBC .V2 + 1
-  } else {                              ;ints: the 2nd byte is the least sign.
-        LDA .V1 + 1
-        CMP .V2 + 1
-        BEQ .eq_tst
-        LDX .V1                         ;X := 1st byte (see .int_or_block)
-        LDA .V1
-        SBC .V2
-  }
 .neq    BVC +                           ;(signed) v1<v2 iif V xor N = 1
         EOR # $80
 +       BMI +
@@ -407,13 +371,7 @@ caml_compare_val
 +       DEC .CMP                        ;v1 < v2 => CMP := -1
         BNE .int_or_block               ;bne=jmp
 .eq_tst
-  !if caml_BE = 0 {
         SBC .V2 + 1
-  } else {
-        LDX .V1
-        LDA .V1
-        SBC .V2
-  }
         BNE .neq
         CMP .COMPARE                    ;v1==v2; called by caml_compare?
         BEQ .int_or_block               ;no: go deep, maybe raise exn :(
@@ -787,15 +745,11 @@ caml_compare_val_custom_tag
         BCC +
         INC SP + 1
 +       LDY # 0
-  !if caml_BE = 0 {
         LDA ACCU + 1                    ;Val_int(-1) = $FFFF: A = $FF, N = 1
         BNE +
         LDA ACCU                        ;Val_int(0) = 1, Val_int(1) = 3
         LSR                             ; => A = 0 or 1, status set by LSR
 +
-  } else {
-        LDA ACCU + 1                    ;[1][$FF] = -1, [1][0] = 0, [1][1] = 1
-  }
         RTS
 }
 

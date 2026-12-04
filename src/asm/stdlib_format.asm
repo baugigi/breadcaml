@@ -31,7 +31,6 @@
 !ifdef caml_PRIM__caml_nonstd_fmt_hex {
 caml_nonstd_fmt_hex
 @VAL    = TMP                           ;(16 bit) value still to convert
-  !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y                      ;n, hi byte
         LSR                             ;drop the tag bit:
@@ -42,16 +41,6 @@ caml_nonstd_fmt_hex
         STA @VAL
         LDA ACCU                        ;low byte of the tagged flags
         LSR                             ;A := flags
-  } else {
-        LDY # 0
-        LDA (SP),Y                      ;n, 1st byte
-        LSR                             ;drop the tag bit:
-        STA @VAL + 1                    ; VAL := n & $7FFF
-        INY
-        LDA (SP),Y
-        STA @VAL
-        LDA ACCU + 1                    ;A := flags
-  }
         BNE @hex
         LDA # 3                         ;octal: 3 bits per digit
         STA @bits
@@ -111,14 +100,9 @@ caml_nonstd_fmt_float
         INY
         LDA (SP),Y
         STA caml_float_loadFAC__addr + 1
-  !if caml_BE = 0 {
         LDA ACCU
         LSR                             ;prec
         JSR caml_fmt_float_0100
-  } else {
-        LDA ACCU + 1                    ;prec
-        JSR caml_fmt_float_0100
-  }
         JMP caml_string_from_0100
 }
 
@@ -237,7 +221,6 @@ caml_fmt_float_0100
 ;;   The flag '+' or ' ' is put before the numbers which do not begin with '-'.
 !ifdef caml_PRIM__caml_nonstd_fmt_float_conv {
 caml_nonstd_fmt_float_conv
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         STA @flag
@@ -257,28 +240,6 @@ caml_nonstd_fmt_float_conv
         BCS @bad                        ;prec > 100
         LSR @p                          ;p := prec
         JMP @go
-  } else {
-        LDA ACCU + 1
-        STA @flag
-        LDY # 1
-        LDA (SP),Y
-        STA @kind
-        LDY # 3
-        LDA (SP),Y                      ;prec, 2nd byte
-        STA @p
-        DEY
-        LDA (SP),Y                      ;1st byte
-        TAX
-        INY                             ;Y := 3
-        TXA
-        BMI @dflt                       ;negative: default precision, 6
-        CMP # 1
-        BNE @bad                        ;prec >= 256
-        LDA @p
-        CMP # 101
-        BCS @bad                        ;prec > 100
-        JMP @go
-  }
 @bad    +caml_raise Invalid_argument, "Printf: precision too large"
 @dflt   LDA # 6
         STA @p
@@ -397,7 +358,6 @@ caml_nonstd_fmt_pad
 @PT     = TMP + 8                       ;padty
 @N      = TMP + 10                      ;characters still to fill
 @D      = TMP + 12                      ;offset of the text in the result
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         STA @PT                         ;Int_val(padty)
@@ -410,18 +370,6 @@ caml_nonstd_fmt_pad
         CMP # $80
         ROR @WD + 1
         ROR @WD                         ;WD := Int_val(width), 16 bits signed
-  } else {
-        LDA ACCU + 1
-        STA @PT                         ;Int_val(padty)
-        LDY # 0
-        LDA (SP),Y
-        CMP # $80
-        ROR
-        STA @WD + 1
-        INY
-        LDA (SP),Y
-        STA @WD                         ;WD := Int_val(width), 16 bits signed
-  }
         BIT @WD + 1
         BPL +
         LDA # 0
@@ -609,20 +557,13 @@ caml_nonstd_fmt_int
 @Z      = TMP + 10                      ;zeros to add
 @W      = TMP + 12                      ;write pointer
 @L      = TMP + 14                      ;length of the result
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         STA @CV
         CMP # 13
-  } else {
-        LDA ACCU + 1
-        STA @CV
-        CMP # 13
-  }
         BCC +
         +caml_raise Invalid_argument, "Printf: unsupported conversion"
 +       LDY # 0
-  !if caml_BE = 0 {
         LDA (SP),Y
         STA @PR
         INY
@@ -640,23 +581,6 @@ caml_nonstd_fmt_int
         CMP # $80
         ROR @V + 1
         ROR @V                          ;V := Int_val(n)
-  } else {
-        LDA (SP),Y
-        CMP # $80
-        ROR
-        STA @PR + 1
-        INY
-        LDA (SP),Y
-        STA @PR                         ;PR := Int_val(prec), 16 bits signed
-        INY
-        LDA (SP),Y
-        CMP # $80
-        ROR
-        STA @V + 1
-        INY
-        LDA (SP),Y
-        STA @V                          ;V := Int_val(n)
-  }
         LDA # 0
         STA @PRE
         STA @MODE

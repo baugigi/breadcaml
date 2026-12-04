@@ -447,25 +447,17 @@
         JMP .p
 }
 !macro  i55 .p {                                ;BRANCHIF p
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         ORA ACCU + 1
-  } else {                                      ;Val_true = [1][1]
-        LDA ACCU + 1
-  }
         BEQ +
         JMP .p
 +
 }
 !macro  i56 .p {                                ;BRANCHIFNOT p
-  !if caml_BE = 0 {
         LDA ACCU
         LSR
         ORA ACCU + 1
-  } else {
-        LDA ACCU + 1
-  }
         BNE +
         JMP .p
 +
@@ -479,8 +471,8 @@
   }
   !if 0 < .n {
         !set    caml_gen_SWITCHI = 1            ;iptrs: pointers are stored in
-        LDA # <(.adr - 1 + caml_BE)             ;ACCU = offset + 1 (BE: the
-        LDX # >(.adr - 1 + caml_BE)             ;offset is in byte 2),
+        LDA # <(.adr - 1)                       ;ACCU = offset + 1,
+        LDX # >(.adr - 1)                       ;
                                                 ;so base address = .adr - 1
         JMP caml_SWITCHI                             ;tab[0]...tab[n-1],
   }
@@ -688,12 +680,11 @@
         BNE -
 }
         ;; BLTINT, BLEINT, BGTINT, BGEINT: branch to .p if n < ACCU, n <= ACCU,
-        ;; n > ACCU, n >= ACCU. In the BE layout the tag is not the least
-        ;; significant bit of the number, so "n <= ACCU" is done as
-        ;; "n - 1 < ACCU" (and "n > ACCU" as "n - 1 >= ACCU")
+        ;; n > ACCU, n >= ACCU. The tag is the least significant bit of
+        ;; the word, so "n <= ACCU" is done by comparing 2n (not 2n + 1) and
+        ;; "n > ACCU" likewise (.nm1 = 1)
 !macro  caml_BRSGN .n, .nm1, .skipN, .p, .name {
         +caml_range -$4000, .n, $3FFF, .name
-  !if caml_BE = 0 {
         +Val_Int ~.v, .n
         !set    caml_gen_CMP_SGN = 1
         !if .nm1 = 0 {
@@ -701,15 +692,6 @@
         } else {
         LDA # $FE & <.v
         }
-  } else {
-        !if .nm1 = 0 {
-        +Val_Int ~.v, .n
-        } else {
-        +Val_Int ~.v, .n - 1
-        }
-        !set    caml_gen_CMP_SGN = 1
-        LDA # <.v
-  }
   !if >.v > 0 {
         LDY # >.v
   }
@@ -722,17 +704,10 @@
         +caml_BRSGN .n, 0, 1, .p, "BLTINT n p: n"
 }
 !macro  i86 .n, .p {                            ;BLEINT n p
-  !if (caml_BE = 1) & (.n = -$4000) {
-        JMP .p
-  } else {
         +caml_BRSGN .n, 1, 1, .p, "BLEINT n p: n"
-  }
 }
 !macro  i87 .n, .p {                            ;BGTINT n p
-  !if (caml_BE = 1) & (.n = -$4000) {
-  } else {
         +caml_BRSGN .n, 1, 0, .p, "BGTINT n p: n"
-  }
 }
 !macro  i88 .n, .p {                            ;BGEINT n p
         +caml_BRSGN .n, 0, 0, .p, "BGEINT n p: n"
@@ -748,7 +723,6 @@
 !macro  i8b .n, .p {                            ;BULTINT n p
         +caml_range -$4000, .n, $7FFF, "BULTINT n p: n"
         +Val_Int ~.v, .n
-  !if caml_BE = 0 {
         LDA # <.v
         CMP ACCU
   !if >.v > 0 {
@@ -758,24 +732,12 @@
   }
         SBC ACCU + 1
         BCS +
-  } else {
-  !if >.v > 0 {
-        LDA # >.v                       ;(the 2nd byte is the least significant)
-  } else {
-        TYA
-  }
-        CMP ACCU + 1
-        LDA # <.v
-        SBC ACCU
-        BCS +
-  }
         JMP .p
 +
 }
 !macro  i8c .n, .p {                            ;BUGEINT n p
         +caml_range -$4000, .n, $7FFF, "BUGEINT n p: n"
         +Val_Int ~.v, .n
-  !if caml_BE = 0 {
         LDA # <.v
         CMP ACCU
   !if >.v > 0 {
@@ -785,17 +747,6 @@
   }
         SBC ACCU + 1
         BCC +
-  } else {
-  !if >.v > 0 {
-        LDA # >.v                       ;(the 2nd byte is the least significant)
-  } else {
-        TYA
-  }
-        CMP ACCU + 1
-        LDA # <.v
-        SBC ACCU
-        BCC +
-  }
         JMP .p
 +
 }
@@ -943,26 +894,18 @@
 ;; division loop. The dividend is in ACCU, the (popped) divisor is not pushed.
 temp = TMP                                      ;zero-page byte used by divide.asm
 !macro caml_sm_load {                           ;A := n of the smallint in ACCU
-  !if caml_BE = 0 {
         LDA ACCU + 1
         LSR
         LDA ACCU
         ROR
-  } else {
-        LDA ACCU + 1
-  }
 }
 !macro caml_sm_store {                          ;ACCU := Val_int(A)
-  !if caml_BE = 0 {
         ASL
         ORA # 1
         STA ACCU
         TYA                             ;A := 0 (Y = 0)
         ROL
         STA ACCU + 1
-  } else {
-        STA ACCU + 1
-  }
 }
 !macro caml_div_k .k {                          ;A := A / k
   !if .k = 2 { +div_by_2
@@ -1064,7 +1007,6 @@ temp = TMP                                      ;zero-page byte used by divide.a
 ;; the old i <> limit. ACCU is not used (it is dead: the peephole checks it); Y = 0
 ;; at the entry and at the exit, as for every instruction.
 !macro caml_for_inc .dn {                       ;i := i +- 1, at (SP) + 2; Y = 2 -> 0
-  !if caml_BE = 0 {
         LDA (SP), Y
     !if .dn = 0 {
         CLC
@@ -1085,33 +1027,9 @@ temp = TMP                                      ;zero-page byte used by divide.a
         SBC # 0
         STA (SP), Y
     }
-  } else {
-        INY                                     ;byte 1 (the low one)
-        LDA (SP), Y
-    !if .dn = 0 {
-        CLC
-        ADC # 1
-        STA (SP), Y
-        BCC +
-        DEY
-        LDA (SP), Y
-        ADC # 1                                 ;+ carry: byte 0 + 2
-        STA (SP), Y
-    } else {
-        SEC
-        SBC # 1
-        STA (SP), Y
-        BCS +
-        DEY
-        LDA (SP), Y
-        SBC # 1                                 ;- 1 - borrow: byte 0 - 2
-        STA (SP), Y
-    }
-  }
 +       LDY # 0                                 ;{Y = 0}
 }
 !macro caml_for .dn, .p {
-  !if caml_BE = 0 {
         LDY # 2
         LDA (SP), Y                             ;i, low byte
         LDY # 0
@@ -1122,18 +1040,6 @@ temp = TMP                                      ;zero-page byte used by divide.a
         LDY # 1
         CMP (SP), Y
         BEQ .stop
-  } else {
-        LDY # 3
-        LDA (SP), Y                             ;i, byte 1
-        LDY # 1
-        CMP (SP), Y
-        BNE .go
-        LDY # 2
-        LDA (SP), Y
-        LDY # 0
-        CMP (SP), Y
-        BEQ .stop
-  }
 .go     LDY # 2
         +caml_for_inc .dn
         JMP .p
@@ -1155,25 +1061,13 @@ temp = TMP                                      ;zero-page byte used by divide.a
 ;;   3: if not taken -> true, 4: if not taken -> false.
 !macro  caml_set_accu .mode, .on {              ;{Y = 0}
   !if .mode = .on {                             ;.on = 1: taken, .on = 3: not taken
-  !if caml_BE = 0 {
         LDA # Val_true
         STA ACCU
         STY ACCU + 1
-  } else {
-        LDA # 1
-        STA ACCU
-        STA ACCU + 1
-  }
   } elif .mode = .on + 1 {
-  !if caml_BE = 0 {
         LDA # Val_false
         STA ACCU
         STY ACCU + 1
-  } else {
-        LDA # 1
-        STA ACCU
-        STY ACCU + 1
-  }
   }
 }
 
@@ -1247,13 +1141,8 @@ temp = TMP                                      ;zero-page byte used by divide.a
 ;; BCLT, BCLE, BCGT, BCGE: signed comparison, shared code in caml_CMP_SGN
 !macro  caml_bcc .nm1, .skipN, .p, .m, .n, .name {
         +caml_range -$4000, .n, $3FFF, .name
-  !if caml_BE = 0 {
         +Val_Int ~.v, .n
         !if .nm1 = 0 { !set .lo = <.v } else { !set .lo = $FE & <.v }
-  } else {
-        !if .nm1 = 0 { +Val_Int ~.v, .n } else { +Val_Int ~.v, .n - 1 }
-        !set .lo = <.v
-  }
         !set    caml_gen_CMP_SGN = 1
         LDA # .lo
   !if >.v > 0 {
@@ -1269,19 +1158,10 @@ temp = TMP                                      ;zero-page byte used by divide.a
         +caml_bcc 0, 1, .p, .m, .n, "BCLT n p m: n"
 }
 !macro  ic3 .n, .p, .m {                        ;BCLE n p m
-  !if (caml_BE = 1) & (.n = -$4000) {           ;always true
-        +caml_set_accu .m, 1
-        JMP .p
-  } else {
         +caml_bcc 1, 1, .p, .m, .n, "BCLE n p m: n"
-  }
 }
 !macro  ic4 .n, .p, .m {                        ;BCGT n p m
-  !if (caml_BE = 1) & (.n = -$4000) {           ;always false
-        +caml_set_accu .m, 3
-  } else {
         +caml_bcc 1, 0, .p, .m, .n, "BCGT n p m: n"
-  }
 }
 !macro  ic5 .n, .p, .m {                        ;BCGE n p m
         +caml_bcc 0, 0, .p, .m, .n, "BCGE n p m: n"
@@ -1770,23 +1650,15 @@ temp = TMP                                      ;zero-page byte used by divide.a
                 !set    caml_gen_ACC6_BLEINT=1
                 !set    caml_gen_BLTLEINT=1
                 !set    caml_gen_CMP_SGN=1
-  !if caml_BE = 0 {
                 !by $86 : !wo 2 * .n, .p        ;Note: 2 * .n, not 2 * .n + 1!
-  } elif .n = -$4000 {                          ;n <= ACCU always true
-                !by $54 : !wo .p                ;BRANCH p
-  } else {                                      ;n <= ACCU <=> n - 1 < ACCU
-                !by $86 : +Val_Int ~.v, .n - 1 : !wo .v, .p
-  } }
+}
 !macro i87 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BGTINT n p: n"
                 !set    caml_gen_ACC7_BGTINT=1
                 !set    caml_gen_BGTGEINT=1
                 !set    caml_gen_CMP_SGN=1
-  !if caml_BE = 0 {
                 !by $87 : !wo 2 * .n, .p        ;Note: 2 * .n, not 2 * .n + 1!
-  } elif .n > -$4000 {                          ;n > ACCU <=> n - 1 >= ACCU
-                !by $87 : +Val_Int ~.v, .n - 1 : !wo .v, .p
-  } }
+}
 !macro i88 .n, .p {
                 +caml_range -$4000, .n, $3FFF, "BGEINT n p: n"
                 !set    caml_gen_ACC_BGEINT=1

@@ -1275,17 +1275,11 @@ caml_VECLEN
             INY                         ;reset Y
             CPX # Double_array_tag      ;float array?
             BEQ @floats
-  !if caml_BE = 0 {
             SEC                         ;  no: ACCU := Val_Int(size)
             ROL
             STA ACCU
             STY ACCU + 1
             ROL ACCU + 1
-  } else {
-            STA ACCU + 1                ;  no: ACCU := Val_Int(size) = [1][size]
-            LDA # 1
-            STA ACCU
-  }
             +caml_NEXT                  ;{Y = 0}
 @floats     STA ACCU                    ;  yes: compute A := A/3
             LSR                         ;    (start of A/3)
@@ -1299,24 +1293,16 @@ caml_VECLEN
             LSR
             ADC ACCU
             ROR
-  !if caml_BE = 0 {
            ;LSR                         ;    (end of A/3)
            ;ASL                         ;    ACCU := Val_Int(size/3)
             ORA # 1                     ;    = 2 * A/3 + 1
             STA ACCU
             STY ACCU + 1
-  } else {
-            LSR                         ;    (end of A/3)
-            STA ACCU + 1                ;    ACCU := [1][size/3]
-            LDA # 1
-            STA ACCU
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 
 caml_GETVEC
 !ifdef caml_gen_GETVEC {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA (SP),Y                  ;Val_Int(index), lo
             STA TMP
             INC SP
@@ -1327,20 +1313,6 @@ caml_GETVEC
             BNE +
             INC SP + 1
 +           LDY TMP
-  } else {                              ;Val_Int(index) = [1][index]
-            INY
-            LDA (SP),Y
-            SEC
-            ROL                         ;A = 2 * index + 1, C = index >= 128
-            TAY
-            BCC +                       ;index >= 128: array page + 1
-            INC ACCU + 1
-+           INC SP
-            INC SP
-            BNE +
-            INC SP + 1
-+
-  }
             LDA (ACCU),Y                ;array[index], hi
             TAX
             DEY
@@ -1353,7 +1325,6 @@ caml_GETVEC
 
 caml_SETVEC
 !ifdef caml_gen_SETVEC {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA (SP),Y                  ;Val_Int(index), lo
             STA TMP
             INC SP
@@ -1364,20 +1335,6 @@ caml_SETVEC
             BNE +
             INC SP + 1
 +
-  } else {
-            INY
-            LDA (SP),Y
-            SEC
-            ROL                         ;A = 2 * index + 1, C = index >= 128
-            STA TMP
-            BCC +                       ;index >= 128: array page + 1
-            INC ACCU + 1
-+           INC SP
-            INC SP
-            BNE +
-            INC SP + 1
-+           DEY
-  }
             LDA (SP),Y                  ;value, lo
             TAX
             INC SP
@@ -1399,7 +1356,6 @@ caml_SETVEC
 
 caml_GETCHR
 !ifdef caml_gen_GETCHR {                ;{Y = 0}
-  !if caml_BE = 0 {
             INY
             LDA (SP),Y
             LSR
@@ -1420,21 +1376,6 @@ caml_GETCHR
             TYA
             ROL
             STA ACCU + 1                ;ACCU := Val_char(Char)
-  } else {                              ;Val_Int(index) = [h|1][l]
-            LDA (SP),Y
-            LSR
-            CLC
-            ADC ACCU + 1                ;ACCU + 1 += >Int_Val(SP[0])
-            STA ACCU + 1
-            INY
-            LDA (SP),Y
-            TAY                         ;Y := <Int_Val(SP[0])
-            LDA (ACCU),Y                ;A := Char
-            STA ACCU + 1
-            LDA # 1
-            STA ACCU                    ;ACCU := Val_char(Char) = [1][Char]
-            LDY # 0
-  }
             INC SP                      ;pop
             INC SP
             BNE +
@@ -1444,7 +1385,6 @@ caml_GETCHR
 
 caml_SETCHR
 !ifdef caml_gen_SETCHR {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDY # 3
             LDA (SP),Y
             LSR
@@ -1464,20 +1404,6 @@ caml_SETCHR
             CLC
             ADC ACCU + 1
             STA ACCU + 1                ;ACCU + 1 += >Int_Val(SP[0])
-  } else {
-            LDY # 3
-            LDA (SP),Y
-            STA TMP                     ;TMP := Char_val(SP[1])
-            LDY # 0
-            LDA (SP),Y
-            LSR
-            CLC
-            ADC ACCU + 1
-            STA ACCU + 1                ;ACCU + 1 += >Int_Val(SP[0])
-            INY
-            LDA (SP),Y
-            TAY                         ;Y := <Int_Val(SP[0])
-  }
             LDA TMP
             STA (ACCU),Y                ;*ACCU := TMP
             LDA # <Val_unit
@@ -1529,32 +1455,12 @@ caml_SWITCHI
   } else {
         @adr = @jmp + 1
   }                                     ;{A = <p, X = >p, Y = y}
-  !if caml_BE = 0 {
             CLC                         ;X:A = adr-1, compute adr+2i
             ADC ACCU                    ;(ACCU is 2i+1)
             STA @adr                    ;and save it as JMP() arg
             TXA
             ADC ACCU + 1
             STA @adr + 1
-  } else {                              ;X:A = adr (bytecode: adr-1), ACCU = [1][i]
-            STA @adr
-            STX @adr + 1
-            LDA ACCU + 1
-            ASL                         ;A = 2i mod 256, C = i >= 128
-            BCC +
-            INC @adr + 1
-+
-    !ifdef caml_INTERP {
-            SEC                         ;bytecode: + 1
-    } else {
-            CLC
-    }
-            ADC @adr                    ;compute adr+2i
-            STA @adr                    ;and save it as JMP() arg
-            BCC +
-            INC @adr + 1
-+
-  }
   !ifdef caml_INTERP {
                 JMP caml_BRANCH         ;PC := *PC (table item)
   } else {
@@ -1564,15 +1470,9 @@ caml_SWITCHI
 
 caml_BOOLNOT
 !ifdef caml_gen_BOOLNOT {               ;{Y = y}
-  !if caml_BE = 0 {
             LDA ACCU
             EOR # %00000010             ;Invert bit #1
             STA ACCU
-  } else {                              ;Val_true = [1][1], Val_false = [1][0]
-            LDA ACCU + 1
-            EOR # 1
-            STA ACCU + 1
-  }
             +caml_NEXT                  ;{Y = y}
 }
 
@@ -1734,7 +1634,6 @@ caml_CCALL
 caml_NEGINT
         ;; Val_Int(-n) = Val_Int(0) + 1 - Val_Int(n)
 !ifdef caml_gen_NEGINT {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA # Val_zero + 1          ;Load <Val_Int(0)+1 in A
             SEC                         ;Prepare SBC
             SBC ACCU                    ;Subtract ACCU from A
@@ -1742,22 +1641,11 @@ caml_NEGINT
             TYA                         ;Load >Val_Int(0)+1=0 in A
             SBC ACCU + 1                ;Subtract ACCU+1 from A
             STA ACCU + 1                ;Save result in ACCU+1
-  } else {                              ;-[h|1][l] = [-h-b|1][-l], b=borrow:
-            SEC                         ; 1 - (2h+1) - b = -2h - b, whose
-            TYA                         ; bit 0 is b (set by the borrow, or
-            SBC ACCU + 1                ; set by the ORA below)
-            STA ACCU + 1
-            LDA # 1
-            SBC ACCU
-            ORA # 1
-            STA ACCU
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 
 ;; Macro for ADDINT, SUBINT, ANDINT, ORINT, XORINT
 !macro caml_ALU_op .OP {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU
     !if    .OP = '+' { AND # $FE : CLC : ADC (SP),Y
     } elif .OP = '-' { SEC : SBC (SP),Y : ORA # 1
@@ -1776,32 +1664,6 @@ caml_NEGINT
     } else {!serious "caml_ALU_op: Invalid argument"}
             STA ACCU + 1
             INC SP
-  } else {
-        ;; [h|1][l]: the low byte is the second one. A carry/borrow out of it
-        ;; enters bit 0 of the first byte (the tag), where it is added to
-        ;; (resp. subtracted from) the tag of the operand: the lsb is then
-        ;; fixed by the final ORA # 1.
-            INY
-            LDA ACCU + 1
-    !if    .OP = '+' { CLC : ADC (SP),Y
-    } elif .OP = '-' { SEC : SBC (SP),Y
-    } elif .OP = '&' { AND (SP),Y
-    } elif .OP = '|' { ORA (SP),Y
-    } elif .OP = 'X' { EOR (SP),Y
-    } else {!serious "caml_ALU_op: Invalid argument"}
-            STA ACCU + 1
-            DEY
-            LDA ACCU
-    !if    .OP = '+' { AND # $FE : ADC (SP),Y : ORA # 1
-    } elif .OP = '-' { SBC (SP),Y : ORA # 1
-    } elif .OP = '&' { AND (SP),Y
-    } elif .OP = '|' { ORA (SP),Y
-    } elif .OP = 'X' { EOR (SP),Y : ORA # 1
-    }
-            STA ACCU
-            INC SP
-            INC SP
-  }
             BNE +
             INC SP + 1
 +           +caml_NEXT                  ;{Y = 0}
@@ -1813,7 +1675,6 @@ caml_ADDINT  !ifdef caml_gen_ADDINT { +caml_ALU_op '+' }
 ;; is the Caml value 2n+1, 0 <= n <= 255, hence only the bit 0 of the hi byte
 ;; has to be kept: ADDINT, ANDINT, ORINT, XORINT give the right result
 !macro caml_SM_op .OP {                 ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU
     !if    .OP = '+' { AND # $FE : CLC : ADC (SP),Y
     } else           { SEC : SBC (SP),Y : ORA # 1
@@ -1827,17 +1688,6 @@ caml_ADDINT  !ifdef caml_gen_ADDINT { +caml_ALU_op '+' }
             AND # 1
             STA ACCU + 1
             INC SP
-  } else {                              ;a smallint is [1][n]: only n changes
-            INY
-            LDA ACCU + 1
-    !if    .OP = '+' { CLC : ADC (SP),Y
-    } else           { SEC : SBC (SP),Y
-    }
-            STA ACCU + 1
-            DEY
-            INC SP
-            INC SP
-  }
             BNE +
             INC SP + 1
 +           +caml_NEXT                  ;{Y = 0}
@@ -1846,7 +1696,6 @@ caml_SMADD   !ifdef caml_gen_SMADD  { +caml_SM_op '+' }
 caml_SMSUB   !ifdef caml_gen_SMSUB  { +caml_SM_op '-' }
 caml_SMNEG                              ;Val_Int(-n) = 2 - Val_Int(n) mod 512
 !ifdef caml_gen_SMNEG {                 ;{Y = 0}
-  !if caml_BE = 0 {
             SEC
             LDA # 2
             SBC ACCU
@@ -1855,17 +1704,10 @@ caml_SMNEG                              ;Val_Int(-n) = 2 - Val_Int(n) mod 512
             SBC ACCU + 1
             AND # 1
             STA ACCU + 1
-  } else {
-            TYA
-            SEC
-            SBC ACCU + 1
-            STA ACCU + 1
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 caml_SMSUCC                             ;Val_Int(n+1) = Val_Int(n) + 2 mod 512
 !ifdef caml_gen_SMSUCC {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU
             CLC
             ADC # 2
@@ -1875,14 +1717,10 @@ caml_SMSUCC                             ;Val_Int(n+1) = Val_Int(n) + 2 mod 512
             EOR # 1
             STA ACCU + 1
 +
-  } else {
-            INC ACCU + 1
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 caml_SMPRED                             ;Val_Int(n-1) = Val_Int(n) - 2 mod 512
 !ifdef caml_gen_SMPRED {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU
             SEC
             SBC # 2
@@ -1892,26 +1730,15 @@ caml_SMPRED                             ;Val_Int(n-1) = Val_Int(n) - 2 mod 512
             EOR # 1
             STA ACCU + 1
 +
-  } else {
-            DEC ACCU + 1
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 caml_SMMSB                              ;bool of the bit 7 of n
 !ifdef caml_gen_SMMSB {                 ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU + 1
             ASL
             ORA # 1
             STA ACCU
             STY ACCU + 1
-  } else {                              ;Val_true = [1][1], Val_false = [1][0]
-            LDA ACCU + 1
-            ROL
-            TYA
-            ROL
-            STA ACCU + 1
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 
@@ -1922,7 +1749,6 @@ caml_XORINT  !ifdef caml_gen_XORINT { +caml_ALU_op 'X' }
 
 ;; Macro for LSLINT, LSRINT, ASRINT
 !macro caml_SHF_op .OP {                ;{Y = 0}
-  !if caml_BE = 0 {
             LDA (SP),Y                  ;load Val_Int(b)
             INC SP                      ;pop(1)
             INC SP
@@ -1943,111 +1769,20 @@ caml_XORINT  !ifdef caml_gen_XORINT { +caml_ALU_op 'X' }
             ORA # 1
             STA ACCU
 +           +caml_NEXT                  ;{Y = 0}
-  } else {                              ;shift the 15 bits n = H:L, H = ACCU >> 1
-            INY
-            LDA (SP),Y                  ;load b, low byte of Val_Int(b)
-            DEY
-            INC SP                      ;pop(1)
-            INC SP
-            BNE +
-            INC SP + 1
-+           AND # $0F                   ;extract lo nibble
-            BEQ +                       ;=0? nothing to be shifted
-            TAX                         ;bit counter
-            LDA ACCU
-    !if    .OP = "~>>" { CMP # $80 : ROR       ;A := H sign-extended
-    } else { LSR }                      ;A := H (7 bits)
--   !if    .OP = "<<"  { ASL ACCU + 1 : ROL
-    } elif .OP = ">>"  { LSR : ROR ACCU + 1
-    } elif .OP = "~>>" { CMP # $80 : ROR : ROR ACCU + 1
-    } else {!serious "caml_SHF_op: Invalid argument"}
-            DEX
-            BNE -
-            ASL                         ;back to [H|1]
-            ORA # 1
-            STA ACCU
-+           +caml_NEXT                  ;{Y = 0}
-  }
 }
 
 caml_LSLINT  !ifdef caml_gen_LSLINT { +caml_SHF_op "<<" }
 caml_LSRINT  !ifdef caml_gen_LSRINT { +caml_SHF_op ">>" }
 caml_ASRINT
 !ifdef caml_gen_ASRINT {
-  !if caml_BE = 0 {
             BIT ACCU + 1                ;test sign
             BPL caml_LSRINT             ;+: do caml_LSRINT
-  }
             +caml_SHF_op "~>>"          ;-: shift preserving sign
 }
 
 caml_MULINT
         ;; Val_Int(m * n) = (Val_Int(m) >> 1) * (Val_Int(n) - 1) + 1
 !ifdef caml_gen_MULINT {                ;{Y = 0}
-  !if caml_BE = 1 {
-        ;; m * n mod 2^15 on the plain 15 bit values (lo = 2nd byte, hi = 1st
-        ;; byte >> 1): shift and add, the multiplier is shifted out until zero
-            @MR     = TMP               ;Multiplier
-            @MD     = TMP + 2           ;Multiplicand
-            @P      = TMP + 4           ;Product
-            LDA ACCU
-            LSR
-            STA @MR + 1
-            LDA ACCU + 1
-            STA @MR
-            LDA (SP),Y                  ;pop the stack operand into MD
-            LSR
-            STA @MD + 1
-            INY
-            LDA (SP),Y
-            STA @MD
-            LDY # 0
-            STY @P
-            STY @P + 1
-            INC SP
-            INC SP
-            BNE +
-            INC SP + 1
-+
-        ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
-        ;; make MR the smaller operand (fewer iterations)
-!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
-            LDA @MD + 1
-            CMP @MR + 1
-            BCS @loop
-            LDX @MR                     ;swap MR <-> MD
-            LDA @MD
-            STA @MR
-            STX @MD
-            LDX @MR + 1
-            LDA @MD + 1
-            STA @MR + 1
-            STX @MD + 1
-}}
-@loop       LSR @MR + 1
-            ROR @MR
-            BCC +
-            CLC                         ;P += MD
-            LDA @P
-            ADC @MD
-            STA @P
-            LDA @P + 1
-            ADC @MD + 1
-            STA @P + 1
-+           LDA @MR
-            ORA @MR + 1
-            BEQ @done                   ;no more multiplier bits
-            ASL @MD
-            ROL @MD + 1
-            JMP @loop
-@done       LDA @P + 1                  ;ACCU := Val_Int(P)
-            ASL
-            ORA # 1
-            STA ACCU
-            LDA @P
-            STA ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-  } else {
             @N      = TMP               ;Multiplicator
             @P      = TMP + 2           ;P+1:P:ACCU+1:ACCU=Product
             STY @P
@@ -2125,7 +1860,6 @@ caml_MULINT
             BNE -                       ;}
             INC ACCU                    ;Add 1 (set LSB)
             +caml_NEXT                  ;{Y = 0}
-  }
 }
 
 caml_DIVMOD
@@ -2133,119 +1867,6 @@ caml_DIVMOD
             .REM    = TMP               ;Remainder. SHARED W/caml_MODINT
             @DSR    = TMP + 2           ;Divisor. Dividend in ACCU.
             @SIGNS  = TMP + 4           ;bit 7,6 = quot,rem signs flags
-  !if caml_BE = 1 {                     ;plain 15 bit magnitudes in DV, DSR
-            caml_DIVMOD_DV = TMP + 5    ;Dividend, then quotient. Shared w/DIVINT
-            LDA ACCU + 1                ;DV := 2n = [(b0 & $FE) + bit 7 of
-            ASL                         ; the 2nd byte][2nd byte << 1]
-            STA caml_DIVMOD_DV
-            LDA ACCU
-            AND # $FE
-            ADC # 0
-            STA caml_DIVMOD_DV + 1
-            ORA caml_DIVMOD_DV          ;set N,Z as dividend value
-            BNE @not0                   ;Dividend = 0?
-            INC SP                      ;Yes: pop divisor out
-            INC SP
-            BNE +
-            INC SP + 1
-+           CLC                         ;and exit returning C = 0
-            RTS
-@not0       STY .REM                    ;No: init Remainder
-            STY .REM + 1
-            LDX # %00......             ;unset quot & rem signs flags
-            LDA caml_DIVMOD_DV + 1
-            BPL @lddsr
-            LDX # %11......             ;-: set quot & rem signs flags
-            SEC                         ;   and negate the dividend
-            TYA                         ;A := 0 (Y = 0)
-            SBC caml_DIVMOD_DV
-            STA caml_DIVMOD_DV
-            TYA                         ;A := 0 (Y = 0)
-            SBC caml_DIVMOD_DV + 1
-            STA caml_DIVMOD_DV + 1
-@lddsr      LDA (SP),Y                  ;load divisor, 1st byte
-            CMP # $80
-            ROR
-            STA @DSR + 1                ;hi byte, sign extended
-            INY
-            LDA (SP),Y
-            STA @DSR                    ;lo byte
-            LDY # 0
-            INC SP                      ;pop
-            INC SP
-            BNE +
-            INC SP + 1
-+           BIT @DSR + 1                ;check divisor sign
-            BMI @negdsr
-            LDA @DSR
-            ORA @DSR + 1                ;+: divisor = 0?
-            BNE @divide                 ;   no: start division
-            +caml_raise Division_by_zero;   yes: raise exception
-@negdsr     TXA                         ;-: invert quotient sign flag
-            EOR # %10......
-            TAX
-            SEC                         ;   and negate the divisor
-            TYA                         ;A := 0 (Y = 0)
-            SBC @DSR
-            STA @DSR
-            TYA                         ;A := 0 (Y = 0)
-            SBC @DSR + 1
-            STA @DSR + 1
-        ;; Division routine: 15 bits, start from dividend's MSB
-@divide     STX @SIGNS                  ;save flags in S.
-            LDX # 15
-        ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
-        ;; divisor <= 255, 8-bit remainder (about 2x faster per iteration)
-!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
-        LDA @DSR + 1
-        BNE @slow
--       ASL caml_DIVMOD_DV              ;skip all initial 0s of dividend
-        ROL caml_DIVMOD_DV + 1
-        BCS +
-        DEX
-        BNE -
-        BRK                             ;NOT REACHED as the dividend <> 0
--       ASL caml_DIVMOD_DV              ;quotient bit := 0
-        ROL caml_DIVMOD_DV + 1
-+       ROL                             ;A = remainder, C = bit 8 of it
-        BCS @sub                        ;>= 256 => surely >= divisor
-        CMP @DSR
-        BCC +
-@sub    SBC @DSR                        ;C = 1 here
-        INC caml_DIVMOD_DV              ;record a 1 in the quotient
-+       DEX
-        BNE -
-        STA .REM                        ;.REM+1 = 0 already (Y = 0)
-        JMP @fin
-}}
-@slow
--           ASL caml_DIVMOD_DV          ;shortcut: skip all initial 0s
-            ROL caml_DIVMOD_DV + 1      ; of dividend
-            BCS +                       ;first 1 found: enter div loop
-            DEX
-            BNE -                       ;check next bit
-            BRK                         ;NOT REACHED as the dividend <> 0
--           ASL caml_DIVMOD_DV          ;quotient bit := 0, shift the
-            ROL caml_DIVMOD_DV + 1      ;   highest bit into R
-+           ROL .REM
-            ROL .REM + 1
-            SEC
-            LDA .REM
-            SBC @DSR                    ;  Try subtraction R - N
-            TAY
-            LDA .REM + 1
-            SBC @DSR + 1
-            BCC +
-            STA .REM + 1                ;  If subtraction succeeds
-            STY .REM                    ;   then save result in R
-            INC caml_DIVMOD_DV          ;   and record a 1 in the quotient
-+           DEX
-            BNE -                       ;Continue loop
-@fin        LDY # 0                     ;reset Y
-            BIT @SIGNS                  ;return N = Q sign, V = R sign,
-            SEC                         ;C = 1 (Dividend <> 0),
-            RTS                         ;{.REM=|Remainder|, DV=|Quotient|}
-  } else {
             LDA ACCU
             LSR
             ORA ACCU + 1                ;set N,Z as dividend value
@@ -2350,33 +1971,10 @@ caml_DIVMOD
             BIT @SIGNS                  ;return N = Q sign, V = R sign,
             SEC                         ;C = 1 (Dividend <> 0),
             RTS                         ;{.REM=|Remainder|, CNV=flags, Y=0,
-  }
 }                                       ;      ACCU=|Quotient|}
 
 caml_DIVINT
 !ifdef caml_gen_DIVINT {                ;{Y = 0}
-  !if caml_BE = 1 {
-            JSR caml_DIVMOD             ;Compute Q = |A| div |B|
-            BCC @end                    ;ACCU=Dividend=Val_zero, exit
-            BMI @neg                    ;Need to negate Quotient?
-            LDA caml_DIVMOD_DV + 1      ;no: ACCU := Val_Int(Q)
-            ASL
-            ORA # 1
-            STA ACCU
-            LDA caml_DIVMOD_DV
-            STA ACCU + 1
-@end        +caml_NEXT                  ;{Y = 0}
-@neg        SEC                         ;yes: ACCU := Val_Int(-Q)
-            TYA                         ;A := 0 (Y = 0)
-            SBC caml_DIVMOD_DV
-            STA ACCU + 1
-            TYA                         ;A := 0 (Y = 0)
-            SBC caml_DIVMOD_DV + 1
-            ASL
-            ORA # 1
-            STA ACCU
-            +caml_NEXT                  ;{Y = 0}
-  } else {
             JSR caml_DIVMOD             ;Compute Q = |A| div |B|
             BCC ++                      ;ACCU=Dividend=Val_zero, exit
             BMI +                       ;Need to negate Quotient?
@@ -2394,33 +1992,10 @@ caml_DIVINT
             SBC ACCU + 1
             STA ACCU + 1
 ++          +caml_NEXT                  ;{Y = 0}
-  }
 }
 
 caml_MODINT
 !ifdef caml_gen_MODINT {                ;{Y = 0}
-  !if caml_BE = 1 {
-            JSR caml_DIVMOD             ;Compute R = |A| mod |B|
-            BCC @end                    ;ACCU=Dividend=Val_zero, exit
-            BVS @neg                    ;Need to negate Remainder?
-            LDA .REM + 1                ;no: ACCU := Val_Int(R)
-            ASL
-            ORA # 1
-            STA ACCU
-            LDA .REM
-            STA ACCU + 1
-@end        +caml_NEXT                  ;{Y = 0}
-@neg        SEC                         ;yes: ACCU := Val_Int(-R)
-            TYA                         ;A := 0 (Y = 0)
-            SBC .REM
-            STA ACCU + 1
-            TYA                         ;A := 0 (Y = 0)
-            SBC .REM + 1
-            ASL
-            ORA # 1
-            STA ACCU
-            +caml_NEXT                  ;{Y = 0}
-  } else {
             ;.REM = TMP                 ;Remainder. SHARED W/caml_DIVMOD
             JSR caml_DIVMOD             ;Compute R = |A| mod |B|
             BCC ++                      ;ACCU=Dividend=Val_zero, exit
@@ -2443,56 +2018,34 @@ caml_MODINT
             SBC .REM + 1
             STA ACCU + 1
 ++          +caml_NEXT                  ;{Y = 0}
-  }
 }
 
 caml_EQ
 !ifdef caml_gen_EQ {                    ;{Y = 0}
-  !if caml_BE = 0 {
             LDA (SP),Y
             INC SP
             CMP ACCU
             BNE caml_CMP_RES_F
             LDA (SP),Y
             CMP ACCU + 1
-  } else {                              ;caml_CMP_RES pops the 2 bytes
-            LDA (SP),Y
-            CMP ACCU
-            BNE caml_CMP_RES_F
-            INY
-            LDA (SP),Y
-            DEY
-            CMP ACCU + 1
-  }
             BNE caml_CMP_RES_F
             BEQ caml_CMP_RES_T
 }                                       ;{Y = 0}
 
 caml_NEQ
 !ifdef caml_gen_NEQ {                   ;{Y = 0}
-  !if caml_BE = 0 {
             LDA (SP),Y
             INC SP
             CMP ACCU
             BNE caml_CMP_RES_T
             LDA (SP),Y
             CMP ACCU + 1
-  } else {
-            LDA (SP),Y
-            CMP ACCU
-            BNE caml_CMP_RES_T
-            INY
-            LDA (SP),Y
-            DEY
-            CMP ACCU + 1
-  }
             BNE caml_CMP_RES_T
             BEQ caml_CMP_RES_F
 }                                       ;{Y = 0}
 
 ;; Macro for LTINT, GEINT, LEINT, GEINT
 !macro caml_CMP .CMP  {                 ;{Y = 0}
-  !if caml_BE = 0 {
     !if .CMP = "<" | .CMP = ">=" {
             LDA ACCU
             CMP (SP),Y
@@ -2506,23 +2059,6 @@ caml_NEQ
             LDA (SP),Y
             SBC ACCU + 1
     } else {!serious "caml_CMP: invalid arg"}
-  } else {                              ;low byte (2nd) first, then the tagged
-    !if .CMP = "<" | .CMP = ">=" {      ; 1st byte: (2h+1)-(2k+1)-b = 2(h-k)-b
-            INY
-            LDA ACCU + 1
-            CMP (SP),Y
-            DEY
-            LDA ACCU
-            SBC (SP),Y
-    } elif .CMP = "<=" | .CMP = ">" {
-            INY
-            LDA (SP),Y
-            CMP ACCU + 1
-            DEY
-            LDA (SP),Y
-            SBC ACCU
-    } else {!serious "caml_CMP: invalid arg"}
-  }
             BVC +
             EOR # $80
 + !if .CMP = "<" | .CMP = ">" {
@@ -2542,7 +2078,6 @@ caml_GTINT  !ifdef caml_gen_GTINT { +caml_CMP ">" }
 ;; tail for EQINT, NEQINT, [LG][ET]INT
 caml_CMP_RES
 !ifdef caml_gen_CMP_RES {               ;{Y = 0}
-  !if caml_BE = 0 {
 caml_CMP_RES_T
             LDA # Val_true
             BNE +                       ;JMP +
@@ -2551,18 +2086,6 @@ caml_CMP_RES_F
 +           STA ACCU
             STY ACCU + 1
             INC SP
-  } else {                              ;Val_true = [1][1], Val_false = [1][0]
-caml_CMP_RES_T
-            LDA # 1
-            BNE +                       ;JMP +
-caml_CMP_RES_F
-            TYA
-+           STA ACCU + 1
-            LDA # 1
-            STA ACCU
-            INC SP                      ;pop(1)
-            INC SP
-  }
             BNE +
             INC SP + 1
 +           +caml_NEXT                  ;{Y = 0}
@@ -2592,7 +2115,6 @@ caml_EQF
 
 ;; Macro for LTF, GTF
 !macro caml_CMPF .CMP {                 ;{Y = 0}
-  !if caml_BE = 0 {
     !if .CMP = "<" {
             LDA ACCU
             CMP (SP),Y
@@ -2606,29 +2128,9 @@ caml_EQF
             LDA (SP),Y
             SBC ACCU + 1
     }
-  } else {
-    !if .CMP = "<" {
-            INY
-            LDA ACCU + 1
-            CMP (SP),Y
-            DEY
-            LDA ACCU
-            SBC (SP),Y
-    } else {
-            INY
-            LDA (SP),Y
-            CMP ACCU + 1
-            DEY
-            LDA (SP),Y
-            SBC ACCU
-    }
-  }
             BVC +
             EOR # $80
 +           CMP # $80                   ;C = N
-  !if caml_BE = 1 {
-            INC SP
-  }
             INC SP                      ;pop(1)
             BNE +
             INC SP + 1
@@ -2649,20 +2151,11 @@ caml_EQI
             BNE caml_EQI_F
             CPX ACCU + 1
             BNE caml_EQI_F
-  !if caml_BE = 0 {
             LDA # Val_true
             BNE +
 caml_EQI_F  LDA # Val_false
 +           STA ACCU
             STY ACCU + 1
-  } else {
-            LDX # 1
-            BNE +
-caml_EQI_F  LDX # 0
-+           STX ACCU + 1
-            LDA # 1
-            STA ACCU
-  }
             RTS                         ;{Y = 0}
 }
 caml_NEQI0
@@ -2675,20 +2168,11 @@ caml_NEQI
             BNE caml_NEQI_T
             CPX ACCU + 1
             BNE caml_NEQI_T
-  !if caml_BE = 0 {
             LDA # Val_false
             BNE +
 caml_NEQI_T LDA # Val_true
 +           STA ACCU
             STY ACCU + 1
-  } else {
-            LDX # 0
-            BEQ +
-caml_NEQI_T LDX # 1
-+           STX ACCU + 1
-            LDA # 1
-            STA ACCU
-  }
             RTS                         ;{Y = 0}
 }
 } ;ifndef caml_INTERP
@@ -2702,22 +2186,12 @@ caml_OFSINT
                 TAY
                 TXA
   }                                     ;{A = <2n, Y = >2n}
-  !if caml_BE = 0 {
             CLC
             ADC ACCU
             STA ACCU
             TYA
             ADC ACCU + 1
             STA ACCU + 1
-  } else {                              ;{A = n & $FF, Y = Val_Int(n) & $FE}
-            CLC
-            ADC ACCU + 1
-            STA ACCU + 1
-            TYA
-            ADC ACCU                    ;tag + carry: bit 0 fixed by ORA
-            ORA # 1
-            STA ACCU
-  }
             LDY # 0
             +caml_NEXT                  ;{Y = 0}
 }
@@ -2734,7 +2208,6 @@ caml_OFSREF
             STY TMP
   }
             LDY # 0
-  !if caml_BE = 0 {
             CLC
             ADC (ACCU),Y
             STA (ACCU),Y
@@ -2743,17 +2216,6 @@ caml_OFSREF
             ADC (ACCU),Y
             STA (ACCU),Y
             DEY
-  } else {                              ;{A = n & $FF, TMP = Val_Int(n) & $FE}
-            INY
-            CLC
-            ADC (ACCU),Y
-            STA (ACCU),Y
-            DEY
-            LDA TMP
-            ADC (ACCU),Y
-            ORA # 1
-            STA (ACCU),Y
-  }
             LDA # <Val_unit
             STA ACCU
             STY ACCU + 1
@@ -2762,20 +2224,12 @@ caml_OFSREF
 
 caml_ISINT
 !ifdef caml_gen_ISINT {                 ;{Y = 0}
-  !if caml_BE = 0 {
             LDA ACCU
             AND # %00000001
             SEC
             ROL
             STA ACCU
             STY ACCU + 1
-  } else {
-            LDA ACCU
-            AND # 1
-            STA ACCU + 1
-            LDA # 1
-            STA ACCU
-  }
             +caml_NEXT                  ;{Y = 0}
 }
 
@@ -2786,23 +2240,16 @@ caml_ISINT
 caml_CMP_SGN
         ;; Branches on signed-integer comparison - shared code
 !ifdef caml_gen_CMP_SGN {               ;{A = <v, Y = >v}
-  !if caml_BE = 0 {
             CMP ACCU                    ;Signed comparison, result is
             TYA                         ;N=1:>= / N=0:<
             LDY # 0
             SBC ACCU + 1
-  } else {                              ;{A = 1st byte of v, Y = 2nd byte}
-            CPY ACCU + 1                ;low byte first, then the tagged byte
-            LDY # 0
-            SBC ACCU
-  }
             BVC +
             EOR # $80
 +           RTS                         ;{Y = 0}
 }
 
 !macro caml_UCMP .CMP {                 ;{Y = 0}
-  !if caml_BE = 0 {
             INY
   !if .CMP = "<" {
             LDA ACCU + 1
@@ -2827,32 +2274,6 @@ caml_CMP_SGN
 +           STA ACCU
             LDY # 0                     ;Y may be 1 here (hi bytes differ)
             STY ACCU + 1
-  } else {                              ;the 1st byte is the most significant
-    !if .CMP = "<" {
-            LDA ACCU
-            CMP (SP),Y
-    } elif .CMP = ">=" {
-            LDA (SP),Y
-            CMP ACCU
-    } else {!serious "caml_UCMP: invalid arg"}
-            BCC ++
-            BNE +
-            INY
-            LDA ACCU + 1
-            CMP (SP),Y
-    !if .CMP = "<" {
-            BCC ++
-    } else {
-            BCS ++
-    }
-+           LDA # 0
-            BEQ +                       ;JMP +
-++          LDA # 1
-+           STA ACCU + 1
-            LDY # 0                     ;Y may be 1 here
-            LDA # 1
-            STA ACCU
-  }
             INC SP
             INC SP
             BNE +
@@ -3132,31 +2553,16 @@ caml_PHCST03
                 SBC # $CF -1            ;-1 as C=0; A:=2n+1=2*opc-$CF
                 TAX
                 JSR caml_PUSH
-  !if caml_BE = 0 {
                 STX ACCU                ;ACCU:=Val_int(opcode-$CF)
                 STY ACCU + 1
-  } else {
-                TXA
-                LSR
-                STA ACCU + 1            ;ACCU:=Val_int(opcode-$CF)=[1][n]
-                LDA # 1
-                STA ACCU
-  }
                 +caml_NEXT
 }
 
 caml_CST03
 !ifdef caml_gen_CST03 {
                 SBC # $C5 -1            ;-1 as C=0; A:=2n+1=2*opc-$C5
-  !if caml_BE = 0 {
                 STA ACCU                ;ACCU:=Val_int(opcode-$63)
                 STY ACCU + 1
-  } else {
-                LSR
-                STA ACCU + 1            ;ACCU:=Val_int(opcode-$63)=[1][n]
-                LDA # 1
-                STA ACCU
-  }
                 +caml_NEXT
 }
 
@@ -3255,19 +2661,10 @@ caml_BGTGEINT                           ;BGTINT and BGEINT
 }
 caml_BULTINT
 !ifdef caml_gen_BULTINT {
-  !if caml_BE = 0 {
                 JSR caml_interp_getarg
                 CMP ACCU
                 JSR caml_interp_getarg
                 SBC ACCU + 1
-  } else {                              ;1st byte is the most significant
-                JSR caml_interp_getarg
-                TAX
-                JSR caml_interp_getarg
-                CMP ACCU + 1
-                TXA
-                SBC ACCU
-  }
                 BCC caml_BRANCH
                 CLC:BCC caml_interp_skip2or3by  ;OK: BCC +116
 }
@@ -3283,19 +2680,10 @@ caml_BULTINT
 }
 caml_BUGEINT
 !ifdef caml_gen_BUGEINT {
-  !if caml_BE = 0 {
                 JSR caml_interp_getarg
                 CMP ACCU
                 JSR caml_interp_getarg
                 SBC ACCU + 1
-  } else {
-                JSR caml_interp_getarg
-                TAX
-                JSR caml_interp_getarg
-                CMP ACCU + 1
-                TXA
-                SBC ACCU
-  }
                 BCS caml_BRANCH
                 CLC:BCC caml_interp_skip2or3by
 }

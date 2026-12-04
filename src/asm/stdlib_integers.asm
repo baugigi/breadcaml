@@ -228,15 +228,9 @@ caml_i_shp                            ;{X = NB}
         INY
         DEX
         BNE -
-  !if caml_BE = 0 {
         LDY # 0
         LDA (SP),Y                      ;low byte of Val_int(count)
         LSR
-  } else {
-        LDY # 1
-        LDA (SP),Y                      ;low byte of count
-        DEY
-  }
         AND # %00111111
         RTS                             ;{BLK = copy of ACCU; A = count}
 }
@@ -521,7 +515,6 @@ caml_int64_bswap
 !ifdef caml_AUX__caml_i_of_int {
 caml_i_of_int                         ;ACCU = Val_int(n), 15-bit signed
         JSR caml_i_alloc
-  !if caml_BE = 0 {
         LDA ACCU + 1
         CMP # $80                       ;C := sign
         ROR                             ;arithmetic shift of Val_int
@@ -534,19 +527,6 @@ caml_i_of_int                         ;ACCU = Val_int(n), 15-bit signed
         LDA TMP
         STA (BLK),Y
         INY
-  } else {
-        LDA ACCU
-        CMP # $80                       ;C := sign
-        ROR                             ;A := n >> 8 (sign extended)
-        STA TMP
-        LDA ACCU + 1
-        LDY # 2
-        STA (BLK),Y
-        INY
-        LDA TMP
-        STA (BLK),Y
-        INY
-  }
         JMP caml_i_sext               ;fill the upper bytes with the sign
 }
 
@@ -586,7 +566,6 @@ caml_i_conv                           ;{X = NB of the result}
 
 !ifdef caml_AUX__caml_i_to_int {
 caml_i_to_int                         ;only the low 15 bits matter
-  !if caml_BE = 0 {
         LDY # 2
         LDA (ACCU),Y
         SEC
@@ -597,17 +576,6 @@ caml_i_to_int                         ;only the low 15 bits matter
         ROL
         STA ACCU + 1
         STX ACCU
-  } else {
-        LDY # 3
-        LDA (ACCU),Y
-        ASL
-        ORA # 1
-        TAX
-        DEY
-        LDA (ACCU),Y
-        STA ACCU + 1
-        STX ACCU
-  }
         LDY # 0
         RTS
 }
@@ -901,15 +869,8 @@ caml_i_compare                        ;{X = NB, Y = 0}
         STA ACCU
         RTS
 +
-  !if caml_BE = 0 {
         LDA # <Val_one
         STA ACCU
-  } else {
-        LDA # <Val_one
-        STA ACCU
-        LDA # >Val_one
-        STA ACCU + 1
-  }
         RTS
 @lt     LDY # $FF
         STY ACCU
@@ -943,7 +904,6 @@ caml_i_hash                           ;{X = NB, Y = 0}: custom hash of Int32
         JSR caml_hash_mix
         CPY TMP + 2
         BCC -
-  !if caml_BE = 0 {
         LDA TMP                       ;ACCU := Val_int(H)  (15 bits)
         SEC
         ROL
@@ -951,14 +911,6 @@ caml_i_hash                           ;{X = NB, Y = 0}: custom hash of Int32
         LDA TMP + 1
         ROL
         STA ACCU + 1
-  } else {
-        LDA TMP + 1                   ;ACCU := Val_int(H)  (15 bits)
-        ASL
-        ORA # 1
-        STA ACCU
-        LDA TMP
-        STA ACCU + 1
-  }
         LDY # 0
         RTS
 }

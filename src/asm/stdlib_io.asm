@@ -20,13 +20,9 @@
 
 !ifdef caml_PRIM__caml_nonstd_print_char {
 caml_nonstd_print_char
-  !if caml_BE = 0 {
         LSR ACCU + 1
         LDA ACCU
         ROR
-  } else {
-        LDA ACCU + 1                    ;A := Int_val(char)
-  }
         STY ACCU + 1
         LDX # <Val_unit
         STX ACCU
@@ -142,19 +138,12 @@ caml_nonstd_print_string
 caml_nonstd_get_key
         ;; C64.Key.get : unit -> char; '\000' if no key is waiting
         JSR C64_GETIN                   ;A := PETSCII code or 0
-  !if caml_BE = 0 {
         LDY # 0
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1                    ;ACCU := Val_int(A)
-  } else {
-        STA ACCU + 1
-        LDY # 0
-        LDA # 1
-        STA ACCU                        ;ACCU := Val_int(A)
-  }
         RTS
 }
 
@@ -163,32 +152,21 @@ caml_nonstd_wait_key
         ;; Stdlib.stdin, C64.Key.wait : unit -> char; waits for a key
 -       JSR C64_GETIN
         BEQ -
-  !if caml_BE = 0 {
         LDY # 0
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1                    ;ACCU := Val_int(A)
-  } else {
-        STA ACCU + 1
-        LDY # 0
-        LDA # 1
-        STA ACCU                        ;ACCU := Val_int(A)
-  }
         RTS
 }
 
 !ifdef caml_PRIM__caml_nonstd_joystick {
 caml_nonstd_joystick
         ;; C64.Key.joy : int -> int; port 1 or 2 -> |FIRE|RIGHT|LEFT|DOWN|UP|
-  !if caml_BE = 0 {
         LSR ACCU + 1
         ROR ACCU                        ;ACCU := Int_val(port)
         LDA ACCU
-  } else {
-        LDA ACCU + 1                    ;A := Int_val(port)
-  }
         LDY # 0
         CMP # 1
         BNE @port2
@@ -202,17 +180,11 @@ caml_nonstd_joystick
 @port2  LDA C64_CIA1_PRA
 @ret    EOR # $FF
         AND # %00011111                 ;1 = active
-  !if caml_BE = 0 {
         STY ACCU + 1
         SEC
         ROL
         STA ACCU
         ROL ACCU + 1                    ;ACCU := Val_int(A)
-  } else {
-        STA ACCU + 1
-        LDA # 1
-        STA ACCU                        ;ACCU := Val_int(A)
-  }
         RTS
 }
 

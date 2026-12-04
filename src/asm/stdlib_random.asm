@@ -90,7 +90,6 @@ caml_nonstd_random_int__c = * + 1
         STA caml_nonstd_random_int__c
         LDA caml_nonstd_random_int__a   ;a is the 8-bit random number
         ;; Original PRNG algo ends here.
-  !if caml_BE = 0 {
         SEC
         ROL                             ;Return a 15-bit OCaml integer
         STA ACCU                        ;from a and b, discarding
@@ -98,14 +97,6 @@ caml_nonstd_random_int__c = * + 1
         ROL
         STA ACCU + 1
         RTS
-  } else {
-        STA ACCU + 1                    ;Return a 15-bit OCaml integer
-        LDA caml_nonstd_random_int__b   ;from a and b, discarding
-        ASL                             ;bit #7 of b: [2*(b&$7F)|1][a]
-        ORA # 1
-        STA ACCU
-        RTS
-  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_random_self_init {

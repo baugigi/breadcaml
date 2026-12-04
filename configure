@@ -57,10 +57,6 @@ OCAML_FORMULA='["ocaml" {>= "4.14.0" & < "5.0.0"}]'  # compiler required
 OCAML_SWITCH=LTS                                   # name of the switch to create
 OBYTELIB=obytelib                                  # opam package to install
 
-# Layout of the integers in the compiled programs (option -e, --big-endian):
-# 'false' = 2n+1 little endian (default), 'true' = the big endian-like one
-INT_BE=false
-
 # Set to 'Y' (options -y, -s) to accept all the installation proposals
 ASSUME_YES=''
 
@@ -313,9 +309,6 @@ Usage: $0 [ OPTIONS... ]
                    (default: $PREFIX/doc/bcaml)
  -p, --prefix DIR  Shortcut for
                    -b DIR/bin -l DIR/lib/bcaml -m DIR/man -d DIR/doc/bcaml
- -e, --big-endian  Integers in the compiled programs with the high byte first
-                   (tag in the lsb of the first byte); the default is the
-                   2n+1 little endian layout. Same speed, see the CAVEATS
  -y, --yes         Automatically accept the installation proposals for
                    ACME, opam, OCaml 4.14.x and OByteLib, if missing
  -s, --silent      Like -y, also do not display messages (except errors)
@@ -354,9 +347,6 @@ while (( $# )); do
       LIBDIR="$PREFIX/lib/bcaml"
       MANDIR="$PREFIX/man"
       DOCDIR="$PREFIX/doc/bcaml"
-      ;;
-    -e | --big-endian)
-      INT_BE=true
       ;;
     -y | --yes)
       ASSUME_YES='Y'
@@ -496,7 +486,6 @@ OCAMLSTDLIB := $OCAMLSTDLIB
 OCAMLDOC := ${CMD[ocamldoc]}
 OCAMLOPT := ${CMD[ocamlopt]} $OCAMLSAFEOPTS
 VERSION := $VERSION
-INT_BE := $INT_BE
 
 # Progress message for make recipes: coloured only if make's stdout is a
 # terminal (GNU make >= 4.1 sets MAKE_TERMOUT) and NO_COLOR is not set
