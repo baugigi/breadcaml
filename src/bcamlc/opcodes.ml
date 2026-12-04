@@ -150,7 +150,7 @@ let no_peephole _code _is_pointed =
   { repl = Hashtbl.create 0; removed = Hashtbl.create 0; targets = [] }
 
 (* Export to oc the assembly fragment for the given code *)
-let export ?(peephole = no_peephole) oc code =
+let export ?(peephole = no_peephole) ?(prim_map = Fun.id) oc code =
   let module AdrSet = Set.Make(Int) in
   let pointers =
     let init = AdrSet.add 0 AdrSet.empty in
@@ -171,14 +171,16 @@ let export ?(peephole = no_peephole) oc code =
          | PUSHENVACC n | PUSHGETGLOBAL n | PUSHOFFSETCLOSURE n | RETURN n
          | SETFIELD n | SETFLOATFIELD n | SETGLOBAL n | APPTERM1 n | APPTERM2 n
          | APPTERM3 n | ATOM n | MAKEBLOCK1 n | MAKEBLOCK2 n | MAKEBLOCK3 n
-         | PUSHATOM n | MAKEFLOATBLOCK n | C_CALL1 n | C_CALL2 n | C_CALL3 n
-         | C_CALL4 n | C_CALL5 n -> [Num n]
+         | PUSHATOM n | MAKEFLOATBLOCK n -> [Num n]
+       | C_CALL1 n | C_CALL2 n | C_CALL3 n | C_CALL4 n | C_CALL5 n ->
+         [Num (prim_map n)]
        | BRANCH ptr | BRANCHIF ptr | BRANCHIFNOT ptr | PUSHTRAP ptr
          | PUSH_RETADDR ptr -> [Ptr ptr]
        | BEQ (n, ptr) | BGEINT (n, ptr) | BGTINT (n, ptr) | BLEINT (n, ptr)
          | BLTINT (n, ptr) | BNEQ (n, ptr) | BUGEINT (n, ptr) | BULTINT (n, ptr)
          | CLOSURE (n, ptr) -> [Num n; Ptr ptr]
-       | APPTERM (n, m) | MAKEBLOCK (n, m) | C_CALLN (n, m)
+       | C_CALLN (n, m) -> [Num n; Num (prim_map m)]
+       | APPTERM (n, m) | MAKEBLOCK (n, m)
          | GETGLOBALFIELD (n, m) | PUSHGETGLOBALFIELD (n, m) -> [Num n; Num m]
        | GETPUBMET (tag, _) -> [Num (tag land 0x7FFF)]
        | SWITCH (n, ptrs) -> [Num (n land 0xFFFF); Ptrs ptrs]

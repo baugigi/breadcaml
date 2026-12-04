@@ -15,20 +15,28 @@ open Printf
 
 module Primitives = struct
   (* The primitives that are not called (see Peephole.dropped_prims) are not
-     defined, and their entries in the jumptable are 0 *)
+     defined and have no entry in the jumptable: the others are numbered
+     consecutively (see [index]) and the limit of 256 is for them only *)
+  let index dropped =
+    let idx = Array.make (Array.length dropped) 0 in
+    let _ = Array.fold_left (fun (p, n) d ->
+        idx.(p) <- n; (p + 1, if d then n else n + 1)) (0, 0) dropped in
+    idx
+  let used dropped =
+    Array.fold_left (fun n d -> if d then n else n + 1) 0 dropped
   let export_used_prims ch prim dropped =
-    let l = Array.length prim in
-    if l > 256 then failwith (sprintf "Too many primitives: %d > 256" l)
+    let n = used dropped in
+    if n > 256 then failwith (sprintf "Too many primitives: %d > 256" n)
     else Array.iteri (fun p name ->
         if not dropped.(p) then fprintf ch "caml_PRIM__%s = 1\n" name) prim
   let export_jumptable ch prim dropped =
-    let entry sel p name =
-      if dropped.(p) then fprintf ch "\t!byte 0\n"
-      else fprintf ch "\t!byte %c(%s)\n" sel name in
+    let entries sel =
+      Array.iteri (fun p name ->
+          if not dropped.(p) then fprintf ch "\t!byte %c(%s)\n" sel name) prim in
     output_string ch "caml_externals_lo\n";
-    Array.iteri (entry '<') prim;
+    entries '<';
     output_string ch "caml_externals_hi\n";
-    Array.iteri (entry '>') prim
+    entries '>'
 end
 
 module Includes = struct
@@ -132,7 +140,9 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
-    Opcodes.export ~peephole:(Peephole.optimize ~prim) ch icode;
+    let idx = Primitives.index dropped in
+    Opcodes.export ~peephole:(Peephole.optimize ~prim) ~prim_map:(Array.get idx)
+      ch icode;
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
     Includes.source ch Config.post_code_includes;

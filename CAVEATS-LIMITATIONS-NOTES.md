@@ -185,7 +185,9 @@
   admitted, due to the block size limit.
 
 * **EXTERNAL PRIMITIVES:**
-  a maximum  of `256` external primitives  is supported;  if your
+  a maximum  of `256` external primitives  is supported (only the
+  ones that the program calls: those whose calls `bcamlopt` replaces
+  with inline code take no slot);  if your
   program requires  more, you should attempt  refactoring them by
   parameterization.  
   Developers should  be aware of the  BreadCaml C_CALL semantics:

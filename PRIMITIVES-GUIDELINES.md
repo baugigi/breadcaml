@@ -592,7 +592,11 @@ rejects literals out of range (`BGTINT n p: n out of range`).
 in a single byte and uses it to read the low/high address tables. The primitives
 declared with `external` in the linked modules count, plus those that the
 compiler generates itself (string and array accessors, polymorphic comparison,
-...). The `Prim.jumptbl` line of `-showmem` is the table (two bytes per entry).
+...). The primitives that the program never calls (because `bcamlopt`
+replaced every call with inline code, see `-O inline-hw`, `inline-hwvar`,
+`inline-sm`, `kdiv-smint`) have no entry in the table and are not counted: the
+others are numbered consecutively. The `Prim.jumptbl` line of `-showmem` is the
+table (two bytes per entry).
 
 **Purity and `ocamlclean`.** `ocamlclean` may delete a call whose result is not
 used, only for the primitives listed as free of side effects
