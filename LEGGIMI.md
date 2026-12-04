@@ -67,12 +67,19 @@ target phony del `Makefile` del progetto:
 .PHONY: .merlin
 .merlin:
 	printf 'STDLIB %s\nS .\nB .\n' "$$(bcamlc -where)" > $@
+	echo FLG -ppx \"$$(where bcamlppx) $(DB)\" >> $@
 ```
+
+dove `DB` è una variabile del `Makefile` che si espande nel nome del file
+database del progetto (quello usato da `bcamlc` e `bcamlopt`: vedere l'opzione
+`-db`, oppure il nome del file di output con il suffisso `.db`).
 
 `STDLIB` punta alla  libreria di BreadCaml (quella stampata  da `bcamlc -where`:
 ci sono  anche i  sorgenti della  libreria standard,  quindi funziona  "vai alla
 definizione"),  `S .`  è  la cartella  dei  sorgenti  e `B  .`  quella dei  file
-compilati.
+compilati.  La  riga `FLG -ppx` fa  eseguire a Merlin il  preprocessore `bcamlppx`,
+con lo stesso database, come fa il compilatore: le estensioni del ppx (vedere
+sotto) sono così gestite correttamente.
 
 Note e suggerimenti per altri strumenti:
 
@@ -81,9 +88,11 @@ Note e suggerimenti per altri strumenti:
 * **Vim/Neovim**: il plugin `merlin`, o un client LSP con `ocamllsp`.
 * `ocamllsp` legge `.merlin` tramite il pacchetto `dot-merlin-reader`.
 
-* I  nodi  di  estensione `[%petscii  ...]`  e `[%ascii  ...]`  sono gestiti  da
-  `bcamlppx`   solo   in  compilazione,   quindi   Merlin   li  segnalerà   come
-  "Uninterpreted extension": è innocuo e si può ignorare.
+* I nodi di estensione `[%petscii ...]` e `[%ascii ...]`, le varianti polimorfe
+  rinominate e il calcolo delle costanti intere sono opera di `bcamlppx`. Senza
+  la riga `FLG -ppx` nel `.merlin` Merlin non lo esegue: segnala i nodi di
+  estensione come "Uninterpreted extension" e non vede le stringhe PETSCII né
+  le costanti calcolate; è innocuo.
 
 ## Licenza
 

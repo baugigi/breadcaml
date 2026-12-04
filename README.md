@@ -66,12 +66,19 @@ target of the project `Makefile`:
 .PHONY: .merlin
 .merlin:
 	printf 'STDLIB %s\nS .\nB .\n' "$$(bcamlc -where)" > $@
+	echo FLG -ppx \"$$(where bcamlppx) $(DB)\" >> $@
 ```
+
+where `DB` is a variable of the `Makefile` that expands to the name of the
+database file of the project (the one that `bcamlc` and `bcamlopt` use: see the
+`-db`  option,  or  the  output  file  name  with  the  `.db`  suffix).
 
 `STDLIB` points  to the BreadCaml library  (the one printed by  `bcamlc -where`:
 the  sources of  the standard  library are  there too,  so "jump  to definition"
 works), `S  .` is the folder  of the sources and  `B .` the one  of the compiled
-files.
+files.  The `FLG -ppx` line makes Merlin  run the preprocessor `bcamlppx`, with
+the same database, as the compiler does: the extensions of the ppx (see below)
+are then handled correctly.
 
 Notes and suggestions for other tools:
 
@@ -80,9 +87,11 @@ Notes and suggestions for other tools:
 * **Vim/Neovim**: the `merlin` plugin, or an LSP client with `ocamllsp`.
 * `ocamllsp` reads `.merlin` through the `dot-merlin-reader` package.
   
-* The  `[%petscii ...]`   and `[%ascii  ...]`   extension nodes  are handled  by
-  `bcamlppx` only  when compiling,  so Merlin will  flag them  as "Uninterpreted
-  extension": it is harmless and can be ignored.
+* The  `[%petscii  ...]`  and  `[%ascii  ...]`  extension  nodes,  the  renamed
+  polymorphic  variants and the  folded integer  constants are the work  of
+  `bcamlppx`. Without  the `FLG -ppx`  line in `.merlin`  Merlin does not  run
+  it: it flags the  extension nodes as "Uninterpreted extension"  and does not
+  see the PETSCII strings and the folded constants; it is harmless.
 
 ## License
 
