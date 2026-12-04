@@ -20,7 +20,8 @@
     Addresses are 16 bit, OCaml ints are 15 bit, so two encodings exist:
     - {b short}: [a] in [0 .. 0x3FFF] is address [a]; [a] in
       [-0x4000 .. -1] is address [a + 0x10000] ([0xC000 .. 0xFFFF]).
-      Use [0xD020 - 0x10000] to write [0xD020].
+      Use [0xD020 - 0x10000] to write [0xD020] (the preprocessor computes
+      the expression at compile time).
     - {b page}: [peek_at page off] is address [page * 256 + off],
       with [page] and [off] in [0 .. 255]. Reaches the whole 64 KB.
 

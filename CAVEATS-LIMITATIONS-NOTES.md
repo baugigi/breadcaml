@@ -103,15 +103,32 @@
   larger each). The value written can be any expression; `Mem.poke` (that
   checks the address at run time) is inlined only for the I/O area
   `$D000`-`$DFFF`, use `Mem.unsafe_poke` for other addresses; `peek_ram`,
-  `peek_at` and `poke_at` are never inlined. The address must be a literal:
-  `0xD020 - 0x10000` is not (OCaml does not fold it, and the literal `0xD020`
-  does not fit the 15 bit integers: write `-0x2FE0`).
+  `peek_at` and `poke_at` are never inlined. The address must be a literal, or an
+  expression on literals that the preprocessor folds (see **CONSTANT FOLDING**
+  below), like `0xD020 - 0x10000`.
   The functions of `C64` with `Smallint.t` and `Smallint.Vec.t` for the
   bytes (no conversion from and to `int`): `peek8` and `poke8` of `Hw.Mem`,
   `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`, `Hw.Mem.fill8_at`,
   `Hw.Mem8` (`peek`, `fill`, `to_vec`, `of_vec`: a module of its own, so that
   it is linked only if used), `Sprite.define_vec` and
   `Disk.input_smallint`, `input_vec`, `output_smallint` and `output_vec`.
+
+* **CONSTANT FOLDING (`bcamlppx`):**
+  `ocamlc` does not compute the operations on constants, and its integer
+  literals have 63 bits whereas BreadCaml integers have 15 (`-16384 ..
+  16383`): `0xD020` does not fit, so `Hw.Mem.peek (0xD020 - 0x10000)` was
+  rejected by the assembler. The preprocessor now computes, with exact
+  arithmetic, the expressions whose operands are integer literals, and
+  replaces them by the result if it is a valid BreadCaml integer: the operators
+  `+ - * / mod land lor lxor lsl lsr asr`, `min`, `max`, and the functions
+  `~- ~+ lnot succ pred abs` (also nested: `(1 lsl 3) lor 2`). Not folded:
+  an operand or a result out of range (the expression keeps its run-time
+  meaning), a division by 0, a shift amount outside 0..14, `lsr` of a negative
+  number, literals with a suffix (`5l`, `5L`, `5n`), and everything inside a
+  local open (`M.(...)`, `let open M in ...`), where the operators may be
+  those of `M`. The operators must be the `Stdlib` ones: a global
+  `open M` that redefines `+` on integers is not seen by the preprocessor.
+  Since the address becomes a literal, `-O inline-hw` applies to it.
 
 * **OPTIMIZATION FLAGS (`-O`):**
   each optimization has its own flag: `-O <flag>` enables it, `-O no-<flag>`

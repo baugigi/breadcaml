@@ -18,7 +18,7 @@ include $(if $(wildcard $(CONF)),$(CONF),$(error \
 
 BIN    := ../../bin
 TARGET := $(BIN)/bcamlppx
-SOURCE := petscii petsciiPPX polyvarArray polyvarPPX bcamlppx
+SOURCE := petscii petsciiPPX polyvarArray polyvarPPX constFoldPPX bcamlppx
 FLAGS  := -I +compiler-libs ocamlcommon.cmxa str.cmxa unix.cmxa
 
 $(TARGET): $(SOURCE:=.ml)

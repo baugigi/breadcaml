@@ -26,6 +26,8 @@ let usage () =
      \t%s -h|-help|--help\n\
      Read the AST from <in_file>, pre-process it using the <db_file> database\n\
      and save the resulting AST in <out_file>.\n\
+     The pre-processing converts the char and string literals to PETSCII,\n\
+     renames the polymorphic variants and folds the integer constants.\n\
      \n\
      Options:\n\
      \  -d, --dump <db_file>\n\
@@ -37,8 +39,9 @@ let usage () =
 let ppx _argv =
   let m1 = PolyvarPPX.mapper in
   let m2 = PetsciiPPX.mapper in
+  let m3 = ConstFoldPPX.mapper in
   { default_mapper with
-    expr = (fun mapper expr' -> m2.expr m2 (m1.expr m1 expr'));
+    expr = (fun mapper expr' -> m3.expr m3 (m2.expr m2 (m1.expr m1 expr')));
     pat  = (fun mapper pat'  -> m2.pat  m2 (m1.pat  m1 pat'));
     typ  = (fun mapper typ'  -> m2.typ  m2 (m1.typ  m1 typ')) }
 
