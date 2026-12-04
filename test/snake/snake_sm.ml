@@ -12,7 +12,10 @@
    progetto.
    —————————————————————————————————————————————————————————————————————— *)
 
-(** The Snake game, written with the C64 library (link with [c64lib.cma]).
+(** The Snake game, written with the C64 library (link with [c64lib.cma]),
+    variant that keeps the score, the speed and the brick counter in
+    {!Smallint.t} values: the score is therefore {e modulo 256} (after 255
+    pieces of food it restarts from 0, and so does the speed).
 
     Controls: cursor keys or joystick in port 2 to steer, [p] to pause (any
     key resumes), [y]/[n] or the fire button to answer at the end of a game.
@@ -21,33 +24,32 @@
     (0..24, from the top). *)
 
 open C64
-let a = [%petscii " asjdklajlsdkja "]
+module S = Smallint
+
 (** Game parameters *)
 type game_params = {
   snake_len     : int; (** Initial snake length *)
   delay_max     : int; (** No. of video frames between two steps at start *)
   delay_min     : int; (** Min no. of video frames between two steps *)
-  speedup_score : int; (** Points needed to gain one frame of speed *)
-  food_at_wall  : int; (** Score beyond which food can be next to a wall *)
-  bricks_score  : int; (** Score beyond which bricks can appear *)
-  bricks_period : int; (** Points ( > 0 ) between two brick apparitions *)
+  food_at_wall  : S.t; (** Score beyond which food can be next to a wall *)
+  bricks_score  : S.t; (** Score beyond which bricks can appear *)
+  bricks_period : S.t; (** Points ( > 0 ) between two brick apparitions *)
   }
 
 let params = {
   snake_len     = 10;
   delay_max     =  8;
   delay_min     =  1;
-  speedup_score =  5;
-  food_at_wall  = 20;
-  bricks_score  =  5;
-  bricks_period =  2;
+  food_at_wall  = S.of_int 20;
+  bricks_score  = S.of_int  5;
+  bricks_period = S.of_int  2;
   }
 
 (** Game status *)
 type status = {
   head : snake_end; (** Snake's head data *)
   tail : snake_end; (** Snake's tail data *)
-  score : int;      (** Gamer's current score *)
+  score : S.t;      (** Gamer's current score (modulo 256) *)
   }
 
 (** Snake's extremities *)
@@ -206,7 +208,7 @@ let print_center y str =
 (** [print_score st] gets the player's score from [st] and print it in the
     top wall; [string_of_int] puts a space before positive numbers: drop it *)
 let print_score st =
-  let score = string_of_int st.score in
+  let score = string_of_int (S.to_int st.score) in
   let score =
     if String.length score > 0 && score.[0] = ' '
     then String.sub score 1 (pred (String.length score)) else score in
@@ -257,7 +259,7 @@ let move_tail st =
     next to a wall. Teorically this function may not terminate; practically,
     you should have filled all the available holes with your long snake ;) *)
 let rec feed_snake st =
-  let ok_walls = st.score > params.food_at_wall in
+  let ok_walls = S.(st.score > params.food_at_wall) in
   let x = if ok_walls then rnd 1 38 else rnd 2 37
   and y = if ok_walls then rnd 1 23 else rnd 2 22 in
   if is_space x y && (ok_walls || not (near_wall x y))
@@ -270,8 +272,8 @@ let rec feed_snake st =
     the neighbourhood or the place is too near the snake's head *)
 let put_brick =
   let cnt = ref params.bricks_period in fun st ->
-    if st.score > params.bricks_score then
-      if !cnt > 0 then decr cnt
+    if S.(st.score > params.bricks_score) then
+      if !cnt <> S.zero then S.decr cnt
       else (let x = rnd 2 37 and y = rnd 2 22 in
             if is_space x y
                && dist x y st.head.x st.head.y > 5
@@ -306,9 +308,13 @@ let get_new_dir cur_dir frames =
   done;
   !dir
 
-(** [frames st] is the number of video frames between two steps *)
+(** [frames st] is the number of video frames between two steps: one frame
+    less every 5 points (the literal divisor lets [-O kdiv-smint] replace the
+    division by inline code) *)
 let frames st =
-  Int.max params.delay_min (params.delay_max - st.score / params.speedup_score)
+  let q = S.div st.score (S.of_int 5) in
+  if S.(q >= of_int params.delay_max) then params.delay_min
+  else Int.max params.delay_min (params.delay_max - S.to_int q)
 
 (*****)
 
@@ -319,7 +325,7 @@ let init () =
   let st = {
       head = { x; y; dir = Left };
       tail = { x = x + params.snake_len; y; dir = Right };
-      score = 0
+      score = S.zero
     } in
   Screen.border 0;
   Screen.background 0;
@@ -363,7 +369,7 @@ let rec game_loop st =
   | Space -> game_loop { st with head = move_head dir st; tail = move_tail st }
   | Food ->
     beep ();
-    let st = { st with head = move_head dir st; score = succ st.score } in
+    let st = { st with head = move_head dir st; score = S.succ st.score } in
     print_score st;
     put_brick st;
     feed_snake st;
@@ -377,7 +383,7 @@ let rec game_loop st =
 let () =
   Random.self_init ();
   init_sound ();
-  let score = game_loop (init ()) in
+  let score = S.to_int (game_loop (init ())) in
   Sound.silence ();
   Screen.lower_case true;
   print_char Char.Control.swon;

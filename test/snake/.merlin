@@ -1,4 +1,0 @@
-STDLIB /home/pifu/.opam/LTS/lib/bcaml
-FLG -ppx "/home/pifu/.opam/LTS/bin/bcamlppx snake_smallint.db"
-S .
-B .
