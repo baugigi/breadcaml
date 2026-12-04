@@ -1,6 +1,6 @@
 ;; Unsigned 8-bit division by a constant, 2..32 by Omegamatrix (caml_div_by_2 ...
-;; caml_div_by_32), then caml_div_bits and caml_rem_bits for any k in 2..255
-;; (the restoring method, by comparisons with k * 2^i).
+;; caml_div_by_32), then the decision trees caml_div_tree1..7 for k in 33..255 and
+;; caml_rem_bits for the remainder (restoring method, comparisons with k * 2^i).
 ;; Included by the compiler right after nooverlap.asm: only macros, no code.
 ;; Input: .A = dividend; output: .A = quotient (caml_rem_bits: the remainder).
 ;; They use the zero-page byte `temp` (defined in codegen.asm) and require
@@ -430,16 +430,15 @@
 	lsr
 }
 
-!macro	caml_div_by_30 {			;Divide by 30	;14 bytes, 26 cycles
+!macro	caml_div_by_30 {			;Divide by 30	;13 bytes, 24 cycles
+	lsr				;(by brute-force search, not Omegamatrix's)
 	sta temp
 	lsr
 	lsr
 	lsr
 	lsr
-	sec
 	adc temp
 	ror
-	lsr
 	lsr
 	lsr
 	lsr
@@ -489,24 +488,140 @@
   } else { !set .nb = 7 }
 }
 
-!macro caml_div_bits .k {               ;A := A / k; Y = 0
-  +caml_nbits ~.nb, .k
-  !if .nb = 1 {                         ;;6 cycles, 4 bytes: 128 <= k
-        cmp # .k                        ;C := (A >= k)
-        tya
-        rol                             ;A := C
-  } else {                              ;;3 + 11 (NB - 1) + 7 cycles
-        sty temp                        ;temp := 0, the quotient
-    !for .i, .nb - 1, 1 {
-        cmp # .k * (2 ^ .i)
-        bcc +
-        sbc # .k * (2 ^ .i)
-+       rol temp
-    }
+;; Decision trees for A := A / k when k > 32 (the quotient q has at most 7 values:
+;; q = 255 DIV k, the macro caml_div_treeQ is for k * Q <= 255 < k * (Q + 1)).
+;; Each node is "cmp # m * k : bcs/bcc", the leaves are "lda # q" or, for two
+;; consecutive values, "cmp # (q + 1) * k : lda # q : adc # 0" (tya : rol for q = 0).
+;; The split points, the order of the branches and the final jumps (bcc/bcs when the
+;; carry is known, else jmp) were chosen by a program minimizing the worst-case
+;; cycles, then the bytes. They need Y = 0 (tya) and the decimal flag clear.
+;; The restoring method (3 + 11 (NB - 1) + 7 cycles) and the Horner-like routines
+;; above (a brute-force search with up to one adc #m found nothing faster for
+;; k >= 32) are slower.
+!macro caml_div_tree1 .k {                     ;A := A / k, k * 1 <= 255 < k * 2: 6 cycles, 4 bytes
         cmp # .k
-        lda temp
+        tya
         rol
-  }
+}
+!macro caml_div_tree2 .k {                     ;A := A / k, k * 2 <= 255 < k * 3: 11 cycles, 12 bytes
+        cmp # 2 * .k
+        bcc .b1
+        lda # 2
+        bcs .d1
+.b1
+        cmp # .k
+        tya
+        rol
+.d1
+}
+!macro caml_div_tree3 .k {                     ;A := A / k, k * 3 <= 255 < k * 4: 13 cycles, 16 bytes
+        cmp # 2 * .k
+        bcs .b1
+        cmp # .k
+        tya
+        rol
+        bcc .d1
+.b1
+        cmp # 3 * .k
+        lda # 2
+        adc # 0
+.d1
+}
+!macro caml_div_tree4 .k {                     ;A := A / k, k * 4 <= 255 < k * 5: 16 cycles, 24 bytes
+        cmp # 2 * .k
+        bcs .b1
+        cmp # .k
+        tya
+        rol
+        bcc .d1
+.b1
+        cmp # 3 * .k
+        bcs .b2
+        lda # 2
+        bcc .d2
+.b2
+        cmp # 4 * .k
+        lda # 3
+        adc # 0
+.d2
+.d1
+}
+!macro caml_div_tree5 .k {                     ;A := A / k, k * 5 <= 255 < k * 6: 18 cycles, 28 bytes
+        cmp # 2 * .k
+        bcs .b1
+        cmp # .k
+        tya
+        rol
+        bcc .d1
+.b1
+        cmp # 4 * .k
+        bcs .b2
+        cmp # 3 * .k
+        lda # 2
+        adc # 0
+        bcc .d2
+.b2
+        cmp # 5 * .k
+        lda # 4
+        adc # 0
+.d2
+.d1
+}
+!macro caml_div_tree6 .k {                     ;A := A / k, k * 6 <= 255 < k * 7: 18 cycles, 36 bytes
+        cmp # 4 * .k
+        bcc .b1
+        cmp # 5 * .k
+        bcs .b2
+        lda # 4
+        bcc .d2
+.b2
+        cmp # 6 * .k
+        lda # 5
+        adc # 0
+.d2
+        bcc .d1
+.b1
+        cmp # 2 * .k
+        bcs .b3
+        cmp # .k
+        tya
+        rol
+        bcc .d3
+.b3
+        cmp # 3 * .k
+        lda # 2
+        adc # 0
+.d3
+.d1
+}
+!macro caml_div_tree7 .k {                     ;A := A / k, k * 7 <= 255 < k * 8: 20 cycles, 40 bytes
+        cmp # 4 * .k
+        bcs .b1
+        cmp # 2 * .k
+        bcs .b2
+        cmp # .k
+        tya
+        rol
+        bcc .d2
+.b2
+        cmp # 3 * .k
+        lda # 2
+        adc # 0
+.d2
+        bcc .d1
+.b1
+        cmp # 6 * .k
+        bcs .b3
+        cmp # 5 * .k
+        lda # 4
+        adc # 0
+        bcc .d3
+.b3
+        cmp # 7 * .k
+        lda # 6
+        adc # 0
+.d3
+.d1
 }
 
 !macro caml_rem_bits .k {               ;A := A mod k

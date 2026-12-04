@@ -899,76 +899,65 @@ temp = TMP                                      ;zero-page byte used by divide.a
 !macro caml_sm_store {                          ;ACCU := the smallint A
         STA ACCU + 1
 }
-;; A := A / k, 2 <= k <= 255. By default, k <= 32 uses its routine caml_div_by_k
-;; and k > 32 uses caml_div_bits. Since int(int(a / b) / c) = int(a / (b * c)),
-;; the factorization of k can be exploited too: the exceptions below are the
-;; k where it is faster (cycles; then bytes) to divide first by 2 and then by
-;; the other factor than the default (costs from the comments in divide.asm,
-;; verified for every k by a program comparing the 2..255 divisions).
+;; A := A / k, 2 <= k <= 255 (the fastest way for each k, cycles then bytes):
+;;  k <= 32      the routine caml_div_by_k (Omegamatrix; a brute-force search of the
+;;               same kind of sequences (lsr, adc temp : ror, adc #m) improved only
+;;               k = 30);
+;;  k = 64       caml_div_by_2 then caml_div_by_32 (12 cycles), since int(int(a / b) / c)
+;;               = int(a / (b * c));
+;;  k = 128      A >> 7 as "asl : tya : rol" (6 cycles, 3 bytes);
+;;  other k > 32 a decision tree of comparisons and branches, 6 to 20 cycles
+;;               (divide.asm); the restoring method used before takes 21 to 32.
 !macro caml_div_k .k {
   !if .k = 1 {                          ;nothing to do
-  } elif .k = 34 {                        ;2 * 17
-        +caml_div_by_2
-        +caml_div_by_17
-  } elif .k = 38 {                        ;2 * 19
-        +caml_div_by_2
-        +caml_div_by_19
-  } elif .k = 48 {                        ;2 * 24
-        +caml_div_by_2
-        +caml_div_by_24
-  } elif .k = 50 {                        ;2 * 25
-        +caml_div_by_2
-        +caml_div_by_25
-  } elif .k = 54 {                        ;2 * 27
-        +caml_div_by_2
-        +caml_div_by_27
-  } elif .k = 56 {                        ;2 * 28
-        +caml_div_by_2
-        +caml_div_by_28
-  } elif .k = 60 {                        ;2 * 30
-        +caml_div_by_2
-        +caml_div_by_30
-  } elif .k = 62 {                        ;2 * 31
-        +caml_div_by_2
-        +caml_div_by_31
-  } elif .k = 64 {                        ;2 * 32
+  } elif .k = 2 { +caml_div_by_2
+  } elif .k = 3 { +caml_div_by_3
+  } elif .k = 4 { +caml_div_by_4
+  } elif .k = 5 { +caml_div_by_5
+  } elif .k = 6 { +caml_div_by_6
+  } elif .k = 7 { +caml_div_by_7
+  } elif .k = 8 { +caml_div_by_8
+  } elif .k = 9 { +caml_div_by_9
+  } elif .k = 10 { +caml_div_by_10
+  } elif .k = 11 { +caml_div_by_11
+  } elif .k = 12 { +caml_div_by_12
+  } elif .k = 13 { +caml_div_by_13
+  } elif .k = 14 { +caml_div_by_14
+  } elif .k = 15 { +caml_div_by_15
+  } elif .k = 16 { +caml_div_by_16
+  } elif .k = 17 { +caml_div_by_17
+  } elif .k = 18 { +caml_div_by_18
+  } elif .k = 19 { +caml_div_by_19
+  } elif .k = 20 { +caml_div_by_20
+  } elif .k = 21 { +caml_div_by_21
+  } elif .k = 22 { +caml_div_by_22
+  } elif .k = 23 { +caml_div_by_23
+  } elif .k = 24 { +caml_div_by_24
+  } elif .k = 25 { +caml_div_by_25
+  } elif .k = 26 { +caml_div_by_26
+  } elif .k = 27 { +caml_div_by_27
+  } elif .k = 28 { +caml_div_by_28
+  } elif .k = 29 { +caml_div_by_29
+  } elif .k = 30 { +caml_div_by_30
+  } elif .k = 31 { +caml_div_by_31
+  } elif .k = 32 { +caml_div_by_32
+  } elif .k = 64 {                      ;2 * 32
         +caml_div_by_2
         +caml_div_by_32
-  } elif .k <= 32 {
-        !if .k = 2 { +caml_div_by_2
-        } elif .k = 3 { +caml_div_by_3
-        } elif .k = 4 { +caml_div_by_4
-        } elif .k = 5 { +caml_div_by_5
-        } elif .k = 6 { +caml_div_by_6
-        } elif .k = 7 { +caml_div_by_7
-        } elif .k = 8 { +caml_div_by_8
-        } elif .k = 9 { +caml_div_by_9
-        } elif .k = 10 { +caml_div_by_10
-        } elif .k = 11 { +caml_div_by_11
-        } elif .k = 12 { +caml_div_by_12
-        } elif .k = 13 { +caml_div_by_13
-        } elif .k = 14 { +caml_div_by_14
-        } elif .k = 15 { +caml_div_by_15
-        } elif .k = 16 { +caml_div_by_16
-        } elif .k = 17 { +caml_div_by_17
-        } elif .k = 18 { +caml_div_by_18
-        } elif .k = 19 { +caml_div_by_19
-        } elif .k = 20 { +caml_div_by_20
-        } elif .k = 21 { +caml_div_by_21
-        } elif .k = 22 { +caml_div_by_22
-        } elif .k = 23 { +caml_div_by_23
-        } elif .k = 24 { +caml_div_by_24
-        } elif .k = 25 { +caml_div_by_25
-        } elif .k = 26 { +caml_div_by_26
-        } elif .k = 27 { +caml_div_by_27
-        } elif .k = 28 { +caml_div_by_28
-        } elif .k = 29 { +caml_div_by_29
-        } elif .k = 30 { +caml_div_by_30
-        } elif .k = 31 { +caml_div_by_31
-        } else { +caml_div_by_32
-        }
+  } elif .k = 128 {
+        asl
+        tya
+        rol
   } else {
-        +caml_div_bits .k
+        !set .q = 255 DIV .k
+        !if .q = 1 { +caml_div_tree1 .k
+        } elif .q = 2 { +caml_div_tree2 .k
+        } elif .q = 3 { +caml_div_tree3 .k
+        } elif .q = 4 { +caml_div_tree4 .k
+        } elif .q = 5 { +caml_div_tree5 .k
+        } elif .q = 6 { +caml_div_tree6 .k
+        } else { +caml_div_tree7 .k
+        }
   }
 }
 !macro  id6 .k  {                               ;SMDIVK k
