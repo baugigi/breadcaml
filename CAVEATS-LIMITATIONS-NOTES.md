@@ -90,7 +90,7 @@
   instructions, faster than the `int` ones, and `of_int` of a literal is
   computed at compile time.
   With `-O kdiv-smint` (`bcamlopt -O time`) `Smallint.div` and
-  `Smallint.rem` by a literal from `2` to `32` of a variable are done inline
+  `Smallint.rem` by a literal from `1` to `255` of a variable are done inline
   with the routines of `divide.asm` (several times faster than the generic
   division, a few bytes larger each).
 

@@ -39,7 +39,7 @@ let fast_path   = make "fast-path"   "caml_O_FASTPATH"   false
 let direct_call = make "direct-call" "caml_O_DIRECTCALL" false
 (* Fusion of constant operands and compares into instructions (peephole) *)
 let fused_instr = make "fused-instr" "caml_O_FUSEDINSTR" false
-(* Smallint.div and Smallint.rem by a literal in 2..32: inline code, without
+(* Smallint.div and Smallint.rem by a literal in 1..255: inline code, without
    the division loop (peephole; macros in divide.asm) *)
 let kdiv_smint  = make "kdiv-smint"  "caml_O_KDIVSMINT"  false
 (* The tail of a for loop (increment, compare with the limit, jump) in one

@@ -346,7 +346,7 @@ let smallint_repl prim instr =
 
 (* SMALLINT DIVISION BY A LITERAL (-O kdiv-smint).  The sequence that the
    compiler emits for Smallint.div x (Smallint.of_int k) and Smallint.rem ...,
-   with k a literal in 2..32 and x loaded by a single instruction L that does
+   with k a literal in 1..255 and x loaded by a single instruction L that does
    not push (acc, envacc, getglobal):
      CONST k; C_CALL1 of_int; PUSH; L; C_CALL2 div|rem
      CONST k; C_CALL1 of_int; PUSHL; C_CALL2 div|rem     (PUSHL = PUSH; L)
@@ -387,29 +387,38 @@ let pointed_set code =
       (S.add 0 S.empty) code in
   fun a -> S.mem a s
 
-(* The sites: (address i, k, rem, (load instruction, argument), length) *)
+(* The sites: (address i, k, rem, (load instruction, argument), length,
+   pushed). If [pushed], the literal is pushed by a PUSHCONST, that is the
+   sequence has a PUSH in front of it, to be kept *)
 let kdiv_sites prim code is_pointed =
   let n = Array.length code in
   let name p = prim.(p) in
   let sites = ref [] in
-  let add i len k q l =
+  let add pushed i len k q l =
     let ok = ref true in
     for a = i + 1 to i + len - 1 do if is_pointed a then ok := false done;
     if !ok then
       match name q with
-      | "caml_nonstd_smallint_div" -> sites := (i, k, false, l, len) :: !sites
-      | "caml_nonstd_smallint_rem" -> sites := (i, k, true, l, len) :: !sites
+      | "caml_nonstd_smallint_div" ->
+        sites := (i, k, false, l, len, pushed) :: !sites
+      | "caml_nonstd_smallint_rem" ->
+        sites := (i, k, true, l, len, pushed) :: !sites
       | _ -> () in
+  let lit i =    (* (k, pushed) if code.(i) loads or pushes a literal *)
+    match loaded_const code.(i) with
+    | Some k -> Some (k, false)
+    | None ->
+      (match pushed_const code.(i) with Some k -> Some (k, true) | None -> None) in
   for i = 0 to n - 4 do
-    match loaded_const code.(i), code.(i + 1) with
-    | Some k, C_CALL1 p
-      when 2 <= k && k <= 32 && name p = "caml_nonstd_smallint_of_int" ->
+    match lit i, code.(i + 1) with
+    | Some (k, pushed), C_CALL1 p
+      when 1 <= k && k <= 255 && name p = "caml_nonstd_smallint_of_int" ->
       (match kdiv_pushload code.(i + 2), code.(i + 3) with
-       | Some l, C_CALL2 q -> add i 4 k q l
+       | Some l, C_CALL2 q -> add pushed i 4 k q l
        | _ ->
          if i + 4 < n && code.(i + 2) = PUSH then
            match kdiv_load code.(i + 3), code.(i + 4) with
-           | Some l, C_CALL2 q -> add i 5 k q l
+           | Some l, C_CALL2 q -> add pushed i 5 k q l
            | _ -> ())
     | _ -> ()
   done;
@@ -424,10 +433,13 @@ let of_int_sites prim code is_pointed =
   let n = Array.length code in
   let sites = ref [] in
   for i = 0 to n - 2 do
-    match loaded_const code.(i), code.(i + 1) with
-    | Some k, C_CALL1 p
-      when prim.(p) = "caml_nonstd_smallint_of_int" && not (is_pointed (i + 1))
-      -> sites := (i, of_int_value k) :: !sites
+    match code.(i + 1) with
+    | C_CALL1 p
+      when prim.(p) = "caml_nonstd_smallint_of_int" && not (is_pointed (i + 1)) ->
+      (match loaded_const code.(i), pushed_const code.(i) with
+       | Some k, _ -> sites := (i, of_int_value k, false) :: !sites
+       | None, Some k -> sites := (i, of_int_value k, true) :: !sites
+       | None, None -> ())
     | _ -> ()
   done;
   List.rev !sites
@@ -476,7 +488,7 @@ let dropped_prims code prim =
         then repl.(p) <- repl.(p) + 1
       | _ -> ()) code;
   if Optim.kdiv_smint.on then
-    List.iter (fun (i, _, _, _, len) ->
+    List.iter (fun (i, _, _, _, len, _) ->
         match code.(i + len - 1) with
         | C_CALL2 q -> repl.(q) <- repl.(q) + 1
         | _ -> ()) (kdiv_sites prim code (pointed_set code));
@@ -492,9 +504,14 @@ let optimize ~prim code is_pointed =
       t
     end else [] in
   if Optim.kdiv_smint.on then
-    List.iter (fun (i, k, rem, (l, arg), len) ->
-        Hashtbl.replace repl i (opc_of l, [Num arg]);
-        for a = i + 1 to i + len - 2 do Hashtbl.replace removed a () done;
+    List.iter (fun (i, k, rem, (l, arg), len, pushed) ->
+        let load = if pushed then i + len - 2 else i in
+        if pushed then begin
+          Hashtbl.replace repl i (opc_of PUSH, []);
+          for a = i + 1 to i + len - 3 do Hashtbl.replace removed a () done
+        end else
+          for a = i + 1 to i + len - 2 do Hashtbl.replace removed a () done;
+        Hashtbl.replace repl load (opc_of l, [Num arg]);
         Hashtbl.replace repl (i + len - 1)
           ((if rem then opc_smremk else opc_smdivk), [Num k]))
       (kdiv_sites prim code is_pointed);
@@ -507,11 +524,13 @@ let optimize ~prim code is_pointed =
           | None -> ()) code
   end;
   if Optim.fused_instr.on then
-    List.iter (fun (i, v) ->
+    List.iter (fun (i, v, pushed) ->
         if not (Hashtbl.mem repl i || Hashtbl.mem removed i
                 || Hashtbl.mem repl (i + 1) || Hashtbl.mem removed (i + 1))
         then begin
-          Hashtbl.replace repl i (opc_of (CONSTINT 0), [Num v]);
+          Hashtbl.replace repl i
+            ((if pushed then opc_of (PUSHCONSTINT 0) else opc_of (CONSTINT 0)),
+             [Num v]);
           Hashtbl.replace removed (i + 1) ()
         end) (of_int_sites prim code is_pointed);
   if Optim.fused_for.on then

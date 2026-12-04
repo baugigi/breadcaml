@@ -129,7 +129,7 @@ let o_help =
         ^+ "  direct-call  direct calls to functions known at compile time;"
         ^+ "  fused-instr  fusion of constant operands and compares into the"
         ^+ "               instructions that use them;"
-        ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 2..32"
+        ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 1..255"
         ^+ "               done inline;"
         ^+ "  fused-for    the end of each for loop in one instruction, that"
         ^+ "               works in place on the stack;"
