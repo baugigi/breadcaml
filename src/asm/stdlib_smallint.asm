@@ -404,4 +404,35 @@ caml_nonstd_smallint_compare_signed
         RTS
 }
 
+;; Smallint.Vec: vectors of smallints, with the same representation of the bytes
+;; (one byte per element). Both raise Invalid_argument "index out of bounds".
+;; vec_get: ACCU = vec, SP[0] = index; return the smallint
+!ifdef caml_PRIM__caml_nonstd_smallint_vec_get {
+caml_nonstd_smallint_vec_get
+        JSR caml_string_index_y         ;Y := index (the string is ACCU + Y)
+        LDA (ACCU),Y
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU                        ;ACCU := [$01][n]
+        LDY # 0
+        RTS
+}
+
+;; vec_set: ACCU = vec, SP[0] = index, SP[1] = smallint; return ()
+!ifdef caml_PRIM__caml_nonstd_smallint_vec_set {
+caml_nonstd_smallint_vec_set
+@N      = TMP + 2                       ;(TMP, TMP + 1: used by caml_string_index_y)
+        LDY # 3
+        LDA (SP),Y                      ;n := hi byte of the smallint
+        STA @N
+        JSR caml_string_index_y
+        LDA @N
+        STA (ACCU),Y
+        LDY # <Val_unit
+        STY ACCU
+        DEY
+        STY ACCU + 1                    ;return ()
+        RTS
+}
+
 } ;!zone caml_SMALLINT
