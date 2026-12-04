@@ -178,6 +178,33 @@ let rec add_global value globals = match value with
     globals
     |> add_global (Block (Obj.object_tag, data))
 
+(* A global value to store: an ordinary value, or one that contains pointers to
+   code (see Staticinit): a closure without environment, with the index of
+   the first instruction of its code, and a block of such values *)
+type gval =
+  | Val of OByteLib.Value.t
+  | Closure of int
+  | Blk of int * gval array
+
+let closure_tag = 247                    (* Closure_tag, see loader.asm *)
+
+let rec add_gval gv globals = match gv with
+  | Val v -> add_global v globals
+  | Closure ptr ->
+    globals
+    |> store_item (Bytes [| closure_tag; 1 |])
+    |> add_new_pointer_to_table
+    |> store_item (Label (Printf.sprintf "caml_%04x" ptr))
+  | Blk (tag, fields) ->
+    let size = Array.length fields in
+    fail_if (size < 1 || size > 255) "Block size out of range";
+    let g = Array.fold_left #% add_gval fields globals in
+    let (fields, rest) = list_rev_split size g.table in
+    { g with table = rest }
+    |> store_item (Bytes [| tag; size |])
+    |> add_new_pointer_to_table
+    |> List.fold_left #% store_item fields
+
 (* References for pretty-printing *)
 let col, last_cmd = ref 0, ref None
 
@@ -214,7 +241,7 @@ let emit_asm ch asm_cmd asm_arg =
    has_custom) *)
 let collect globals =
   let glob_no_exn = Array.(sub globals 12 (length globals - 12)) in
-  Array.fold_left #% add_global glob_no_exn empty
+  Array.fold_left #% add_gval glob_no_exn empty
 
 (* Convert a collection of global values to asm code and output it *)
 let export ch glob_no_exn =

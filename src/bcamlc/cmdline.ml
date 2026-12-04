@@ -19,10 +19,10 @@
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
-   OPT for bcamlopt: fast-path | direct-call | fused-instr | kdiv-smint |
+   OPT for bcamlopt: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
             inline-hw | inline-hwvar | inline-sm | fused-for | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
             cmn-frame
-   OPT for bcamlc: fast-sort | small-sort | cmn-stk2blk
+   OPT for bcamlc: static-init | fast-sort | small-sort | cmn-stk2blk
 *)
 
 (* The type for the result of command line parsing *)
@@ -125,7 +125,9 @@ let o_help =
   ^+ "'no-'; repeatable, processed in order. <opt> is one of:"
   ^+ (match compiler with
       | Native ->
-        "  fast-path    speed-oriented routines in the runtime;"
+        "  static-init  closures, constants and blocks of the modules built"
+        ^+ "               at compile time, in the global data;"
+        ^+ "  fast-path    speed-oriented routines in the runtime;"
         ^+ "  direct-call  direct calls to functions known at compile time;"
         ^+ "  fused-instr  fusion of constant operands and compares into the"
         ^+ "               instructions that use them;"
@@ -151,15 +153,17 @@ let o_help =
         ^+ "               slower;"
         ^+ "  cmn-frame    loops for the return and trap frames: smaller,"
         ^+ "               slower;"
-        ^+ "  time         the speed optimizations: fast-path, direct-call,"
-        ^+ "               fused-instr, kdiv-smint, inline-hw,"
+        ^+ "  time         the speed optimizations: static-init, fast-path,"
+        ^+ "               direct-call, fused-instr, kdiv-smint, inline-hw,"
         ^+ "               inline-hwvar, inline-sm, fused-for, fast-sort"
         ^+ "               (default);"
         ^+ "  size         those that never enlarge the program:"
-        ^+ "               fused-instr, small-sort, cmn-growstk, cmn-stk2blk,"
-        ^+ "               cmn-frame."
+        ^+ "               static-init, fused-instr, small-sort, cmn-growstk,"
+        ^+ "               cmn-stk2blk, cmn-frame."
       | Bytecode ->
-        "  fast-sort    a routine of its own for each sort"
+        "  static-init  closures, constants and blocks of the modules built"
+        ^+ "               at compile time, in the global data;"
+        ^+ "  fast-sort    a routine of its own for each sort"
         ^+ "               (Array.sort_int, Bytes.sort...);"
         ^+ "  small-sort   the same routines, but only if the program is"
         ^+ "               smaller than with the engine shared by the sorts"
@@ -167,9 +171,9 @@ let o_help =
         ^+ "  cmn-stk2blk  one copy of the code that moves words from the"
         ^+ "               stack into a block (closures, blocks): smaller,"
         ^+ "               slower;"
-        ^+ "  time         the speed optimizations: fast-sort;"
-        ^+ "  size         those that never enlarge the program: small-sort,"
-        ^+ "               cmn-stk2blk (default).")
+        ^+ "  time         the speed optimizations: static-init, fast-sort;"
+        ^+ "  size         those that never enlarge the program: static-init,"
+        ^+ "               small-sort, cmn-stk2blk (default).")
 
 let speclist = Arg.(
     [("-o", String (set_once "-o" o_arg),

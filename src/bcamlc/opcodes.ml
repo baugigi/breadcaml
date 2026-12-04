@@ -150,10 +150,11 @@ let no_peephole _code _is_pointed =
   { repl = Hashtbl.create 0; removed = Hashtbl.create 0; targets = [] }
 
 (* Export to oc the assembly fragment for the given code *)
-let export ?(peephole = no_peephole) ?(prim_map = Fun.id) oc code =
+let export ?(peephole = no_peephole) ?(prim_map = Fun.id) ?(extra_ptrs = [])
+    oc code =
   let module AdrSet = Set.Make(Int) in
   let pointers =
-    let init = AdrSet.add 0 AdrSet.empty in
+    let init = List.fold_left (Fun.flip AdrSet.add) (AdrSet.add 0 AdrSet.empty) extra_ptrs in
     let add_ptrs instr = List.fold_left #% AdrSet.add (get_ptrs instr) in
     Array.fold_left #% add_ptrs code init in
   let { repl; removed; targets } =

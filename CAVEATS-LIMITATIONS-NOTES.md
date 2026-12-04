@@ -139,15 +139,35 @@
   `open M` that redefines `+` on integers is not seen by the preprocessor.
   Since the address becomes a literal, `-O inline-hw` applies to it.
 
+* **STATIC INITIALIZATION (`-O static-init`):**
+  the code of a module builds, when the program starts, a closure for each
+  function, pushes the constants and gathers them in a block. With
+  `-O static-init` (`bcamlc` and `bcamlopt`, in `-O time` and `-O size`) what
+  is known at compile time is stored in the global data instead: closures
+  without free variables, integer constants and blocks whose fields are
+  constants or such closures (the pass is `staticinit.ml`, it works on the
+  code left by `ocamlclean`). The code keeps only what has to be computed.
+  The program is smaller (6% for a program of 24 KB, `snake_sm`) and starts
+  sooner; the direct calls (`-O direct-call`) are kept. A block is stored only
+  if the global that holds it is set once and read only with field accesses
+  (`GETGLOBAL g; GETFIELD i`, as a module is): a reference, a mutable record,
+  an array, or a module that is passed as a value is built at run time, so that
+  the garbage collector, that does not look into the blocks out of the heap,
+  never needs to see a modification. Closures with free variables are built at
+  run time. A function that reads a global before the code of its module has
+  set it (that is not valid OCaml) now finds the value.
+
 * **OPTIMIZATION FLAGS (`-O`):**
   each optimization has its own flag: `-O <flag>` enables it, `-O no-<flag>`
   disables it, and the options are processed in order. `-O time` and
   `-O size` are two sets of flags, and only the flags that exist for the
-  compiler are kept. `bcamlopt` (default `-O time`) has `fast-path`,
-  `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`, `inline-hwvar`, `inline-sm`,
-  `fused-for` and `fast-sort` in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
+  compiler are kept. `bcamlopt` (default `-O time`) has `static-init`,
+  `fast-path`, `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`,
+  `inline-hwvar`, `inline-sm`, `fused-for` and `fast-sort` in `-O time`;
+  `static-init`, `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
   and `cmn-frame` in `-O size`. `bcamlc` (default `-O size`) has only
-  `fast-sort` (`-O time`), and `small-sort` and `cmn-stk2blk` (`-O size`).
+  `static-init` and `fast-sort` (`-O time`), and `static-init`, `small-sort`
+  and `cmn-stk2blk` (`-O size`).
   `bcamlc -help` and `bcamlopt -help` list the flags of each compiler.
 
 * **VARIANTS:**

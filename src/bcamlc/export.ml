@@ -131,18 +131,41 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     Includes.source ch Config.header_includes;
     let bytecode = OByteLib.Bytefile.read bytefile in
     let code, prim, data = OCamlclean.clean bytecode in
-    let icode = OByteLib.Normalised_code.to_code code in
+    let code, gdata = Staticinit.run ~enabled:Optim.static_init.on code data in
+    (* The code of the static closures: the instructions at the end of the
+       code, after a STOP, point to them, so that to_code (that merges
+       instructions, and so changes the indexes) remaps the pointers too *)
+    let cptrs = Staticinit.closure_ptrs gdata in
+    let icode, cmap =
+      if cptrs = [] then OByteLib.Normalised_code.to_code code, []
+      else begin
+        let tail = OByteLib.Normalised_instr.STOP ::
+                   List.map (fun p -> OByteLib.Normalised_instr.CLOSURE (0, p))
+                     cptrs in
+        let all = OByteLib.Normalised_code.to_code
+            (Array.append code (Array.of_list tail)) in
+        let nreal = Array.length all - List.length tail in
+        (Array.sub all 0 nreal,
+         List.mapi (fun i p ->
+             match all.(nreal + 1 + i) with
+             | OByteLib.Instr.CLOSURE (_, q) -> (p, q)
+             | _ -> assert false) cptrs)
+      end in
+    let gdata = Array.map (Staticinit.map_closures (fun p -> List.assoc p cmap)) gdata in
+    let extra_ptrs = List.map snd cmap in
+    let statics = List.concat (Array.to_list (Array.mapi (fun g v ->
+        match v with Globals.Closure q -> [(g, q)] | _ -> []) gdata)) in
     let dropped = Peephole.dropped_prims icode prim in
     Primitives.export_used_prims ch prim dropped;
-    let globals = Globals.collect (Array.map OByteLib.Value.of_obj data) in
+    let globals = Globals.collect gdata in
     if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
     Includes.source ch Config.pre_code_includes;
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
     let idx = Primitives.index dropped in
-    Opcodes.export ~peephole:(Peephole.optimize ~prim) ~prim_map:(Array.get idx)
-      ch icode;
+    Opcodes.export ~peephole:(Peephole.optimize ~prim ~statics)
+      ~prim_map:(Array.get idx) ~extra_ptrs ch icode;
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
     Includes.source ch Config.post_code_includes;

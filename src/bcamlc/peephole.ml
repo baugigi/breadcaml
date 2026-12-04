@@ -24,7 +24,8 @@ open Opcodes
 
 (* OPTIMIZATION OF KNOWN FUNCTIONS (-O direct-call).  A global g is a known
    function when its only SETGLOBAL g immediately follows the CLOSURE (or the
-   one-function CLOSUREREC) that builds it.  The following sequences, whose
+   one-function CLOSUREREC) that builds it, or when it is a static closure
+   (see Staticinit), that has no SETGLOBAL.  The following sequences, whose
    callee is known at compile time and whose arity is exactly the number of
    arguments, are replaced by specific opcodes 0xA0-0xA3 which jump straight to
    the closure's code, skipping the code pointer read and the callee's GRAB:
@@ -44,7 +45,7 @@ let opc_of_dc = function
   | APPTERMG -> 0xA3
 
 (* Return (repl. table, targets) to optimize code, given test is_pointed *)
-let find_direct_calls code is_pointed =
+let find_direct_calls ?(statics = []) code is_pointed =
   let n = Array.length code in
   (* is_entry.(p) is true iif p is an entry of a function *)
   let is_entry = Array.make n false in
@@ -53,6 +54,7 @@ let find_direct_calls code is_pointed =
       | CLOSURE (_, p) -> mark p
       | CLOSUREREC (_, _, o, t) -> mark o; Array.iter mark t
       | _ -> ()) code;
+  List.iter (fun (_, e) -> mark e) statics;
 
   (* encl.(i) is the entry of the function that encloses instruction i *)
   let encl = Array.make n (-1) in
@@ -78,6 +80,8 @@ let find_direct_calls code is_pointed =
       when not (is_pointed (i + 1) || is_pointed (i + 2)) -> add_known g e
     | _ -> ()
   done;
+  (* the static closures (Staticinit): there is no CLOSURE nor SETGLOBAL *)
+  List.iter (fun (g, e) -> Hashtbl.replace known g e) statics;
 
   (* Function calls: arity, tail *)
   let call_of = function
@@ -701,11 +705,11 @@ let dropped_prims code prim =
   Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
 
 (* The pass applied by [Opcodes.export] *)
-let optimize ~prim code is_pointed =
+let optimize ~prim ?(statics = []) code is_pointed =
   let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
   let targets =
     if Optim.direct_call.on then begin
-      let (r, t) = find_direct_calls code is_pointed in
+      let (r, t) = find_direct_calls ~statics code is_pointed in
       Hashtbl.iter (Hashtbl.replace repl) r;
       t
     end else [] in

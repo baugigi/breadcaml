@@ -20,7 +20,7 @@ BIN    := ../../bin
 TARGET := $(BIN)/bcamlc
 VPATH  := ./ocamlclean
 OCLEAN := step1 prim step2 step3 data cleanbra rmnop globalise cleanenvs
-BCAMLC := config globals optim opcodes peephole export cmdline bcamlc
+BCAMLC := config globals optim opcodes peephole staticinit export cmdline bcamlc
 
 # OCamlclean modules patched at build time: the distributed sources in
 # ./ocamlclean stay untouched. For each module M listed in $(PATCH), the file

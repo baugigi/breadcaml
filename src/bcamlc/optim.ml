@@ -33,6 +33,10 @@ type flag = {
 
 let make name symbol in_bytecode = { name; symbol; in_bytecode; on = false }
 
+(* Closures without environment, constants and blocks of constants of the code
+   of the modules stored in the global data at compile time instead of being
+   built at run time (Staticinit); a pass of the compiler, bytecode too *)
+let static_init = make "static-init" "caml_O_STATICINIT" true
 (* Speed-oriented routines in the runtime (they may be larger) *)
 let fast_path   = make "fast-path"   "caml_O_FASTPATH"   false
 (* Direct calls to functions known at compile time (peephole) *)
@@ -72,13 +76,13 @@ let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
    between the registers and the stack (they are adjacent in the zero page) *)
 let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
 
-let all = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
+let all = [static_init; fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
            fast_sort; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
-let time = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
+let time = [static_init; fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
             fast_sort]
-let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
+let size = [static_init; fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 
 (* Set the flags of a profile; the ones that do not apply to bytecode stay off
    with bcamlc *)
