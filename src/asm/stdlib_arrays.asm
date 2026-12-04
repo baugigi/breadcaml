@@ -2310,6 +2310,7 @@ caml_sort_ltvec
 
         ;; common start: A:X = comparison routine, Y = element size;
         ;; ACCU = array, SP[0] = desc
+        ;; On exit: A = size of the block (in words), Y = $FF (NOT 0).
 !ifdef caml_AUX__caml_sort_start {
   !ifndef caml_SORT_SPEC {
 caml_sort_start
@@ -2340,6 +2341,7 @@ caml_sort_start
 }
 
         ;; A := A / 3 if the element size is 6 (floats), A otherwise
+        ;; On exit: Y = element size (NOT 0), X is destroyed if A is divided.
 !ifdef caml_AUX__caml_sort_nelem {
   !ifndef caml_SORT_SPEC {
 caml_sort_nelem

@@ -123,7 +123,8 @@ caml_nonstd_fmt_float
 }
 
 ;; The same for the float whose address is in caml_float_loadFAC__addr, with
-;; .A = prec: the result is at $0100, ended by a 0 (RTS).
+;; .A = prec: the result is at $0100, ended by a 0 (RTS); on exit
+;; Y = index of that final 0 (the length of the string), NOT 0.
 !ifdef caml_AUX__caml_fmt_float_0100 {
 caml_fmt_float_0100
         STA @p

@@ -1131,8 +1131,9 @@ caml_float_alloc_result
 
 ;; FAC/ARG loading routines -- how to use: 1) write float address in
 ;; caml_float_loadFAC/ARG__addr; 2) JSR caml_float_loadFAC/ARG
-;; FAC: return .A = .Y = flag byte of the float. ARG: return .Y = flag byte,
-;; .A = FAC exponent
+;; FAC: return .A = .Y = flag byte of the float, X = 0. ARG: return .Y = flag
+;; byte, .A = FAC exponent, X = 1st mantissa byte of the float (destroyed).
+;; In both cases Y is NOT 0 on exit: the caller must restore Y = 0.
 
 !ifdef caml_AUX__caml_float_loadFAC {
 caml_float_loadFAC

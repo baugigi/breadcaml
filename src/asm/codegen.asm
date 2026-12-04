@@ -957,7 +957,7 @@ temp = TMP                                      ;zero-page byte used by divide.a
         ASL
         ORA # 1
         STA ACCU
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         ROL
         STA ACCU + 1
   } else {

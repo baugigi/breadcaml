@@ -2157,10 +2157,10 @@ caml_DIVMOD
             BPL @lddsr
             LDX # %11......             ;-: set quot & rem signs flags
             SEC                         ;   and negate the dividend
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC caml_DIVMOD_DV
             STA caml_DIVMOD_DV
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC caml_DIVMOD_DV + 1
             STA caml_DIVMOD_DV + 1
 @lddsr      LDA (SP),Y                  ;load divisor, 1st byte
@@ -2185,10 +2185,10 @@ caml_DIVMOD
             EOR # %10......
             TAX
             SEC                         ;   and negate the divisor
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC @DSR
             STA @DSR
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC @DSR + 1
             STA @DSR + 1
         ;; Division routine: 15 bits, start from dividend's MSB
@@ -2367,10 +2367,10 @@ caml_DIVINT
             STA ACCU + 1
 @end        +caml_NEXT                  ;{Y = 0}
 @neg        SEC                         ;yes: ACCU := Val_Int(-Q)
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC caml_DIVMOD_DV
             STA ACCU + 1
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC caml_DIVMOD_DV + 1
             ASL
             ORA # 1
@@ -2390,7 +2390,7 @@ caml_DIVINT
             LDA # 1
             SBC ACCU
             STA ACCU
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC ACCU + 1
             STA ACCU + 1
 ++          +caml_NEXT                  ;{Y = 0}
@@ -2411,10 +2411,10 @@ caml_MODINT
             STA ACCU + 1
 @end        +caml_NEXT                  ;{Y = 0}
 @neg        SEC                         ;yes: ACCU := Val_Int(-R)
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC .REM
             STA ACCU + 1
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC .REM + 1
             ASL
             ORA # 1
@@ -2439,7 +2439,7 @@ caml_MODINT
             LDA # 1
             SBC .REM
             STA ACCU
-            LDA # 0
+            TYA                         ;A := 0 (Y = 0)
             SBC .REM + 1
             STA ACCU + 1
 ++          +caml_NEXT                  ;{Y = 0}

@@ -744,7 +744,7 @@ caml_i_to_float                         ;{X = NB}
         PLA
         STA @NB
         LDX # 15
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
 -       STA @M,X                        ;M := 0
         DEX
         BPL -
@@ -1196,7 +1196,7 @@ caml_i_ofstring                       ;{X = NB}
         LDX # 7                         ;T := V, V := 0
 -       LDA @V,X
         STA @T,X
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         STA @V,X
         DEX
         BPL -

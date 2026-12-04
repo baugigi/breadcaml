@@ -397,7 +397,8 @@ caml_nonstd_string_of_float
 }
 
 ;; The same for the float whose address is in caml_float_loadFAC__addr: the
-;; result is at $0100, ended by a 0 (RTS). Also used by fmt_float_conv.
+;; result is at $0100, ended by a 0 (RTS); on exit Y = index of that final
+;; 0 (the length of the string), NOT 0. Also used by fmt_float_conv.
 !ifdef caml_AUX__caml_str_float_0100 {
 caml_str_float_0100
         ;; Convert a float to string with the BASIC FOUT routine (9 significant
@@ -792,6 +793,8 @@ caml_string_index_y
         ;; given a string in ACCU, read index from SP[0], then
         ;; set Y and ACCU+1 so that ACCU+Y = &string[index];
         ;; raise Invalid_argument if not 0<=index<length(string).
+        ;; On exit: Y = low byte of index (NOT 0), ACCU+1 is incremented if
+        ;; index >= 256 (the caller must undo it), X is destroyed.
   !if caml_BE = 0 {
         LDY # 1
         LDA (SP),Y                      ;get ARGh
@@ -827,8 +830,9 @@ caml_string_index_y
 
 !ifdef caml_AUX__caml_string_length_yx {
 caml_string_length_yx
-        ;; ACCU = string
-        ;; return the string length in .Y,.X (int16, lo-hi)
+        ;; ACCU = string, Y = 0 (DEY is used to get -1)
+        ;; return the string length in .Y,.X (int16, lo-hi); ACCU is preserved,
+        ;; A is destroyed. NOTE: on exit Y is NOT 0 (it is the low byte).
         LDA ACCU + 1
         PHA                             ;save ACCU + 1
         DEY                             ;LDY # -1

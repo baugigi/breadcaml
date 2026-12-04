@@ -31,7 +31,7 @@ caml_sm_ret
         ASL                             ;C := bit 7 of n
         ORA # 1                         ;lo byte := 2n + 1 mod 256
         STA ACCU
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         ROL                             ;hi byte := C
         STA ACCU + 1
         RTS
@@ -142,7 +142,7 @@ caml_nonstd_smallint_msb
   } else {
         LDA ACCU + 1
         CMP # $80                       ;C := bit 7
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         ROL
         STA ACCU + 1                    ;[1][bit 7]
         RTS
@@ -209,7 +209,7 @@ caml_nonstd_smallint_neg
         ADC # 0
         JMP caml_sm_ret
   } else {
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         SEC
         SBC ACCU + 1
         STA ACCU + 1
@@ -222,7 +222,7 @@ caml_nonstd_smallint_neg
 caml_nonstd_smallint_mul
         JSR caml_sm_ld2
         STA TMP + 1                     ;TMP+1 := multiplicand, TMP := multiplier
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
 -       LSR TMP
         BCC +
         CLC
@@ -243,7 +243,7 @@ caml_sm_div
         BNE +
         +caml_raise Division_by_zero
 +       LDX # 8
-        LDA # 0                         ;A := remainder
+        TYA                             ;A := 0 (Y = 0): remainder
 -       ASL TMP + 1                     ;shift the next dividend bit into it
         ROL
         BCS +                           ;(9th bit set: surely >= divisor)
@@ -314,7 +314,7 @@ caml_nonstd_smallint_xor
 caml_nonstd_smallint_not
   !if caml_BE = 0 {
         SEC
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         SBC ACCU
         STA ACCU
         LDA ACCU + 1

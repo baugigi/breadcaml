@@ -77,7 +77,7 @@ caml_alloc_dummy_float
 
 !ifdef caml_PRIM__caml_update_dummy {
         ;; update a dummy block with given value
-        ;; ACCU = dummy, SP[0] = newval
+        ;; ACCU = dummy, SP[0] = newval   {Y = 0 at entry and at exit}
 caml_update_dummy
         ;; load newval size
         LDA (SP),Y

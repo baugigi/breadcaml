@@ -71,7 +71,7 @@ caml_nonstd_sys_argv
 @IDX    = TMP + 4                       ;byte offset of next array field
         ;; pass 1: count the arguments
         JSR @init
-        LDA # 0
+        TYA                             ;A := 0 (Y = 0)
         STA @CNT
 -       JSR @next
         BCS +
