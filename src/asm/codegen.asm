@@ -862,7 +862,8 @@
 }
 
 ;; SMADD, SMSUB, SMNEG, SMSUCC, SMPRED, SMMSB (opcodes $d0-$d5): the Smallint
-;; primitives add, sub, neg, succ, pred, msb (modulo 256, see stdlib_smallint.asm)
+;; primitives add, sub, neg, succ, pred, msb (modulo 256, see stdlib_smallint.asm);
+;; add and sub call a routine of runtime.asm, the others are inline
 !macro  id0 {                                   ;SMADD
         !set    caml_gen_SMADD = 1
         JSR caml_SMADD
@@ -871,21 +872,58 @@
         !set    caml_gen_SMSUB = 1
         JSR caml_SMSUB
 }
-!macro  id2 {                                   ;SMNEG
-        !set    caml_gen_SMNEG = 1
-        JSR caml_SMNEG
+!macro  id2 {                                   ;SMNEG (inline: Y = 0)
+        TYA
+        SEC
+        SBC ACCU + 1
+        STA ACCU + 1
 }
-!macro  id3 {                                   ;SMSUCC
-        !set    caml_gen_SMSUCC = 1
-        JSR caml_SMSUCC
+!macro  id3 {                                   ;SMSUCC (inline)
+        INC ACCU + 1
 }
-!macro  id4 {                                   ;SMPRED
-        !set    caml_gen_SMPRED = 1
-        JSR caml_SMPRED
+!macro  id4 {                                   ;SMPRED (inline)
+        DEC ACCU + 1
 }
-!macro  id5 {                                   ;SMMSB
-        !set    caml_gen_SMMSB = 1
-        JSR caml_SMMSB
+!macro  id5 {                                   ;SMMSB (inline: Y = 0)
+        LDA ACCU + 1
+        ASL
+        TYA
+        ROL
+        ASL
+        ORA # 1                                 ;Val_false = 1, Val_true = 3
+        STA ACCU
+        STY ACCU + 1
+}
+
+;; SMTOINT, SMOFINT, SMTOSIGNED (opcodes $dd-$df; -O inline-sm): Smallint.to_int,
+;; of_int and to_signed (see stdlib_smallint.asm), without the call
+!macro  idd {                                   ;SMTOINT: smallint n -> int 2n+1 mod 2^16
+        LDA ACCU + 1
+        ASL                                     ;C := bit 7 of n
+        ORA # 1
+        STA ACCU
+        TYA                                     ;A := 0 (Y = 0)
+        ROL
+        STA ACCU + 1
+}
+!macro  ide {                                   ;SMOFINT: int -> smallint (the low 8 bits)
+        LDA ACCU + 1
+        LSR
+        LDA ACCU
+        ROR
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+}
+!macro  idf {                                   ;SMTOSIGNED: smallint n -> int in -128..127
+        LDA ACCU + 1
+        ASL                                     ;C := bit 7 of n
+        ORA # 1
+        STA ACCU
+        TYA                                     ;A := 0 (Y = 0)
+        BCC +
+        LDA # $FF                               ;n >= 128: sign extension
++       STA ACCU + 1
 }
 
 ;; SMDIVK k, SMREMK k (opcodes $d6, $d7; -O kdiv-smint): Smallint.div and
@@ -1031,6 +1069,109 @@ temp = TMP                                      ;zero-page byte used by divide.a
         +caml_range 0, .v, 255, "HWPOKEK a v: v"
         LDA # .v
         STA .a
+        +caml_hw_unit
+}
+
+;; HWVPEEK, HWVPEEK8, HWVUPOKE, HWVUPOKE8 (opcodes $e2-$e5; -O inline-hwvar): peek,
+;; peek8, unsafe_poke and unsafe_poke8 of C64.Hw.Mem at an address computed at run
+;; time: ACCU = the address (short form: the sign-extended int is the address),
+;; the value (for the pokes) is SP[0], that is popped. Same code as the primitives
+;; (c64lib_hw.asm), without the call.
+!macro caml_hw_vaddr {                          ;ACCU := sign-extended Int_val(ACCU)
+        LDA ACCU + 1
+        CMP # $80
+        ROR ACCU + 1
+        ROR ACCU
+}
+!macro caml_hw_vval {                           ;A := low 8 bits of Int_val(SP[0])  {Y = 0}
+        LDY # 1
+        LDA (SP), Y
+        LSR
+        DEY
+        LDA (SP), Y
+        ROR
+}
+!macro caml_hw_vpop {                           ;pop one word  {Y = 0}
+        INC SP
+        INC SP
+        BNE +
+        INC SP + 1
++
+}
+!macro  ie2 {                                   ;HWVPEEK: ACCU := Val_int(mem[addr])
+        +caml_hw_vaddr
+        LDA (ACCU), Y
+        STY ACCU + 1
+        SEC
+        ROL
+        STA ACCU
+        ROL ACCU + 1
+}
+!macro  ie3 {                                   ;HWVPEEK8: ACCU := the smallint mem[addr]
+        +caml_hw_vaddr
+        LDA (ACCU), Y
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+}
+!macro  ie4 {                                   ;HWVUPOKE: mem[addr] := Int_val(SP[0])
+        +caml_hw_vaddr
+        +caml_hw_vval
+        STA (ACCU), Y
+        +caml_hw_vpop
+        +caml_hw_unit
+}
+!macro  ie5 {                                   ;HWVUPOKE8: mem[addr] := the smallint SP[0]
+        +caml_hw_vaddr
+        LDY # 1
+        LDA (SP), Y
+        DEY
+        STA (ACCU), Y
+        +caml_hw_vpop
+        +caml_hw_unit
+}
+
+;; HWRPEEK b, HWRPEEK8 b, HWRPOKE b, HWRPOKE8 b (opcodes $e6-$e9; -O inline-hwvar):
+;; peek, peek8, poke, poke8 of Vic, Sid, Cia1, Cia2 at the register b + (Int_val(off)
+;; mod 128); ACCU = off, the value of the pokes is SP[0] (popped).
+!macro  ie6 .b {                                ;HWRPEEK
+        LDA ACCU
+        LSR
+        TAX
+        LDA .b, X
+        STY ACCU + 1
+        SEC
+        ROL
+        STA ACCU
+        ROL ACCU + 1
+}
+!macro  ie7 .b {                                ;HWRPEEK8
+        LDA ACCU
+        LSR
+        TAX
+        LDA .b, X
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+}
+!macro  ie8 .b {                                ;HWRPOKE: reg := Int_val(SP[0]) {vval: Y = 0}
+        LDA ACCU
+        LSR
+        TAX
+        +caml_hw_vval
+        STA .b, X
+        +caml_hw_vpop
+        +caml_hw_unit
+}
+!macro  ie9 .b {                                ;HWRPOKE8: reg := the smallint SP[0]
+        LDA ACCU
+        LSR
+        TAX
+        LDY # 1
+        LDA (SP), Y
+        STA .b, X
+        DEY
+        +caml_hw_vpop
         +caml_hw_unit
 }
 

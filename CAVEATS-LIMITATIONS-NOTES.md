@@ -106,6 +106,15 @@
   `peek_at` and `poke_at` are never inlined. The address must be a literal, or an
   expression on literals that the preprocessor folds (see **CONSTANT FOLDING**
   below), like `0xD020 - 0x10000`.
+  With `-O inline-hwvar` (`-O time`) the same is done when the address is
+  computed at run time, for `Hw.Mem.peek_view`, `peek8_view`, `unsafe_poke`,
+  `unsafe_poke8` and for `peek`, `peek8`, `poke`, `poke8` of `Hw.Vic`,
+  `Hw.Sid`, `Hw.Cia1` and `Hw.Cia2`: about 65 cycles saved per call, 6 to 20
+  bytes larger each. `Mem.poke` and `Mem.poke8` (they check the address), `Color`
+  and the other primitives are not inlined. With `-O inline-sm` (`-O time`)
+  `Smallint.to_int`, `of_int` and `to_signed_int` are inline too (4 to 7 bytes
+  larger each; `succ`, `pred`, `neg`, `not` and `msb` already are, with
+  `fused-instr`).
   The functions of `C64` with `Smallint.t` and `Smallint.Vec.t` for the
   bytes (no conversion from and to `int`): `peek8` and `poke8` of `Hw.Mem`,
   `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`, `Hw.Mem.fill8_at`,
@@ -135,8 +144,8 @@
   disables it, and the options are processed in order. `-O time` and
   `-O size` are two sets of flags, and only the flags that exist for the
   compiler are kept. `bcamlopt` (default `-O time`) has `fast-path`,
-  `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`, `fused-for` and
-  `fast-sort` in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
+  `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`, `inline-hwvar`, `inline-sm`,
+  `fused-for` and `fast-sort` in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
   and `cmn-frame` in `-O size`. `bcamlc` (default `-O size`) has only
   `fast-sort` (`-O time`), and `small-sort` and `cmn-stk2blk` (`-O size`).
   `bcamlc -help` and `bcamlopt -help` list the flags of each compiler.

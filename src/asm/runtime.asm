@@ -1671,8 +1671,8 @@ caml_NEGINT
 
 caml_ADDINT  !ifdef caml_gen_ADDINT { +caml_ALU_op '+' }
 
-;; SMADD, SMSUB, SMNEG, SMSUCC, SMPRED, SMMSB: the Smallint primitives (see
-;; stdlib_smallint.asm). A smallint n is the word [$01][n]: the operations,
+;; SMADD, SMSUB: the Smallint primitives (see stdlib_smallint.asm; neg, succ, pred
+;; and msb are inline macros of codegen.asm). A smallint n is the word [$01][n]: the operations,
 ;; modulo 256, work on the hi byte only.
 !macro caml_SM_op .OP {                 ;{Y = 0}
             LDY # 1
@@ -1691,36 +1691,6 @@ caml_ADDINT  !ifdef caml_gen_ADDINT { +caml_ALU_op '+' }
 
 caml_SMADD   !ifdef caml_gen_SMADD  { +caml_SM_op '+' }
 caml_SMSUB   !ifdef caml_gen_SMSUB  { +caml_SM_op '-' }
-caml_SMNEG                              ;-n mod 256
-!ifdef caml_gen_SMNEG {                 ;{Y = 0}
-            TYA
-            SEC
-            SBC ACCU + 1
-            STA ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-}
-caml_SMSUCC                             ;n + 1 mod 256
-!ifdef caml_gen_SMSUCC {                ;{Y = 0}
-            INC ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-}
-caml_SMPRED                             ;n - 1 mod 256
-!ifdef caml_gen_SMPRED {                ;{Y = 0}
-            DEC ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-}
-caml_SMMSB                              ;bool of the bit 7 of n
-!ifdef caml_gen_SMMSB {                 ;{Y = 0}
-            LDA ACCU + 1
-            ASL
-            TYA
-            ROL
-            ASL
-            ORA # 1                     ;Val_false = 1, Val_true = 3
-            STA ACCU
-            STY ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-}
 
 caml_SUBINT  !ifdef caml_gen_SUBINT { +caml_ALU_op '-' }
 caml_ANDINT  !ifdef caml_gen_ANDINT { +caml_ALU_op '&' }

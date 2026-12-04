@@ -45,6 +45,11 @@ let kdiv_smint  = make "kdiv-smint"  "caml_O_KDIVSMINT"  false
 (* Peek and poke of C64.Hw at a literal address: a load or a store instead
    of the call (peephole) *)
 let inline_hw   = make "inline-hw"   "caml_O_INLINEHW"   false
+(* Smallint.to_int, of_int and to_signed done inline (peephole) *)
+let inline_sm   = make "inline-sm"   "caml_O_INLINESM"   false
+(* Peek and poke of C64.Hw at an address computed at run time (Mem, Vic, Sid,
+   Cia1, Cia2): a load or a store instead of the call (peephole) *)
+let inline_hwvar = make "inline-hwvar" "caml_O_INLINEHWVAR" false
 (* The tail of a for loop (increment, compare with the limit, jump) in one
    instruction that works in place on the stack (peephole) *)
 let fused_for   = make "fused-for"   "caml_O_FUSEDFOR"   false
@@ -67,11 +72,11 @@ let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
    between the registers and the stack (they are adjacent in the zero page) *)
 let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
 
-let all = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; fused_for;
+let all = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
            fast_sort; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
-let time = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; fused_for;
+let time = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for;
             fast_sort]
 let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 

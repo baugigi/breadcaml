@@ -573,6 +573,77 @@ let of_int_sites prim code is_pointed =
   done;
   List.rev !sites
 
+(* INLINE SMALLINT CONVERSIONS (-O inline-sm) AND HARDWARE ACCESS AT AN
+   ADDRESS COMPUTED AT RUN TIME (-O inline-hwvar).  What the sites above do not
+   replace, call by call (the arguments are where the call finds them: ACCU,
+   and for the pokes SP[0], that the instruction pops):
+     Smallint.to_int, of_int, to_signed    ->  SMTOINT, SMOFINT, SMTOSIGNED
+                                               (0xDD-0xDF)
+     Mem.peek, peek8                       ->  HWVPEEK, HWVPEEK8     (0xE2, 0xE3)
+     Mem.unsafe_poke, unsafe_poke8         ->  HWVUPOKE, HWVUPOKE8   (0xE4, 0xE5)
+     Vic, Sid, Cia1, Cia2  peek, peek8     ->  HWRPEEK b, HWRPEEK8 b (0xE6, 0xE7)
+                           poke, poke8         HWRPOKE b, HWRPOKE8 b (0xE8, 0xE9)
+   b is the address of the first register of the chip.  Mem.poke, Mem.poke8
+   (they check the address), peek_ram, peek_at, poke_at and Color are not
+   replaced. *)
+let opc_smtoint = 0xDD and opc_smofint = 0xDE and opc_smtosigned = 0xDF
+let opc_hwvpeek = 0xE2 and opc_hwvpeek8 = 0xE3
+and opc_hwvupoke = 0xE4 and opc_hwvupoke8 = 0xE5
+and opc_hwrpeek = 0xE6 and opc_hwrpeek8 = 0xE7
+and opc_hwrpoke = 0xE8 and opc_hwrpoke8 = 0xE9
+
+let var_repl prim instr =
+  let chip name =
+    let try_chip c b =
+      let p = "caml_nonstd_hw_" ^ c in
+      if name = p ^ "_peek" then Some (opc_hwrpeek, [Num b])
+      else if name = p ^ "_peek8" then Some (opc_hwrpeek8, [Num b])
+      else if name = p ^ "_poke" then Some (opc_hwrpoke, [Num b])
+      else if name = p ^ "_poke8" then Some (opc_hwrpoke8, [Num b])
+      else None in
+    let rec first = function
+      | [] -> None
+      | (c, b) :: r ->
+        (match try_chip c b with Some x -> Some x | None -> first r) in
+    first ["vic", 0xD000; "sid", 0xD400; "cia1", 0xDC00; "cia2", 0xDD00] in
+  match instr with
+  | C_CALL1 p | C_CALL2 p ->
+    let name = prim.(p) in
+    (match name with
+     | "caml_nonstd_smallint_to_int" when Optim.inline_sm.on ->
+       Some (opc_smtoint, [])
+     | "caml_nonstd_smallint_of_int" when Optim.inline_sm.on ->
+       Some (opc_smofint, [])
+     | "caml_nonstd_smallint_to_signed" when Optim.inline_sm.on ->
+       Some (opc_smtosigned, [])
+     | _ when not Optim.inline_hwvar.on -> None
+     | "caml_nonstd_hw_peek" -> Some (opc_hwvpeek, [])
+     | "caml_nonstd_hw_peek8" -> Some (opc_hwvpeek8, [])
+     | "caml_nonstd_hw_unsafe_poke" -> Some (opc_hwvupoke, [])
+     | "caml_nonstd_hw_unsafe_poke8" -> Some (opc_hwvupoke8, [])
+     | _ -> chip name)
+  | _ -> None
+
+(* The calls (index, primitive, instruction) replaced by [var_repl]: the ones
+   not already inside a site of the passes above *)
+let var_sites prim code is_pointed =
+  let n = Array.length code in
+  let covered = Array.make n false in
+  let cover i len = for a = i to min (n - 1) (i + len - 1) do covered.(a) <- true done in
+  if Optim.inline_hw.on then
+    List.iter (fun (i, _, len, _, _) -> cover i len) (hw_sites prim code is_pointed);
+  if Optim.kdiv_smint.on then
+    List.iter (fun (i, _, _, _, len, _) -> cover i len) (kdiv_sites prim code is_pointed);
+  if Optim.fused_instr.on then
+    List.iter (fun (i, _, _) -> cover i 2) (of_int_sites prim code is_pointed);
+  let r = ref [] in
+  Array.iteri (fun i ins ->
+      if not covered.(i) then
+        match var_repl prim ins, ins with
+        | Some x, (C_CALL1 p | C_CALL2 p) -> r := (i, p, x) :: !r
+        | _ -> ()) code;
+  List.rev !r
+
 (* FOR LOOPS (-O fused-for).  The end of the loop  for i = a to b | downto
    is always (the stack is [b; i; ...], i the counter):
      ACC1; PUSH; OFFSETINT d; ASSIGN 2; ACC1; NEQ; BRANCHIF loop   (d = +1|-1)
@@ -625,6 +696,8 @@ let dropped_prims code prim =
     List.iter (fun (_, _, _, _, qs) ->
         List.iter (fun q -> repl.(q) <- repl.(q) + 1) qs)
       (hw_sites prim code (pointed_set code));
+  List.iter (fun (_, q, _) -> repl.(q) <- repl.(q) + 1)
+    (var_sites prim code (pointed_set code));
   Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
 
 (* The pass applied by [Opcodes.export] *)
@@ -676,6 +749,9 @@ let optimize ~prim code is_pointed =
              [Num v]);
           Hashtbl.replace removed (i + 1) ()
         end) (of_int_sites prim code is_pointed);
+  List.iter (fun (i, _, ins) ->
+      if not (Hashtbl.mem repl i || Hashtbl.mem removed i) then
+        Hashtbl.replace repl i ins) (var_sites prim code is_pointed);
   if Optim.fused_for.on then
     List.iter (fun (i, up, p) ->
         Hashtbl.replace repl i ((if up then opc_forup else opc_fordn), [Ptr p]);
