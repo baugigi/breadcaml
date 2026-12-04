@@ -75,13 +75,20 @@
 
 * **SMALL INTEGERS:**
   the `Smallint` module (a BreadCaml addition) has 8-bit unsigned
-  integers, as chars with an arithmetic modulo 256 and fast operations
-  written in assembly (`Smallint.(a + b)`, `msb`, signed comparison...). It
-  is meant for computations where `int` is too big and slow: convert
-  from and to `int` once, at the beginning and at the end.
+  integers, stored in the high byte of the word (the low byte is the tag of
+  the immediate values), with an arithmetic modulo 256 and fast operations
+  written in assembly that work directly on that byte (`Smallint.(a + b)`,
+  `msb`, signed comparison...). A smallint is not an `int` nor a `char`, and
+  its conversions are not free: convert from and to `int` once, at the
+  beginning and at the end. The comparison operators of the module are
+  monomorphic and unsigned; those of the standard library are wrong for the
+  ordering when a smallint is greater than 127, so do not use them (`open
+  Smallint` is discouraged: write `Smallint.(a < b)` or `module S =
+  Smallint`).
   With `-O fused-instr` (`bcamlopt`) the calls of `add`, `sub`, `neg`,
-  `succ`, `pred`, `msb`, `logand`, `logor`, `logxor`, `lognot` and `of_int`
-  become native instructions, faster than the `int` ones.
+  `succ`, `pred`, `msb`, `logand`, `logor`, `logxor` and `lognot` become native
+  instructions, faster than the `int` ones, and `of_int` of a literal is
+  computed at compile time.
   With `-O kdiv-smint` (`bcamlopt -O time`) `Smallint.div` and
   `Smallint.rem` by a literal from `2` to `32` of a variable are done inline
   with the routines of `divide.asm` (several times faster than the generic

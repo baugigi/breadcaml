@@ -1671,72 +1671,52 @@ caml_NEGINT
 
 caml_ADDINT  !ifdef caml_gen_ADDINT { +caml_ALU_op '+' }
 
-;; SMADD, SMSUB: ADDINT, SUBINT with the result modulo 256 (Smallint). A smallint
-;; is the Caml value 2n+1, 0 <= n <= 255, hence only the bit 0 of the hi byte
-;; has to be kept: ADDINT, ANDINT, ORINT, XORINT give the right result
+;; SMADD, SMSUB, SMNEG, SMSUCC, SMPRED, SMMSB: the Smallint primitives (see
+;; stdlib_smallint.asm). A smallint n is the word [$01][n]: the operations,
+;; modulo 256, work on the hi byte only.
 !macro caml_SM_op .OP {                 ;{Y = 0}
-            LDA ACCU
-    !if    .OP = '+' { AND # $FE : CLC : ADC (SP),Y
-    } else           { SEC : SBC (SP),Y : ORA # 1
-    }
-            STA ACCU
-            INC SP
+            LDY # 1
             LDA ACCU + 1
-    !if    .OP = '+' { ADC (SP),Y
-    } else           { SBC (SP),Y
+    !if    .OP = '+' { CLC : ADC (SP),Y
+    } else           { SEC : SBC (SP),Y
     }
-            AND # 1
             STA ACCU + 1
+            DEY
+            INC SP
             INC SP
             BNE +
             INC SP + 1
 +           +caml_NEXT                  ;{Y = 0}
 }
+
 caml_SMADD   !ifdef caml_gen_SMADD  { +caml_SM_op '+' }
 caml_SMSUB   !ifdef caml_gen_SMSUB  { +caml_SM_op '-' }
-caml_SMNEG                              ;Val_Int(-n) = 2 - Val_Int(n) mod 512
+caml_SMNEG                              ;-n mod 256
 !ifdef caml_gen_SMNEG {                 ;{Y = 0}
-            SEC
-            LDA # 2
-            SBC ACCU
-            STA ACCU
             TYA
-            SBC ACCU + 1
-            AND # 1
-            STA ACCU + 1
-            +caml_NEXT                  ;{Y = 0}
-}
-caml_SMSUCC                             ;Val_Int(n+1) = Val_Int(n) + 2 mod 512
-!ifdef caml_gen_SMSUCC {                ;{Y = 0}
-            LDA ACCU
-            CLC
-            ADC # 2
-            STA ACCU
-            BCC +
-            LDA ACCU + 1
-            EOR # 1
-            STA ACCU + 1
-+
-            +caml_NEXT                  ;{Y = 0}
-}
-caml_SMPRED                             ;Val_Int(n-1) = Val_Int(n) - 2 mod 512
-!ifdef caml_gen_SMPRED {                ;{Y = 0}
-            LDA ACCU
             SEC
-            SBC # 2
-            STA ACCU
-            BCS +
-            LDA ACCU + 1
-            EOR # 1
+            SBC ACCU + 1
             STA ACCU + 1
-+
+            +caml_NEXT                  ;{Y = 0}
+}
+caml_SMSUCC                             ;n + 1 mod 256
+!ifdef caml_gen_SMSUCC {                ;{Y = 0}
+            INC ACCU + 1
+            +caml_NEXT                  ;{Y = 0}
+}
+caml_SMPRED                             ;n - 1 mod 256
+!ifdef caml_gen_SMPRED {                ;{Y = 0}
+            DEC ACCU + 1
             +caml_NEXT                  ;{Y = 0}
 }
 caml_SMMSB                              ;bool of the bit 7 of n
 !ifdef caml_gen_SMMSB {                 ;{Y = 0}
             LDA ACCU + 1
             ASL
-            ORA # 1
+            TYA
+            ROL
+            ASL
+            ORA # 1                     ;Val_false = 1, Val_true = 3
             STA ACCU
             STY ACCU + 1
             +caml_NEXT                  ;{Y = 0}

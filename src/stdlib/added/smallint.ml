@@ -14,21 +14,23 @@
 
 (* 8-bit unsigned integers, with the arithmetic modulo 256.
 
-   A smallint is a char whose code is the value, so that its conversions from
-   and to chars and ints are cheap, and the operations are primitives written
-   in assembly. *)
+   A smallint n is the word [$01][n]: n is in the high byte and the low byte
+   is the tag of the immediate values. As an OCaml int, that word is 128n
+   (mod 2^16, seen as a signed number); the operations are primitives written
+   in assembly that work on the high byte. *)
 
-type t = char
+type t = int
 
 external of_int : int -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
 external to_signed_int : t -> int = "caml_nonstd_smallint_to_signed" [@@noalloc]
-external of_char : char -> t = "%identity"
-external to_char : t -> char = "%identity"
-external to_int : t -> int = "%identity"
+external of_char : char -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
+external to_char : t -> char = "caml_nonstd_smallint_to_int" [@@noalloc]
+external to_int : t -> int = "caml_nonstd_smallint_to_int" [@@noalloc]
 
-let zero  = '\000'
-let one   = '\001'
-let max_value = '\255'
+(* the integers whose words are [$01][0], [$01][1], [$01][255] *)
+let zero  = 0
+let one   = 128
+let max_value = -128
 
 external add : t -> t -> t = "caml_nonstd_smallint_add" [@@noalloc]
 external sub : t -> t -> t = "caml_nonstd_smallint_sub" [@@noalloc]
@@ -50,8 +52,14 @@ external msb : t -> bool = "caml_nonstd_smallint_msb" [@@noalloc]
 external compare_signed : t -> t -> int = "caml_nonstd_smallint_compare_signed"
   [@@noalloc]
 
-let equal (a : t) (b : t) = a = b
-let compare (a : t) (b : t) = Stdlib.compare a b
+external equal : t -> t -> bool = "caml_nonstd_smallint_eq" [@@noalloc]
+external compare : t -> t -> int = "caml_nonstd_smallint_compare" [@@noalloc]
+external ( = ) : t -> t -> bool = "caml_nonstd_smallint_eq" [@@noalloc]
+external ( <> ) : t -> t -> bool = "caml_nonstd_smallint_ne" [@@noalloc]
+external ( < ) : t -> t -> bool = "caml_nonstd_smallint_lt" [@@noalloc]
+external ( > ) : t -> t -> bool = "caml_nonstd_smallint_gt" [@@noalloc]
+external ( <= ) : t -> t -> bool = "caml_nonstd_smallint_le" [@@noalloc]
+external ( >= ) : t -> t -> bool = "caml_nonstd_smallint_ge" [@@noalloc]
 let min (a : t) (b : t) = if a <= b then a else b
 let max (a : t) (b : t) = if a >= b then a else b
 

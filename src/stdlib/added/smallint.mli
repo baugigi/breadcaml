@@ -14,27 +14,41 @@
 
 (** 8-bit unsigned integers.
 
-    A smallint is an integer in the range 0 to 255, represented as a char
-    (its code is the value). The arithmetic is {e modulo 256}: the result of an
+    A smallint is an integer in the range 0 to 255 that is stored in the
+    high byte of the machine word, the low byte being the tag of the
+    immediate values: the arithmetic and the bitwise operations work directly
+    on that byte, with no conversion, and are small and fast primitives
+    written in assembly. The arithmetic is {e modulo 256}: the result of an
     operation is the remainder of the mathematical result divided by 256, so
-    there is no overflow error, and the operations are small and fast
-    primitives written in assembly (with [-O fused-instr], the default of
-    [bcamlopt], the calls of the simplest ones are replaced by instructions of
-    the compiled code). The cost of the conversions from and to
-    [int] (see {!of_int}, {!to_int}) is paid only at the beginning and at the
-    end of a computation.
+    there is no overflow error. With [-O fused-instr], the default of
+    [bcamlopt], the calls of the simplest operations are replaced by
+    instructions of the compiled code.
 
-    The comparison operators ([=], [<], [compare]...) of the standard library
-    work on smallints as unsigned numbers (they are chars), and are efficient.
+    A smallint is {e not} an [int] nor a [char]: its conversions from and to
+    them (see {!of_int}, {!to_int}, {!of_char}, {!to_char}) are not free, but
+    they are paid only at the beginning and at the end of a computation. The
+    type is abstract: there is no coercion to [char].
+
+    {b Comparisons.} The comparison operators of this module ([=], [<>], [<],
+    [>], [<=], [>=], {!compare}, {!min}, {!max}) are monomorphic, and compare
+    the smallints as unsigned numbers. Those of the standard library
+    ([Stdlib.(=)], [Stdlib.compare]...) are correct for [=], [<>] and
+    [Hashtbl.hash], but {e not} for the ordering when the smallints are
+    greater than 127: do not use them, in particular on tuples, records or
+    lists containing smallints. Write [Smallint.(a + b < c)] to use the
+    operators of this module in an expression, or [module S = Smallint] and
+    [S.(a + b < c)]: an [open Smallint] is discouraged, because it hides the
+    comparison and arithmetic operators of the standard library, and the type
+    checker then rejects them on [int].
+
     To know the carry or the overflow of an operation, you can use {!msb} on
-    the operands and on the result. Write [Smallint.(a + b)] to use the
-    operators of this module.
+    the operands and on the result.
 
     {i {b BreadCaml Note} This module does not exist in the OCaml standard
     library.} *)
 
-type t = private char
-(** The type of smallints. It can be coerced to [char]: [(x :> char)]. *)
+type t
+(** The type of smallints. *)
 
 val zero : t
 (** The smallint 0. *)
@@ -49,17 +63,17 @@ external of_int : int -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
 (** [of_int i] is the remainder of [i] divided by 256, taken in the range 0 to
     255 (so, [of_int (-1)] is 255). *)
 
-external to_int : t -> int = "%identity"
+external to_int : t -> int = "caml_nonstd_smallint_to_int" [@@noalloc]
 (** [to_int x] is [x] as an integer in the range 0 to 255. *)
 
 external to_signed_int : t -> int = "caml_nonstd_smallint_to_signed" [@@noalloc]
 (** [to_signed_int x] is [x] as a signed integer in the range -128 to 127 (the
     bit 7 of [x] is the sign). *)
 
-external of_char : char -> t = "%identity"
+external of_char : char -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
 (** [of_char c] is the smallint with the code of [c]. *)
 
-external to_char : t -> char = "%identity"
+external to_char : t -> char = "caml_nonstd_smallint_to_int" [@@noalloc]
 (** [to_char x] is the char with the code [x]. *)
 
 external add : t -> t -> t = "caml_nonstd_smallint_add" [@@noalloc]
@@ -117,11 +131,12 @@ external msb : t -> bool = "caml_nonstd_smallint_msb" [@@noalloc]
 (** [msb x] is [true] if the bit 7 of [x] is set, that is if [x >= 128] (if
     [x] is negative, as a signed number). *)
 
-val equal : t -> t -> bool
-(** The equality, as unsigned numbers. *)
+external equal : t -> t -> bool = "caml_nonstd_smallint_eq" [@@noalloc]
+(** The equality. *)
 
-val compare : t -> t -> int
-(** The total ordering, as unsigned numbers. *)
+external compare : t -> t -> int = "caml_nonstd_smallint_compare" [@@noalloc]
+(** The total ordering, as unsigned numbers: the result is negative, zero or
+    positive. *)
 
 external compare_signed : t -> t -> int = "caml_nonstd_smallint_compare_signed" [@@noalloc]
 (** [compare_signed x y] compares [x] and [y] as signed numbers in the range
@@ -173,3 +188,26 @@ external ( lsr ) : t -> int -> t = "caml_nonstd_smallint_shr" [@@noalloc]
 
 external ( asr ) : t -> int -> t = "caml_nonstd_smallint_asr" [@@noalloc]
 (** Same as {!shift_right_signed}. *)
+
+(** {2 Comparison operators}
+
+    They compare the smallints as unsigned numbers (see the {e Comparisons}
+    paragraph above). *)
+
+external ( = ) : t -> t -> bool = "caml_nonstd_smallint_eq" [@@noalloc]
+(** Same as {!equal}. *)
+
+external ( <> ) : t -> t -> bool = "caml_nonstd_smallint_ne" [@@noalloc]
+(** The negation of {!equal}. *)
+
+external ( < ) : t -> t -> bool = "caml_nonstd_smallint_lt" [@@noalloc]
+(** [x < y] is [compare x y < 0]. *)
+
+external ( > ) : t -> t -> bool = "caml_nonstd_smallint_gt" [@@noalloc]
+(** [x > y] is [compare x y > 0]. *)
+
+external ( <= ) : t -> t -> bool = "caml_nonstd_smallint_le" [@@noalloc]
+(** [x <= y] is [compare x y <= 0]. *)
+
+external ( >= ) : t -> t -> bool = "caml_nonstd_smallint_ge" [@@noalloc]
+(** [x >= y] is [compare x y >= 0]. *)

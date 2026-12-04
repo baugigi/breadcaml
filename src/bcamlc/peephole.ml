@@ -313,14 +313,14 @@ let find_fusions code is_pointed repl removed =
 
 (* SMALLINT PRIMITIVES (-O fused-instr).  The calls of the primitives of the
    Smallint module that can be done with the instructions on the Caml values
-   (a smallint is the integer 2n+1, 0 <= n <= 255, as a char) are replaced
-   by them:
+   (a smallint n, 0 <= n <= 255, is the word [$01][n], that is the integer
+   128n mod 2^16 seen as a 16-bit signed number) are replaced by them:
      and, or, xor     ->  ANDINT, ORINT, XORINT
-     not              ->  XORI 255
-     of_int           ->  ANDI 255
-     add, sub, neg    ->  SMADD, SMSUB, SMNEG (0xD0-0xD2): the integer
-     succ, pred           instruction, and the result modulo 256
+     not              ->  XORI -128 (the word [$01][$FF])
+     add, sub, neg    ->  SMADD, SMSUB, SMNEG (0xD0-0xD2): the work is done
+     succ, pred           on the hi byte only, modulo 256
      msb                  SMSUCC, SMPRED, SMMSB (0xD3-0xD5)
+     of_int k         ->  the constant 128k (k literal: see [of_int_sites])
    The primitives whose every call is replaced are not linked. *)
 let opc_smadd = 0xD0 and opc_smsub = 0xD1 and opc_smneg = 0xD2
 and opc_smsucc = 0xD3 and opc_smpred = 0xD4 and opc_smmsb = 0xD5
@@ -332,8 +332,7 @@ let smallint_repl prim instr =
     | "caml_nonstd_smallint_and" -> Some (opc_of ANDINT, [])
     | "caml_nonstd_smallint_or"  -> Some (opc_of ORINT, [])
     | "caml_nonstd_smallint_xor" -> Some (opc_of XORINT, [])
-    | "caml_nonstd_smallint_not" -> Some (opc_xori, [Num 255])
-    | "caml_nonstd_smallint_of_int" -> Some (opc_andi, [Num 255])
+    | "caml_nonstd_smallint_not" -> Some (opc_xori, [Num (-128)])
     | "caml_nonstd_smallint_add" -> Some (opc_smadd, [])
     | "caml_nonstd_smallint_sub" -> Some (opc_smsub, [])
     | "caml_nonstd_smallint_neg" -> Some (opc_smneg, [])
@@ -416,6 +415,23 @@ let kdiv_sites prim code is_pointed =
   done;
   List.rev !sites
 
+(* Smallint.of_int of a literal: CONST k; C_CALL1 of_int  ->  the constant
+   whose 16-bit word is [$01][k mod 256], that is the integer 128 * k8,
+   k8 in -128..127 being k mod 256 as a signed number *)
+let of_int_value k = 128 * (((k land 255) lxor 128) - 128)
+
+let of_int_sites prim code is_pointed =
+  let n = Array.length code in
+  let sites = ref [] in
+  for i = 0 to n - 2 do
+    match loaded_const code.(i), code.(i + 1) with
+    | Some k, C_CALL1 p
+      when prim.(p) = "caml_nonstd_smallint_of_int" && not (is_pointed (i + 1))
+      -> sites := (i, of_int_value k) :: !sites
+    | _ -> ()
+  done;
+  List.rev !sites
+
 (* FOR LOOPS (-O fused-for).  The end of the loop  for i = a to b | downto
    is always (the stack is [b; i; ...], i the counter):
      ACC1; PUSH; OFFSETINT d; ASSIGN 2; ACC1; NEQ; BRANCHIF loop   (d = +1|-1)
@@ -490,6 +506,14 @@ let optimize ~prim code is_pointed =
           | Some r -> Hashtbl.replace repl a r
           | None -> ()) code
   end;
+  if Optim.fused_instr.on then
+    List.iter (fun (i, v) ->
+        if not (Hashtbl.mem repl i || Hashtbl.mem removed i
+                || Hashtbl.mem repl (i + 1) || Hashtbl.mem removed (i + 1))
+        then begin
+          Hashtbl.replace repl i (opc_of (CONSTINT 0), [Num v]);
+          Hashtbl.replace removed (i + 1) ()
+        end) (of_int_sites prim code is_pointed);
   if Optim.fused_for.on then
     List.iter (fun (i, up, p) ->
         Hashtbl.replace repl i ((if up then opc_forup else opc_fordn), [Ptr p]);

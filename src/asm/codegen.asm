@@ -895,16 +895,8 @@
 temp = TMP                                      ;zero-page byte used by divide.asm
 !macro caml_sm_load {                           ;A := n of the smallint in ACCU
         LDA ACCU + 1
-        LSR
-        LDA ACCU
-        ROR
 }
-!macro caml_sm_store {                          ;ACCU := Val_int(A)
-        ASL
-        ORA # 1
-        STA ACCU
-        TYA                             ;A := 0 (Y = 0)
-        ROL
+!macro caml_sm_store {                          ;ACCU := the smallint A
         STA ACCU + 1
 }
 !macro caml_div_k .k {                          ;A := A / k
