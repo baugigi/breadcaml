@@ -30,6 +30,10 @@ val layout : unit -> Gfx.layout
 val define : int -> int array -> unit
 (** [define blk a]: copies [a.(0..62)] (bytes; 3 per row, 21 rows). *)
 
+val define_vec : int -> Smallint.Vec.t -> unit
+(** Same, from the first 63 elements of a {!Smallint.Vec.t} (one byte per
+    element, as in the sprite memory). *)
+
 val define_string : int -> string -> unit
 (** Same, from the first 63 characters of a string. *)
 

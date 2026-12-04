@@ -41,6 +41,13 @@ let define blk data =
   let p = page blk and o = off blk in
   for i = 0 to 62 do Hw.Mem.poke_at p (o + i) (data.(i) land 255) done
 
+let define_vec blk v =
+  if Smallint.Vec.length v < 63 then
+    invalid_arg "C64.Sprite.define_vec";
+  let blk = clamp 0 255 blk in
+  let p = page blk and o = off blk in
+  for i = 0 to 62 do Hw.Mem.poke8_at p (o + i) (Smallint.Vec.get v i) done
+
 let define_string blk s =
   if String.length s < 63 then
     invalid_arg "C64.Sprite.define_string";

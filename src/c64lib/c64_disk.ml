@@ -254,6 +254,8 @@ let input_byte f =
 
 let input_char f = Char.chr (input_byte f)
 
+let input_smallint f = Smallint.of_int (input_byte f)
+
 let input f b pos len =
   check_in f;
   if pos < 0 || len < 0 || pos > Bytes.length b - len then
@@ -271,6 +273,8 @@ let input f b pos len =
   end
 
 type newline = Cr | Lf | Crlf
+
+let input_vec f v pos len = input f (Smallint.Vec.to_bytes v) pos len
 
 let input_line ?(nl = Cr) f =
   check_in f;
@@ -317,6 +321,8 @@ let output_byte f c =
 
 let output_char f c = output_byte f (Char.code c)
 
+let output_smallint f x = output_byte f (Smallint.to_int x)
+
 let output_substring f s pos len =
   check_out f;
   if pos < 0 || len < 0 || pos > String.length s - len then
@@ -329,6 +335,8 @@ let output_substring f s pos len =
 
 let output_string f s = output_substring f s 0 (String.length s)
 let output_bytes f b = output_string f (Bytes.unsafe_to_string b)
+
+let output_vec f v = output_bytes f (Smallint.Vec.to_bytes v)
 
 let output_newline ?(nl = Cr) f =
   check_out f;

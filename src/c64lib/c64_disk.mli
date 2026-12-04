@@ -124,6 +124,12 @@ val input_byte : in_file -> int
 val input_char : in_file -> char
 (** Raise [End_of_file] after the last byte. *)
 
+val input_smallint : in_file -> Smallint.t
+(** Like {!input_byte}, the byte is a smallint. *)
+
+val input_vec : in_file -> Smallint.Vec.t -> int -> int -> int
+(** [input_vec f v pos len] is {!input} on the elements of [v]. *)
+
 val input : in_file -> bytes -> int -> int -> int
 (** [input f b pos len]: reads up to [len] bytes; returns [0] at the end of
     the file. Much faster than byte by byte. *)
@@ -141,6 +147,12 @@ val input_all : in_file -> string
 
 val output_byte : out_file -> int -> unit
 val output_char : out_file -> char -> unit
+val output_smallint : out_file -> Smallint.t -> unit
+(** Like {!output_byte}, the byte is a smallint. *)
+
+val output_vec : out_file -> Smallint.Vec.t -> unit
+(** Writes all the elements of the vector, as {!output_bytes}. *)
+
 val output_string : out_file -> string -> unit
 val output_substring : out_file -> string -> int -> int -> unit
 val output_bytes : out_file -> bytes -> unit

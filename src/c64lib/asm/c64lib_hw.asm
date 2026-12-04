@@ -80,6 +80,16 @@
         STA ACCU
         ROL ACCU + 1
 }
+!macro caml_hw_value8 .n {              ;A := the smallint SP[.n]  {Y = 0}
+        LDY # .n * 2 + 1
+        LDA (SP),Y
+        LDY # 0
+}
+!macro caml_hw_ret_sm {                 ;ACCU := the smallint A  {Y = 0}
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+}
 !macro caml_hw_ret_unit {
         LDX # <Val_unit
         STX ACCU
@@ -301,6 +311,120 @@ caml_nonstd_hw_fill_at
 @err    +caml_raise Invalid_argument, "C64.Hw.Mem.fill_at"
 }
 
+
+;; ---- the same with the value a Smallint.t (peek8, poke8, fill8...) -------------
+
+!ifdef caml_PRIM__caml_nonstd_hw_peek8 {
+caml_nonstd_hw_peek8
+        +caml_hw_addr_short
+        LDA (ACCU),Y
+        +caml_hw_ret_sm
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_peek_ram8 {
+caml_nonstd_hw_peek_ram8
+        +caml_hw_addr_short
+        +caml_hw_read_ram
+        +caml_hw_ret_sm
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_peek_at8 {
+caml_nonstd_hw_peek_at8
+        +caml_hw_addr_page
+        LDY # 0
+        LDA (ACCU),Y
+        +caml_hw_ret_sm
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_peek_at_ram8 {
+caml_nonstd_hw_peek_at_ram8
+        +caml_hw_addr_page
+        LDY # 0
+        +caml_hw_read_ram
+        +caml_hw_ret_sm
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_unsafe_poke8 {
+caml_nonstd_hw_unsafe_poke8
+        +caml_hw_addr_short
+        +caml_hw_value8 0
+        STA (ACCU),Y
+        +caml_hw_ret_unit
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_poke8 {
+caml_nonstd_hw_poke8
+        +caml_hw_addr_short
+        +caml_hw_check
+        BCC @err
+        +caml_hw_value8 0
+        STA (ACCU),Y
+        +caml_hw_ret_unit
+        RTS
+@err    +caml_raise Invalid_argument, "C64.Hw.Mem.poke8"
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_unsafe_poke_at8 {
+caml_nonstd_hw_unsafe_poke_at8
+        +caml_hw_addr_page
+        +caml_hw_value8 1
+        STA (ACCU),Y
+        +caml_hw_ret_unit
+        RTS
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_poke_at8 {
+caml_nonstd_hw_poke_at8
+        +caml_hw_addr_page
+        LDY # 0
+        +caml_hw_check
+        BCC @err
+        +caml_hw_value8 1
+        STA (ACCU),Y
+        +caml_hw_ret_unit
+        RTS
+@err    +caml_raise Invalid_argument, "C64.Hw.Mem.poke_at8"
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_unsafe_fill_at8 {
+caml_nonstd_hw_unsafe_fill_at8
+        +caml_hw_addr_page
+        +caml_hw_int16 1
+        +caml_hw_value8 2
+        JMP caml_hw_fill
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_fill_at8 {
+caml_nonstd_hw_fill_at8
+        +caml_hw_addr_page
+        +caml_hw_int16 1
+        LDA ACCU
+        CMP # <caml_stack_end
+        LDA ACCU + 1
+        SBC # >caml_stack_end
+        BCC @err                        ;destination below caml_stack_end
+        LDA TMP + 1
+        CMP # $40
+        BCS @err                        ;negative length
+        LDA ACCU
+        CLC
+        ADC TMP
+        STA TMP + 2
+        LDA ACCU + 1
+        ADC TMP + 1
+        BCC @ok
+        ORA TMP + 2
+        BNE @err                        ;wraps around $FFFF
+@ok     +caml_hw_value8 2
+        JMP caml_hw_fill
+@err    +caml_raise Invalid_argument, "C64.Hw.Mem.fill_at8"
+}
+
 !ifdef caml_PRIM__caml_nonstd_hw_unsafe_blit_at {
 caml_nonstd_hw_unsafe_blit_at
         +caml_hw_addr_page
@@ -404,6 +528,23 @@ caml_nonstd_hw_nmi_unblock
         +caml_hw_ret_int
         RTS
 }
+!macro caml_hw_reg_peek8 .base {
+        LDA ACCU
+        LSR
+        TAX                             ;X := Int_val(off) mod 128
+        LDA .base,X
+        +caml_hw_ret_sm
+        RTS
+}
+!macro caml_hw_reg_poke8 .base {
+        LDA ACCU
+        LSR
+        TAX                             ;X := Int_val(off) mod 128
+        +caml_hw_value8 0
+        STA .base,X
+        +caml_hw_ret_unit
+        RTS
+}
 !macro caml_hw_reg_poke .base {
         LDA ACCU
         LSR
@@ -475,3 +616,63 @@ caml_nonstd_hw_color_poke
 }
 
 }       ;; !zone caml_C64_HW
+
+;; ---- chip registers with the value a Smallint.t -------------------------------
+!ifdef caml_PRIM__caml_nonstd_hw_vic_peek8 {
+caml_nonstd_hw_vic_peek8
+        +caml_hw_reg_peek8 C64_VIC_M0X
+}
+!ifdef caml_PRIM__caml_nonstd_hw_vic_poke8 {
+caml_nonstd_hw_vic_poke8
+        +caml_hw_reg_poke8 C64_VIC_M0X
+}
+!ifdef caml_PRIM__caml_nonstd_hw_sid_peek8 {
+caml_nonstd_hw_sid_peek8
+        +caml_hw_reg_peek8 C64_SID_V1FL
+}
+!ifdef caml_PRIM__caml_nonstd_hw_sid_poke8 {
+caml_nonstd_hw_sid_poke8
+        +caml_hw_reg_poke8 C64_SID_V1FL
+}
+!ifdef caml_PRIM__caml_nonstd_hw_cia1_peek8 {
+caml_nonstd_hw_cia1_peek8
+        +caml_hw_reg_peek8 C64_CIA1_PRA
+}
+!ifdef caml_PRIM__caml_nonstd_hw_cia1_poke8 {
+caml_nonstd_hw_cia1_poke8
+        +caml_hw_reg_poke8 C64_CIA1_PRA
+}
+!ifdef caml_PRIM__caml_nonstd_hw_cia2_peek8 {
+caml_nonstd_hw_cia2_peek8
+        +caml_hw_reg_peek8 C64_CIA2_PRA
+}
+!ifdef caml_PRIM__caml_nonstd_hw_cia2_poke8 {
+caml_nonstd_hw_cia2_poke8
+        +caml_hw_reg_poke8 C64_CIA2_PRA
+}
+!ifdef caml_PRIM__caml_nonstd_hw_color_peek8 {
+caml_nonstd_hw_color_peek8
+        LSR ACCU + 1
+        ROR ACCU                        ;ACCU := Int_val(off)
+        LDA ACCU + 1
+        CLC
+        ADC # >C64_COLRAM
+        STA ACCU + 1                    ;ACCU := C64_COLRAM + off
+        LDA (ACCU),Y
+        AND # $0F
+        +caml_hw_ret_sm
+        RTS
+}
+!ifdef caml_PRIM__caml_nonstd_hw_color_poke8 {
+caml_nonstd_hw_color_poke8
+        LSR ACCU + 1
+        ROR ACCU
+        LDA ACCU + 1
+        CLC
+        ADC # >C64_COLRAM
+        STA ACCU + 1
+        +caml_hw_value8 0
+        STA (ACCU),Y
+        +caml_hw_ret_unit
+        RTS
+}

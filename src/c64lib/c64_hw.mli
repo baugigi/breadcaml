@@ -79,6 +79,71 @@ module Mem : sig
   val unsafe_blit : int -> int -> int -> unit
   external unsafe_blit_at : int -> int -> int -> int -> int -> unit
     = "caml_nonstd_hw_unsafe_blit_at"
+
+  (** {2 Smallint variants}
+
+      The same operations with the 8-bit value as a {!Smallint.t}: no
+      conversion from and to [int] (the value is already the byte), so they
+      are the natural way to read and write registers and buffers, together
+      with the {!Smallint} operations. The functions with optional arguments
+      or loops are in {!Mem8}. With [-O inline-hw] the calls of [peek8_view],
+      [unsafe_poke8] and [poke8] (I/O area only) with a literal address are
+      replaced by a load or a store, like those of {!peek_view}, {!unsafe_poke}
+      and {!poke}. *)
+
+
+  external peek8_view : int -> Smallint.t = "caml_nonstd_hw_peek8"
+    (** Like {!peek_view}. *)
+  external peek8_ram : int -> Smallint.t = "caml_nonstd_hw_peek_ram8"
+    (** Like {!peek_ram}. *)
+  external peek8_at_view : int -> int -> Smallint.t = "caml_nonstd_hw_peek_at8"
+  external peek8_at_ram : int -> int -> Smallint.t
+    = "caml_nonstd_hw_peek_at_ram8"
+
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_poke8"
+  (** Like {!poke}. *)
+  external unsafe_poke8 : int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_poke8"
+  external poke8_at : int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_poke_at8"
+  external unsafe_poke8_at : int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_poke_at8"
+
+  external fill8_at : int -> int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_fill_at8"
+  external unsafe_fill8_at : int -> int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_fill_at8"
+end
+
+(** The Smallint variants of {!Mem} with optional arguments, or that need a
+    loop, as ordinary functions. They are in a module of their own, so that the
+    programs that use only the primitives of {!Mem} do not pay for them. *)
+module Mem8 : sig
+  val peek : ?ram:bool -> int -> Smallint.t
+  (** Like {!Mem.peek}, the result is a smallint. *)
+
+  val peek_at : ?ram:bool -> int -> int -> Smallint.t
+  (** Like {!Mem.peek_at}. *)
+
+  val fill : int -> int -> Smallint.t -> unit
+  (** [fill a len v]: like {!Mem.fill}, the value is a smallint
+      (see {!Mem.fill8_at} for the page form). *)
+
+  val unsafe_fill : int -> int -> Smallint.t -> unit
+
+  val to_vec : ?ram:bool -> int -> int -> Smallint.Vec.t
+  (** [to_vec a len] is a vector with a copy of the [len] bytes from the
+      address [a] (short form; [~ram:true] as in {!Mem.peek}). The bytes are
+      read one at a time.
+      @raise Invalid_argument if [len] is negative. *)
+
+  val of_vec : Smallint.Vec.t -> int -> unit
+  (** [of_vec v a] writes the elements of [v] from the address [a] (short
+      form), with {!Mem.poke8}: it raises [Invalid_argument] if a byte is in
+      the protected area. *)
+
+  val unsafe_of_vec : Smallint.Vec.t -> int -> unit
+  (** Like {!of_vec}, with {!Mem.unsafe_poke8}. *)
 end
 
 (** Blocking of the non maskable interrupt. *)
@@ -99,6 +164,10 @@ end
 module Vic : sig
   external peek : int -> int = "caml_nonstd_hw_vic_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_vic_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8"
+  (** Like [peek], the result is a smallint. *)
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8"
+  (** Like [poke], the value is a smallint. *)
   val mx : int -> int   (** offset of the X position of sprite [n] (0..7) *)
   val my : int -> int   (** offset of the Y position of sprite [n] *)
   val mc : int -> int   (** offset of the color of sprite [n] *)
@@ -114,6 +183,10 @@ end
 module Sid : sig
   external peek : int -> int = "caml_nonstd_hw_sid_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_sid_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8"
+  (** Like [peek], the result is a smallint. *)
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8"
+  (** Like [poke], the value is a smallint. *)
   val voice : int -> int  (** [voice n]: offset of voice [n] (1..3); add
                               [fl], [fh], [pwl], [pwh], [cr], [ad], [sr]. *)
   val fl : int  val fh : int  val pwl : int  val pwh : int
@@ -135,12 +208,20 @@ end
 module Cia1 : sig
   external peek : int -> int = "caml_nonstd_hw_cia1_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_cia1_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia1_peek8"
+  (** Like [peek], the result is a smallint. *)
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia1_poke8"
+  (** Like [poke], the value is a smallint. *)
 end
 
 (** CIA 2, base [$DD00] (serial bus, user port, VIC bank, NMI). *)
 module Cia2 : sig
   external peek : int -> int = "caml_nonstd_hw_cia2_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_cia2_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia2_peek8"
+  (** Like [peek], the result is a smallint. *)
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia2_poke8"
+  (** Like [poke], the value is a smallint. *)
 end
 
 (** User port (CIA 2 port B, PA2, /FLAG2). The pins PB0..PB7 are the port B
@@ -293,4 +374,8 @@ end
 module Color : sig
   external peek : int -> int = "caml_nonstd_hw_color_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_color_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_color_peek8"
+  (** Like [peek], the result is a smallint. *)
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_color_poke8"
+  (** Like [poke], the value is a smallint. *)
 end

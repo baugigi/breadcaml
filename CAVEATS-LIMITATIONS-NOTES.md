@@ -94,13 +94,21 @@
   with the routines of `divide.asm` (several times faster than the generic
   division, a few bytes larger each).
 
+* **C64 BYTES AS SMALLINTS:**
+  The functions of `C64` with `Smallint.t` and `Smallint.Vec.t` for the
+  bytes (no conversion from and to `int`): `peek8` and `poke8` of `Hw.Mem`,
+  `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`, `Hw.Mem.fill8_at`,
+  `Hw.Mem8` (`peek`, `fill`, `to_vec`, `of_vec`: a module of its own, so that
+  it is linked only if used), `Sprite.define_vec` and
+  `Disk.input_smallint`, `input_vec`, `output_smallint` and `output_vec`.
+
 * **OPTIMIZATION FLAGS (`-O`):**
   each optimization has its own flag: `-O <flag>` enables it, `-O no-<flag>`
   disables it, and the options are processed in order. `-O time` and
   `-O size` are two sets of flags, and only the flags that exist for the
   compiler are kept. `bcamlopt` (default `-O time`) has `fast-path`,
-  `direct-call`, `fused-instr`, `kdiv-smint`, `fused-for` and `fast-sort`
-  in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
+  `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`, `fused-for` and
+  `fast-sort` in `-O time`; `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
   and `cmn-frame` in `-O size`. `bcamlc` (default `-O size`) has only
   `fast-sort` (`-O time`), and `small-sort` and `cmn-stk2blk` (`-O size`).
   `bcamlc -help` and `bcamlopt -help` list the flags of each compiler.

@@ -23,6 +23,23 @@ module Mem = struct
   external unsafe_poke_at : int -> int -> int -> unit
     = "caml_nonstd_hw_unsafe_poke_at"
 
+  external peek8_view : int -> Smallint.t = "caml_nonstd_hw_peek8"
+  external peek8_ram : int -> Smallint.t = "caml_nonstd_hw_peek_ram8"
+  external peek8_at_view : int -> int -> Smallint.t = "caml_nonstd_hw_peek_at8"
+  external peek8_at_ram : int -> int -> Smallint.t
+    = "caml_nonstd_hw_peek_at_ram8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_poke8"
+  external unsafe_poke8 : int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_poke8"
+  external poke8_at : int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_poke_at8"
+  external unsafe_poke8_at : int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_poke_at8"
+  external fill8_at : int -> int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_fill_at8"
+  external unsafe_fill8_at : int -> int -> int -> Smallint.t -> unit
+    = "caml_nonstd_hw_unsafe_fill_at8"
+
   external fill_at : int -> int -> int -> int -> unit
     = "caml_nonstd_hw_fill_at"
   external unsafe_fill_at : int -> int -> int -> int -> unit
@@ -47,6 +64,34 @@ module Mem = struct
     if ram then peek_at_ram p o else peek_at_view p o
 end
 
+(* the closures of the Smallint variants are in their own module, so that the
+   programs that do not use them do not link them with Mem *)
+module Mem8 = struct
+  let peek ?(ram = false) a = if ram then Mem.peek8_ram a else Mem.peek8_view a
+  let peek_at ?(ram = false) p o =
+    if ram then Mem.peek8_at_ram p o else Mem.peek8_at_view p o
+  let fill a len v = Mem.fill8_at ((a asr 8) land 255) (a land 255) len v
+  let unsafe_fill a len v =
+    Mem.unsafe_fill8_at ((a asr 8) land 255) (a land 255) len v
+
+  (* memory <-> Smallint.Vec.t, byte by byte *)
+  let to_vec ?(ram = false) a len =
+    if len < 0 then invalid_arg "C64.Hw.Mem8.to_vec";
+    let v = Smallint.Vec.of_bytes (Bytes.create len) in
+    for i = 0 to len - 1 do
+      Smallint.Vec.set v i (peek ~ram (a + i))
+    done;
+    v
+  let of_vec v a =
+    for i = 0 to Smallint.Vec.length v - 1 do
+      Mem.poke8 (a + i) (Smallint.Vec.get v i)
+    done
+  let unsafe_of_vec v a =
+    for i = 0 to Smallint.Vec.length v - 1 do
+      Mem.unsafe_poke8 (a + i) (Smallint.Vec.get v i)
+    done
+end
+
 module Nmi = struct
   external block : unit -> unit = "caml_nonstd_hw_nmi_block"
   external unblock : unit -> unit = "caml_nonstd_hw_nmi_unblock"
@@ -55,6 +100,8 @@ end
 module Vic = struct
   external peek : int -> int = "caml_nonstd_hw_vic_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_vic_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8"
   let mx8 = 0x10 and cr1 = 0x11 and raster = 0x12 and lpx = 0x13
   and lpy = 0x14 and me = 0x15 and cr2 = 0x16 and mye = 0x17
   and vmcb = 0x18 and irqst = 0x19 and irqen = 0x1A and mdp = 0x1B
@@ -69,6 +116,8 @@ end
 module Sid = struct
   external peek : int -> int = "caml_nonstd_hw_sid_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_sid_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8"
   let fl = 0 and fh = 1 and pwl = 2 and pwh = 3 and cr = 4 and ad = 5
   and sr = 6
   let voice n = 7 * (n - 1)
@@ -86,11 +135,15 @@ end
 module Cia1 = struct
   external peek : int -> int = "caml_nonstd_hw_cia1_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_cia1_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia1_peek8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia1_poke8"
 end
 
 module Cia2 = struct
   external peek : int -> int = "caml_nonstd_hw_cia2_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_cia2_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia2_peek8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia2_poke8"
 end
 
 module Userport = struct
@@ -144,4 +197,6 @@ end
 module Color = struct
   external peek : int -> int = "caml_nonstd_hw_color_peek"
   external poke : int -> int -> unit = "caml_nonstd_hw_color_poke"
+  external peek8 : int -> Smallint.t = "caml_nonstd_hw_color_peek8"
+  external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_color_poke8"
 end
