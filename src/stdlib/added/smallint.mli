@@ -102,6 +102,12 @@ external succ : t -> t = "caml_nonstd_smallint_succ" [@@noalloc]
 external pred : t -> t = "caml_nonstd_smallint_pred" [@@noalloc]
 (** [pred x] is [x - 1], modulo 256. *)
 
+val incr : t ref -> unit
+(** [incr r] is [r := succ !r]. *)
+
+val decr : t ref -> unit
+(** [decr r] is [r := pred !r]. *)
+
 external logand : t -> t -> t = "caml_nonstd_smallint_and" [@@noalloc]
 (** Bitwise logical and. *)
 

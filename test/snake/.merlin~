@@ -1,0 +1,4 @@
+STDLIB /home/pifu/.opam/LTS/lib/bcaml
+FLG -ppx /home/pifu/.opam/LTS/bin/bcamlppx /dev/null
+S .
+B .

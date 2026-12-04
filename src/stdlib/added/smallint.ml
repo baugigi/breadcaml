@@ -89,6 +89,8 @@ external rem : t -> t -> t = "caml_nonstd_smallint_rem" [@@noalloc]
 external neg : t -> t = "caml_nonstd_smallint_neg" [@@noalloc]
 external succ : t -> t = "caml_nonstd_smallint_succ" [@@noalloc]
 external pred : t -> t = "caml_nonstd_smallint_pred" [@@noalloc]
+let incr r = r := succ !r
+let decr r = r := pred !r
 external logand : t -> t -> t = "caml_nonstd_smallint_and" [@@noalloc]
 external logor : t -> t -> t = "caml_nonstd_smallint_or" [@@noalloc]
 external logxor : t -> t -> t = "caml_nonstd_smallint_xor" [@@noalloc]
