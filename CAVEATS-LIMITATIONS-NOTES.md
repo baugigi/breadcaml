@@ -94,7 +94,18 @@
   with the routines of `divide.asm` (several times faster than the generic
   division, a few bytes larger each).
 
-* **C64 BYTES AS SMALLINTS:**
+* **C64 HARDWARE ACCESS (`C64.Hw`):**
+  with `-O inline-hw` (`bcamlopt -O time`) the calls of `Hw.Mem.peek_view`,
+  `unsafe_poke`, `poke` (see below), `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`,
+  `Hw.Cia2` and `Hw.Color` `peek` and `poke`, and of their `peek8`/`poke8`
+  variants, whose address (or register offset) is an integer literal become a
+  single load or a store, about ten times faster than the call (a few bytes
+  larger each). The value written can be any expression; `Mem.poke` (that
+  checks the address at run time) is inlined only for the I/O area
+  `$D000`-`$DFFF`, use `Mem.unsafe_poke` for other addresses; `peek_ram`,
+  `peek_at` and `poke_at` are never inlined. The address must be a literal:
+  `0xD020 - 0x10000` is not (OCaml does not fold it, and the literal `0xD020`
+  does not fit the 15 bit integers: write `-0x2FE0`).
   The functions of `C64` with `Smallint.t` and `Smallint.Vec.t` for the
   bytes (no conversion from and to `int`): `peek8` and `poke8` of `Hw.Mem`,
   `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`, `Hw.Mem.fill8_at`,

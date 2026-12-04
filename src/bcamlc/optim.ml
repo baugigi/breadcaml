@@ -42,6 +42,9 @@ let fused_instr = make "fused-instr" "caml_O_FUSEDINSTR" false
 (* Smallint.div and Smallint.rem by a literal in 1..255: inline code, without
    the division loop (peephole; macros in divide.asm) *)
 let kdiv_smint  = make "kdiv-smint"  "caml_O_KDIVSMINT"  false
+(* Peek and poke of C64.Hw at a literal address: a load or a store instead
+   of the call (peephole) *)
+let inline_hw   = make "inline-hw"   "caml_O_INLINEHW"   false
 (* The tail of a for loop (increment, compare with the limit, jump) in one
    instruction that works in place on the stack (peephole) *)
 let fused_for   = make "fused-for"   "caml_O_FUSEDFOR"   false
@@ -64,11 +67,11 @@ let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
    between the registers and the stack (they are adjacent in the zero page) *)
 let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
 
-let all = [fast_path; direct_call; fused_instr; kdiv_smint; fused_for;
+let all = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; fused_for;
            fast_sort; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 (* small_sort is not in time: -O time -O no-fast-sort must give the shared
    engine *)
-let time = [fast_path; direct_call; fused_instr; kdiv_smint; fused_for;
+let time = [fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; fused_for;
             fast_sort]
 let size = [fused_instr; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]
 

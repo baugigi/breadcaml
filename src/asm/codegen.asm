@@ -983,6 +983,57 @@ temp = TMP                                      ;zero-page byte used by divide.a
   }
 }
 
+;; HWPEEK a m, HWPEEK8 a m, HWPOKE a, HWPOKE8 a, HWPOKEK a v (opcodes $d8-$dc;
+;; -O inline-hw): peek and poke of C64.Hw at the literal address a (see
+;; hw_sites in peephole.ml), that is a load or a store without the call. The byte
+;; read is masked with m; HWPOKE takes the value from ACCU (an int), HWPOKE8 from
+;; the hi byte of ACCU (a smallint), HWPOKEK is a literal v, 0 <= v <= 255.
+;; The result of a poke is unit.
+!macro  id8 .a, .m {                            ;HWPEEK: ACCU := Val_int(mem[a] & m)
+        LDA .a
+  !if .m <> $FF {
+        AND # .m
+  }
+        STY ACCU + 1
+        SEC
+        ROL
+        STA ACCU
+        ROL ACCU + 1
+}
+!macro  id9 .a, .m {                            ;HWPEEK8: ACCU := the smallint mem[a] & m
+        LDA .a
+  !if .m <> $FF {
+        AND # .m
+  }
+        STA ACCU + 1
+        LDA # 1
+        STA ACCU
+}
+!macro  caml_hw_unit {                          ;ACCU := unit {Y = 0}
+        LDX # <Val_unit
+        STX ACCU
+        STY ACCU + 1
+}
+!macro  ida .a {                                ;HWPOKE: mem[a] := Int_val(ACCU)
+        LDA ACCU + 1
+        LSR
+        LDA ACCU
+        ROR
+        STA .a
+        +caml_hw_unit
+}
+!macro  idb .a {                                ;HWPOKE8: mem[a] := the smallint ACCU
+        LDA ACCU + 1
+        STA .a
+        +caml_hw_unit
+}
+!macro  idc .a, .v {                            ;HWPOKEK: mem[a] := v
+        +caml_range 0, .v, 255, "HWPOKEK a v: v"
+        LDA # .v
+        STA .a
+        +caml_hw_unit
+}
+
 ;; FORUP p, FORDN p (opcodes $e0, $e1; -O fused-for): the end of a for loop, with the
 ;; stack [limit; i; ...]: i := i + 1 (- 1 for FORDN) in place, and jump to p if
 ;; the old i <> limit. ACCU is not used (it is dead: the peephole checks it); Y = 0

@@ -344,6 +344,135 @@ let smallint_repl prim instr =
   | C_CALL1 p | C_CALL2 p -> by_name p
   | _ -> None
 
+(* INLINE ACCESS TO THE HARDWARE (-O inline-hw).  The calls of the primitives
+   of C64.Hw (c64lib) that read or write one byte at an address known at
+   compile time (a literal) are replaced by a load or a store:
+     peek, peek8 a                 ->  HWPEEK a m | HWPEEK8 a m  (0xD8, 0xD9)
+     poke, poke8 a v               ->  HWPOKE a | HWPOKE8 a      (0xDA, 0xDB)
+                                       (the value is in ACCU)
+     poke, poke8 a (literal v)     ->  HWPOKEK a v               (0xDC)
+   a is the address that the primitive computes (the literal of the short
+   form for Mem; base + offset for Vic, Sid, Cia1, Cia2; $D800 + offset for
+   Color) and m masks the byte read ($0F for Color).  Mem.poke checks the
+   address at run time: it is replaced only for the I/O area $D000-$DFFF
+   (use Mem.unsafe_poke for the other addresses).  peek_ram, peek_at and
+   poke_at are not replaced.  The primitives whose every call is replaced
+   are not linked. *)
+let opc_hwpeek = 0xD8 and opc_hwpeek8 = 0xD9 and opc_hwpoke = 0xDA
+and opc_hwpoke8 = 0xDB and opc_hwpokek = 0xDC
+
+type hw = { poke : bool; sm : bool; addr : int -> int option; mask : int }
+
+let hw_short a = if -0x4000 <= a && a <= 0x3FFF then Some (a land 0xFFFF) else None
+let hw_io a = match hw_short a with
+  | Some x when 0xD000 <= x && x <= 0xDFFF -> Some x | _ -> None
+let hw_reg base a = Some (base + (a land 127))
+let hw_color a = if 0 <= a && a <= 1023 then Some (0xD800 + a) else None
+
+let hw_prim name =
+  let mk poke sm addr mask = Some { poke; sm; addr; mask } in
+  let chip c base =
+    let p = "caml_nonstd_hw_" ^ c in
+    if name = p ^ "_peek" then mk false false (hw_reg base) 255
+    else if name = p ^ "_peek8" then mk false true (hw_reg base) 255
+    else if name = p ^ "_poke" then mk true false (hw_reg base) 255
+    else if name = p ^ "_poke8" then mk true true (hw_reg base) 255
+    else None in
+  match name with
+  | "caml_nonstd_hw_peek" -> mk false false hw_short 255
+  | "caml_nonstd_hw_peek8" -> mk false true hw_short 255
+  | "caml_nonstd_hw_unsafe_poke" -> mk true false hw_short 255
+  | "caml_nonstd_hw_unsafe_poke8" -> mk true true hw_short 255
+  | "caml_nonstd_hw_poke" -> mk true false hw_io 255
+  | "caml_nonstd_hw_poke8" -> mk true true hw_io 255
+  | "caml_nonstd_hw_color_peek" -> mk false false hw_color 15
+  | "caml_nonstd_hw_color_peek8" -> mk false true hw_color 15
+  | "caml_nonstd_hw_color_poke" -> mk true false hw_color 255
+  | "caml_nonstd_hw_color_poke8" -> mk true true hw_color 255
+  | _ ->
+    let rec first = function
+      | [] -> None
+      | (c, b) :: r -> (match chip c b with Some h -> Some h | None -> first r) in
+    first ["vic", 0xD000; "sid", 0xD400; "cia1", 0xDC00; "cia2", 0xDD00]
+
+(* The sites: (address i, pushed, length, (opcode, arguments), the primitives
+   replaced).  If [pushed], the first instruction of the sequence pushes a
+   literal (PUSHCONST): the push, that belongs to a previous computation, is
+   kept (as PUSH) and the new instruction takes the place of the next one. *)
+let hw_sites prim code is_pointed =
+  let n = Array.length code in
+  let sites = ref [] in
+  let covered = Array.make (n + 4) false in
+  let ok i len =
+    i + len <= n
+    && (let r = ref true in
+        for a = i to i + len - 1 do
+          if covered.(a) || (a > i && is_pointed a) then r := false
+        done; !r) in
+  let add i pushed len ins qs =
+    for a = i to i + len - 1 do covered.(a) <- true done;
+    sites := (i, pushed, len, ins, qs) :: !sites in
+  let lit i =
+    match loaded_const code.(i) with
+    | Some k -> Some (k, false)
+    | None ->
+      (match pushed_const code.(i) with Some k -> Some (k, true) | None -> None) in
+  let prim_at j =
+    match code.(j) with
+    | C_CALL1 p | C_CALL2 p -> Some (p, hw_prim prim.(p))
+    | _ -> None in
+  for i = 0 to n - 2 do
+    if not covered.(i) then begin
+      (* poke a v, v a literal (smallint: of_int k) *)
+      let try_poke_k () =
+        match lit i with
+        | None -> ()
+        | Some (v, pv) ->
+          let sm_len =
+            match code.(i + 1) with
+            | C_CALL1 q when prim.(q) = "caml_nonstd_smallint_of_int" -> 1
+            | _ -> 0 in
+          let j = i + 1 + sm_len in
+          if j + 1 < n then
+            match pushed_const code.(j), prim_at (j + 1) with
+            | Some a, Some (p, Some h) when h.poke && h.sm = (sm_len = 1) ->
+              (match code.(j + 1), h.addr a with
+               | C_CALL2 _, Some ad ->
+                 let len = j + 2 - i in
+                 if ok i len then begin
+                   let qs = (if sm_len = 1 then
+                               (match code.(i + 1) with C_CALL1 q -> [q] | _ -> []) else []) in
+                   add i pv len (opc_hwpokek, [Num ad; Num (v land 255)]) (p :: qs)
+                 end
+               | _ -> ())
+            | _ -> () in
+      try_poke_k ();
+      if not covered.(i) then begin
+        (* poke a, the value being in ACCU: PUSHCONST a; C_CALL2 poke *)
+        (match pushed_const code.(i), prim_at (i + 1) with
+         | Some a, Some (p, Some h) when h.poke ->
+           (match code.(i + 1), h.addr a with
+            | C_CALL2 _, Some ad when ok i 2 ->
+              add i false 2
+                ((if h.sm then opc_hwpoke8 else opc_hwpoke), [Num ad]) [p]
+            | _ -> ())
+         | _ -> ());
+        (* peek a: CONST a; C_CALL1 peek *)
+        if not covered.(i) then
+          (match lit i, prim_at (i + 1) with
+           | Some (a, pa), Some (p, Some h) when not h.poke ->
+             (match code.(i + 1), h.addr a with
+              | C_CALL1 _, Some ad when ok i 2 ->
+                add i pa 2
+                  ((if h.sm then opc_hwpeek8 else opc_hwpeek), [Num ad; Num h.mask])
+                  [p]
+              | _ -> ())
+           | _ -> ())
+      end
+    end
+  done;
+  List.rev !sites
+
 (* SMALLINT DIVISION BY A LITERAL (-O kdiv-smint).  The sequence that the
    compiler emits for Smallint.div x (Smallint.of_int k) and Smallint.rem ...,
    with k a literal in 1..255 and x loaded by a single instruction L that does
@@ -492,6 +621,10 @@ let dropped_prims code prim =
         match code.(i + len - 1) with
         | C_CALL2 q -> repl.(q) <- repl.(q) + 1
         | _ -> ()) (kdiv_sites prim code (pointed_set code));
+  if Optim.inline_hw.on then
+    List.iter (fun (_, _, _, _, qs) ->
+        List.iter (fun q -> repl.(q) <- repl.(q) + 1) qs)
+      (hw_sites prim code (pointed_set code));
   Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
 
 (* The pass applied by [Opcodes.export] *)
@@ -515,6 +648,16 @@ let optimize ~prim code is_pointed =
         Hashtbl.replace repl (i + len - 1)
           ((if rem then opc_smremk else opc_smdivk), [Num k]))
       (kdiv_sites prim code is_pointed);
+  if Optim.inline_hw.on then
+    List.iter (fun (i, pushed, len, ins, _) ->
+        if pushed then begin
+          Hashtbl.replace repl i (opc_of PUSH, []);
+          Hashtbl.replace repl (i + 1) ins;
+          for a = i + 2 to i + len - 1 do Hashtbl.replace removed a () done
+        end else begin
+          Hashtbl.replace repl i ins;
+          for a = i + 1 to i + len - 1 do Hashtbl.replace removed a () done
+        end) (hw_sites prim code is_pointed);
   if Optim.fused_instr.on then begin
     find_fusions code is_pointed repl removed;
     Array.iteri (fun a i ->

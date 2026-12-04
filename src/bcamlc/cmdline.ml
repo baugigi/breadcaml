@@ -20,7 +20,7 @@
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
    OPT for bcamlopt: fast-path | direct-call | fused-instr | kdiv-smint |
-            fused-for | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
+            inline-hw | fused-for | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
             cmn-frame
    OPT for bcamlc: fast-sort | small-sort | cmn-stk2blk
 *)
@@ -131,6 +131,8 @@ let o_help =
         ^+ "               instructions that use them;"
         ^+ "  kdiv-smint   Smallint.div and Smallint.rem by a literal 1..255"
         ^+ "               done inline;"
+        ^+ "  inline-hw    C64.Hw peek and poke at a literal address done"
+        ^+ "               inline (no call);"
         ^+ "  fused-for    the end of each for loop in one instruction, that"
         ^+ "               works in place on the stack;"
         ^+ "  fast-sort    a routine of its own for each sort"
@@ -146,7 +148,8 @@ let o_help =
         ^+ "  cmn-frame    loops for the return and trap frames: smaller,"
         ^+ "               slower;"
         ^+ "  time         the speed optimizations: fast-path, direct-call,"
-        ^+ "               fused-instr, kdiv-smint, fused-for, fast-sort"
+        ^+ "               fused-instr, kdiv-smint, inline-hw, fused-for,"
+        ^+ "               fast-sort"
         ^+ "               (default);"
         ^+ "  size         those that never enlarge the program:"
         ^+ "               fused-instr, small-sort, cmn-growstk, cmn-stk2blk,"
