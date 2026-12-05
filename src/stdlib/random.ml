@@ -94,6 +94,7 @@ let float (_n : float) = failwith "Random.float non implemented yet"
 let bool () = random_int () land 1 = 1
 
 (* Advanced functions - independent PRNGs *)
+(*--
 module State = struct
   type t = bytes ref
   let make seed = ref (bytes_of_seed seed)
@@ -126,6 +127,12 @@ module State = struct
 *)
   let float = call_with_state float 
 end
+--*)
+(*++ *)
+(* BreadCaml Note: State is in a unit of its own, CamlinternalState, so that a program
+   links it only if it uses it. *)
+module State = CamlinternalState
+(* ++*)
 
 (* TO SPEED UP ADV.FUNCS AT COST OF BASIC ONES, UNCOMMENT THE FOLLOWING LINES
    let default = State.make [|0;0;0;0|]

@@ -256,6 +256,7 @@ external seeded_hash_param : int -> int -> int -> float -> int
                            = "caml_hash" [@@noalloc]
 let hash x = seeded_hash_param 10 100 0 x
 
+(*--
 module Array = struct
 
   type t = floatarray
@@ -614,5 +615,11 @@ module Array = struct
     r
 
 end
+--*)
+(*++ *)
+(* BreadCaml Note: Array is in a unit of its own, CamlinternalArray, so that a program
+   links it only if it uses it. *)
+module Array = CamlinternalArray
+(* ++*)
 
 module ArrayLabels = Array

@@ -58,6 +58,7 @@ external unsafe_fill :
 external create_float: int -> float array = "caml_make_float_vect"
 let make_float = create_float
 
+(*--
 module Floatarray = struct
   external create : int -> floatarray = "caml_floatarray_create"
   external length : floatarray -> int = "%floatarray_length"
@@ -67,6 +68,12 @@ module Floatarray = struct
   external unsafe_set : floatarray -> int -> float -> unit
       = "%floatarray_unsafe_set"
 end
+--*)
+(*++ *)
+(* BreadCaml Note: Floatarray is in a unit of its own, CamlinternalFloatarray, so that a program
+   links it only if it uses it. *)
+module Floatarray = CamlinternalFloatarray
+(* ++*)
 
 let init l f =
   if l = 0 then [||] else

@@ -16,6 +16,7 @@
 MLI=(
   array.mli
   bytes.mli
+  camlinternalArray.mli
   float.mli
   hashtbl.mli
   list.mli
@@ -92,6 +93,13 @@ while [[ -n $1 ]]; do
       ;;
     array.mli)
       sed -E "$mod_unlabel" arrayLabels.mli >"$1"
+      ;;
+    camlinternalArray.mli)       # Float.Array, as a unit of its own
+      {
+        echo '(** This is the module {!Float.Array}: use it with that name. *)'
+        echo
+        sed -E "$tailmark;$mod_unlabel" "$TPL/floatarraylabeled.template.mli"
+      } >"added/$1"
       ;;
     float.mli)
       fal="$TPL/floatarraylabeled.template.mli"

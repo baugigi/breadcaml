@@ -568,9 +568,14 @@ val hash: t -> int
    hashing by kind only. Equal floats have the same hash. The values are
    not those of the native OCaml, see {!Hashtbl.hash}.} *)
     
+(*--
 module Array : sig
 FLOATARRAY
 end
+--*)
+(*++ *)
+module Array = CamlinternalArray
+(* ++*)
 (** Float arrays with packed representation. *)
 
 module ArrayLabels : sig

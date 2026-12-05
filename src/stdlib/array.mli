@@ -402,6 +402,7 @@ val of_seq : 'a Seq.t -> 'a array
 external unsafe_get : 'a array -> int -> 'a = "%array_unsafe_get"
 external unsafe_set : 'a array -> int -> 'a -> unit = "%array_unsafe_set"
 
+(*--
 module Floatarray : sig
   external create : int -> floatarray = "caml_floatarray_create"
   external length : floatarray -> int = "%floatarray_length"
@@ -411,3 +412,7 @@ module Floatarray : sig
   external unsafe_set : floatarray -> int -> float -> unit
       = "%floatarray_unsafe_set"
 end
+--*)
+(*++ *)
+module Floatarray = CamlinternalFloatarray
+(* ++*)

@@ -568,6 +568,7 @@ val hash: t -> int
    hashing by kind only. Equal floats have the same hash. The values are
    not those of the native OCaml, see {!Hashtbl.hash}.} *)
     
+(*--
 module Array : sig
   type t = floatarray
   (** The type of float arrays with packed representation.
@@ -787,6 +788,10 @@ module Array : sig
   external unsafe_get : t -> int -> float = "%floatarray_unsafe_get"
   external unsafe_set : t -> int -> float -> unit = "%floatarray_unsafe_set"
 end
+--*)
+(*++ *)
+module Array = CamlinternalArray
+(* ++*)
 (** Float arrays with packed representation. *)
 
 module ArrayLabels : sig

@@ -44,16 +44,24 @@ vpath %.mli added
 
 # Modules added in BreadCaml (SORTED BY DEPENDENCIES); they are linked just
 # before std_exit, which must stay the last one
-ADDED := camlinternalLargeArray largeArray smallint
+ADDED := camlinternalLargeArray largeArray camlinternalVec smallint
 
-# Modules added in BreadCaml that must come before char (the Ascii submodules
-# of Char, Bytes and String are aliases of them)
-ADDED_EARLY := camlinternalCharAscii camlinternalBytesAscii \
-  camlinternalStringAscii
+# Modules added in BreadCaml that must come before another one, because the
+# submodules of the latter are aliases of them (a program that does not use a
+# submodule does not carry it along: ocamlclean works on whole units).
+# EARLY_<module> lists them, in order.
+EARLY_array  := camlinternalFloatarray
+EARLY_char   := camlinternalCharAscii camlinternalBytesAscii \
+  camlinternalStringAscii camlinternalControl camlinternalCommon \
+  camlinternalUnshiftedOnly camlinternalShiftedOnly camlinternalShifted \
+  camlinternalUnshifted
+EARLY_float  := camlinternalArray
+EARLY_random := camlinternalState
+EARLY_seq    := camlinternalSuspension
 
 ORIGINAL := $(filter-out $(REMOVED),$(STDLIB_MODULE_BASENAMES))
 BASENAMES := $(foreach F,$(filter-out std_exit,$(ORIGINAL)),\
-  $(if $(filter char,$(F)),$(ADDED_EARLY)) $(F)) $(ADDED) std_exit
+  $(EARLY_$(F)) $(F)) $(ADDED) std_exit
 
 PFX := stdlib__
 NOPFX := camlinternal% stdlib std_exit
@@ -155,6 +163,11 @@ $(FUNCTOR): %.mli: $(TPL)/%.template.mli
 
 float.mli: $(TPL)/floatarraylabeled.template.mli $(TPL)/float.template.mli
 	$(TOOLS)/sync_stdlib_docs $@
+
+# Float.Array is the unit camlinternalArray (same documentation as the labelled
+# version in the template)
+added/camlinternalArray.mli: $(TPL)/floatarraylabeled.template.mli
+	$(TOOLS)/sync_stdlib_docs $(notdir $@)
 
 moreLabels.mli: $(patsubst %.mli,$(TPL)/%.template.mli,$@ $(FUNCTOR)) \
 		$(patsubst %,$(TPL)/%.mli,1 2 3 4)

@@ -160,155 +160,28 @@ let uppercase = uppercase_petscii
 let lowercase_ascii = lowercase_petscii
 let uppercase_ascii = uppercase_petscii
 
-module Control = struct
-  let up = '\145'
-  let dn = '\017'
-  let lf = '\157'
-  let rt = '\029'
-  let blk = '\144'
-  let wht = '\005'
-  let red = '\028'
-  let cyn = '\159'
-  let pur = '\156'
-  let grn = '\030'
-  let blu = '\031'
-  let yel = '\158'
-  let org = '\129'
-  let brn = '\149'
-  let pnk = '\150'
-  let lgrn = '\153'
-  let lblu = '\154'
-  let dgry = '\151'
-  let mgry = '\152'
-  let lgry = '\155'
-  let rvson = '\018'
-  let rvsoff = '\146'
-  let swon = '\009'
-  let swoff = '\008'
-  let lcase = '\014'
-  let ucase = '\142'
-  let f1 = '\133'
-  let f2 = '\137'
-  let f3 = '\134'
-  let f4 = '\138'
-  let f5 = '\135'
-  let f6 = '\139'
-  let f7 = '\136'
-  let f8 = '\140'
-  let stop = '\003'
-  let run = '\131'
-  let cr = '\013'
-  let home = '\019'
-  let clr = '\147'
-  let del = '\020'
-  let inst = '\148'
-  let shf_spc = '\160'
-  let shf_cr = '\141'
-  let ctl_larw = '\006'
-  let ctl_uarw = grn
-  let ctl_pound = red
-  let nul = '\000'
-end
+(* BreadCaml Note: Control is in a unit of its own, CamlinternalControl, so that a program
+   links it only if it uses it. *)
+module Control = CamlinternalControl
 
-module Common = struct
-  let under = '\164'
-  let upper = '\163'
-  let thl = '\183'
-  let chl = '\192'
-  let bhl = '\175'
-  let lvl = '\165'
-  let cvl = '\221'
-  let rvl = '\167'
-  let lvl_ = '\180'
-  let rvl_ = '\170'
-  let tb1 = upper
-  let tb2 = thl
-  let tb3 = '\184'
-  let bb1 = under
-  let bb2 = bhl
-  let bb3 = '\185'
-  let bb4 = '\162'
-  let lb2 = lvl
-  let lb3 = '\181'
-  let lb4 = '\161'
-  let rb2 = rvl
-  let rb3 = '\182'
-  let tlc = '\176'
-  let trc = '\174'
-  let blc = '\173'
-  let brc = '\189'
-  let utj = '\177'
-  let dtj = '\178'
-  let ltj = '\179'
-  let rtj = '\171'
-  let fwj = '\219'
-  let tlq = '\190'
-  let trq = '\188'
-  let blq = '\187'
-  let brq = '\172'
-  let tlbrq = '\191'
-  let chk = '\166'
-  let lchk = '\220'
-  let bchk = '\168'
-  let pound = '\092'
-  let uarw = '\094'
-  let larw = [%ascii '\095']
-end
+(* BreadCaml Note: Common is in a unit of its own, CamlinternalCommon, so that a program
+   links it only if it uses it. *)
+module Common = CamlinternalCommon
 
-module UnshiftedOnly = struct
-  let spd = '\193'
-  let hea = '\211'
-  let clb = '\216'
-  let dmd = '\218'
-  let hl0 = Common.bhl
-  let hl1 = '\210'
-  let hl2 = '\198'
-  let hl3 = Common.chl
-  let hl4 = '\196'
-  let hl5 = '\197'
-  let hl6 = Common.thl
-  let vl0 = Common.lvl
-  let vl1 = '\212'
-  let vl2 = '\199'
-  let vl3 = Common.cvl
-  let vl4 = '\200'
-  let vl5 = '\217'
-  let vl6 = Common.rvl
-  let tlec = '\207'
-  let trec = '\208'
-  let blec = '\204'
-  let brec = '\250'
-  let tlrc = '\213'
-  let trrc = '\201'
-  let blrc = '\202'
-  let brrc = '\203'
-  let tlt = '\169'
-  let trt = '\223'
-  let adl = '\205'
-  let ddl = '\206'
-  let cross = '\214' 
-  let disk = '\209'
-  let ring = '\215'
-  let pi = '\222'
-end
+(* BreadCaml Note: UnshiftedOnly is in a unit of its own, CamlinternalUnshiftedOnly, so that a program
+   links it only if it uses it. *)
+module UnshiftedOnly = CamlinternalUnshiftedOnly
 
-module ShiftedOnly = struct
-  let ichk = '\222'
-  let adh = '\223'
-  let ddh = '\169'
-  let cmk = '\186'
-end
+(* BreadCaml Note: ShiftedOnly is in a unit of its own, CamlinternalShiftedOnly, so that a program
+   links it only if it uses it. *)
+module ShiftedOnly = CamlinternalShiftedOnly
 
-module Shifted = struct
-  include Control
-  include Common
-  include ShiftedOnly
-end
+(* BreadCaml Note: Shifted is in a unit of its own, CamlinternalShifted, so that a program
+   links it only if it uses it. *)
+module Shifted = CamlinternalShifted
 
-module Unshifted = struct
-  include Control
-  include Common
-  include UnshiftedOnly
-end
+(* BreadCaml Note: Unshifted is in a unit of its own, CamlinternalUnshifted, so that a program
+   links it only if it uses it. *)
+module Unshifted = CamlinternalUnshifted
 
 (* ++*)

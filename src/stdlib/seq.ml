@@ -415,8 +415,14 @@ let rec group eq xs () =
   | Cons (x, xs) ->
       Cons (cons x (take_while (eq x) xs), group eq (drop_while (eq x) xs))
 
+(*--
 exception Forced_twice
+--*)
+(*++ *)
+exception Forced_twice = CamlinternalSuspension.Forced_twice
+(* ++*)
 
+(*--
 module Suspension = struct
 
   type 'a suspension =
@@ -465,6 +471,12 @@ module Suspension = struct
       f()
 (* ++*)
 end (* Suspension *)
+--*)
+(*++ *)
+(* BreadCaml Note: Suspension is in a unit of its own, CamlinternalSuspension, so that a program
+   links it only if it uses it. *)
+module Suspension = CamlinternalSuspension
+(* ++*)
 
 let rec memoize xs =
   Suspension.memoize (fun () ->

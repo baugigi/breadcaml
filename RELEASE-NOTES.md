@@ -41,6 +41,7 @@ OCaml 4.14.4 is the reference version; changes to original files are marked in t
 - **`Bytes.sort`** (`BytesLabels.sort`, with `?desc` and `?signed`): a counting sort in assembly (606 bytes above the base in `-O time`).
 - **`Array.sort_int`, `sort_string`, `sort_float`** (and in `LargeArray`, with `~desc`), plus a smaller `Array.sort`/`stable_sort` (binary heap sort, top-down merge sort).
 - **`Char.Ascii`, `Bytes.Ascii`, `String.Ascii`** for ASCII-compatible text (serial links with other systems); `Array.fill` rewritten.
+- **Submodules as aliases of units** (`Char.Control`, `Char.Shifted`, `Float.Array`, `Random.State`, `Smallint.Vec`, ...): a program that does not use a submodule does not carry it in the bytecode (a program that uses only `Float.Array.create` and `length` is now about 2.9 KB smaller).
 - **`Hashtbl.hash` and variants** with a hash function made for the 6502 (no multiplications); hash values lie in `[0, 16383]`.
 - **Floats**: `nan` and `±inf`; `erf`, `erfc`, `next_after`, `succ`, `pred` and `expm1` in assembly; `Int32`/`Int64` to float conversions; `Int64.div`/`rem` as primitives; `string_of_float` and `Float.to_string` now look like OCaml's (no leading space, final `.` for integral values, OCaml-style exponent).
 - **`Int32` and `Int64`**: `to_string` and `of_string` in assembly.

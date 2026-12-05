@@ -40,6 +40,18 @@
   `Char.Ascii`, `Bytes.Ascii` and `String.Ascii` are aliases of the
   units `CamlinternalCharAscii`, `CamlinternalBytesAscii` and
   `CamlinternalStringAscii`, where their documentation is.  
+  The same is done for the other submodules of the standard library:
+  `Array.Floatarray`, `Char.Control`, `Char.Common`, `Char.ShiftedOnly`,
+  `Char.UnshiftedOnly`, `Char.Shifted`, `Char.Unshifted`, `Float.Array`,
+  `Random.State` and `Smallint.Vec` are aliases of the units
+  `CamlinternalFloatarray`, `CamlinternalControl`, `CamlinternalCommon`,
+  `CamlinternalShiftedOnly`, `CamlinternalUnshiftedOnly`,
+  `CamlinternalShifted`, `CamlinternalUnshifted`, `CamlinternalArray`,
+  `CamlinternalState` and `CamlinternalVec`: a program that does not use
+  a submodule does not carry it in the bytecode. Note that `Smallint.t`
+  and `Random.State.t` are equal to the types of those units
+  (`CamlinternalVec.elt`, `bytes ref`), but their representation must not
+  be relied upon.  
   In format strings (`printf`, ...) the directives (`%d`, `%5.2f`,
   `@[<hov 2>`, ...) are  *not* converted, so that the OCaml compiler
   can still parse the format; `[%petscii "..."]` and `[%ascii "..."]`

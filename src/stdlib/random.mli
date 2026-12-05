@@ -136,6 +136,7 @@ val nativebits : unit -> Nativeint.t
     other parts of the program.
 *)
 
+(*--
 module State : sig
   type t
   (** The type of PRNG states. *)
@@ -177,6 +178,10 @@ module State : sig
       use (and update) the given PRNG state instead of the default one.
   *)
 end
+--*)
+(*++ *)
+module State = CamlinternalState
+(* ++*)
 
 
 val get_state : unit -> State.t
