@@ -56,7 +56,7 @@ Hardware libraries live in the `C64.*` namespace, with the low-level API isolate
 - **User port** support (the C64 as a microcontroller), **Kernal** access (`C64.Hw.Kernal`), **`C64.Disk`** and **`C64.Sd2iec`** for files and directories on disk and SD2IEC.
 - **Graphics and screen**: faster `locate` for hires/multicolor, direct screen primitives callable from OCaml without argument checks.
 - **Saturating arguments**: out-of-range values are clamped to the nearest edge of the interval instead of raising an exception, so that the unsafe primitives become safe and OCaml calls stay direct.
-- **One compilation unit per submodule**, with `c64.ml` as an alias facade, so that `ocamlclean` drops what a program does not use.
+- **One compilation unit per submodule**, with `c64.ml` as an alias facade, so that `ocamlclean` drops what a program does not use: also the submodules of `C64.Hw` and `C64.Mcu` (`C64_hw_mem`, `C64_mcu_gpio`, ...).
 - **`c64defs.asm`** extended with the missing registers and constants.
 - The **snake** example was ported to the `C64` library.
 

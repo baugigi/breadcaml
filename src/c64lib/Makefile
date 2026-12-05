@@ -47,8 +47,15 @@ all: lib man doc
 # works on whole units, so a program that uses a single function of C64.Screen
 # does not carry along the other submodules. C64 itself (c64.ml/c64.mli) is
 # only a facade made of module aliases: C64.Screen is C64_screen.
-UNITS := c64_hw c64_key c64_screen c64_gfx c64_sprite c64_sound c64_mcu \
-         c64_disk c64_sd2iec c64
+# The submodules of C64.Hw and C64.Mcu are units of their own too (C64.Hw.Mem
+# is C64_hw_mem, ...), listed before their parent unit.
+HW_UNITS  := c64_hw_mem c64_hw_mem8 c64_hw_nmi c64_hw_vic c64_hw_sid \
+             c64_hw_cia c64_hw_cia1 c64_hw_cia2 c64_hw_userport \
+             c64_hw_kernal c64_hw_color
+MCU_UNITS := c64_mcu_base c64_mcu_gpio c64_mcu_time c64_mcu_pulse c64_mcu_spi \
+             c64_mcu_uart c64_mcu_i2c c64_mcu_tone
+UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_gfx c64_sprite c64_sound \
+         $(MCU_UNITS) c64_mcu c64_disk c64_sd2iec c64
 MLIS  := $(UNITS:=.mli)
 
 .PHONY: lib
@@ -65,6 +72,17 @@ lib:
 	$(OCAMLC_UNSAFE) $(PPX) $(OCFLAGS) -c $<
 
 # dependencies among the units (aliases need the .cmi of the target)
+c64_hw_mem8.cmo c64_hw_kernal.cmo: c64_hw_mem.cmi c64_hw_mem.cmo
+c64_mcu_gpio.cmo c64_mcu_gpio.cmi c64_mcu_time.cmo c64_mcu_time.cmi c64_mcu_pulse.cmo c64_mcu_pulse.cmi c64_mcu_spi.cmo c64_mcu_spi.cmi c64_mcu_uart.cmo c64_mcu_uart.cmi c64_mcu_i2c.cmo c64_mcu_i2c.cmi: c64_mcu_base.cmi
+c64_mcu_gpio.cmo c64_mcu_time.cmo c64_mcu_pulse.cmo c64_mcu_spi.cmo c64_mcu_uart.cmo c64_mcu_i2c.cmo: c64_mcu_base.cmo
+c64_mcu_pulse.cmo c64_mcu_uart.cmo c64_mcu_spi.cmo c64_mcu_i2c.cmo: c64_mcu_time.cmi c64_mcu_time.cmo
+c64_mcu_base.cmo c64_mcu_base.cmi: c64_hw.cmi
+c64_mcu_base.cmo: c64_hw.cmo
+c64_mcu_gpio.cmo c64_mcu_gpio.cmi c64_mcu_time.cmo c64_mcu_time.cmi c64_mcu_pulse.cmo c64_mcu_pulse.cmi c64_mcu_spi.cmo c64_mcu_spi.cmi c64_mcu_uart.cmo c64_mcu_uart.cmi c64_mcu_i2c.cmo c64_mcu_i2c.cmi c64_mcu_tone.cmo c64_mcu_tone.cmi: c64_hw.cmi
+c64_hw.cmo c64_hw.cmi: $(HW_UNITS:=.cmi)
+c64_hw.cmo: $(HW_UNITS:=.cmo)
+c64_mcu.cmo c64_mcu.cmi: $(MCU_UNITS:=.cmi)
+c64_mcu.cmo: $(MCU_UNITS:=.cmo)
 c64_screen.cmo c64_screen.cmi c64_gfx.cmo c64_gfx.cmi c64_sound.cmo \
   c64_sound.cmi c64_mcu.cmo c64_mcu.cmi c64_disk.cmo c64_disk.cmi: c64_hw.cmi
 c64_sprite.cmo c64_sprite.cmi: c64_hw.cmi c64_gfx.cmi
