@@ -139,6 +139,32 @@
   `open M` that redefines `+` on integers is not seen by the preprocessor.
   Since the address becomes a literal, `-O inline-hw` applies to it.
 
+* **SQL SYNTAX (`bcamlppx`, `[%sql "..."]`):**
+  the `Sql` module of the DBMS library takes its statements as OCaml data (the
+  abstract syntax of SQL). The preprocessor reads, at compile time on the host,
+  the text of `[%sql "SELECT title FROM books WHERE year >= :i(y)"]` and
+  replaces it with the expression that builds the statement with the functions
+  of `Sql` (a value of type `Sql.stmt`): the C64 program contains no lexer and
+  no parser. Statements: `CREATE TABLE t (c INT, d CHAR(n), ...)`,
+  `CREATE [UNIQUE] INDEX ON t (c, ...)`, `DROP TABLE t`,
+  `INSERT INTO t VALUES (v, ...)`, `SELECT` (`*`, columns, `COUNT( * )`,
+  `SUM`, `MIN`, `MAX`; `FROM t [JOIN u ON a = b] [WHERE ...]
+  [ORDER BY c [ASC|DESC]] [LIMIT n]`), `UPDATE t SET c = e, ... [WHERE ...]`,
+  `DELETE FROM t [WHERE ...]`, `BEGIN`, `COMMIT`, `ROLLBACK`. Expressions:
+  integers, `'strings'` (a quote is written twice), columns (`c` or `t.c`),
+  `+` and `-`; conditions: `= <> < <= > >=`, `LIKE 'pattern'`, `AND`, `OR`,
+  `NOT` and parentheses. Keywords are not case sensitive, names are. The
+  values computed by the program are written `:i(e)` (`e` is an `int`),
+  `:s(e)` (a `string`) or `:v(e)` (a `Table.value`); `:i` also works after
+  `LIMIT` and `:s` after `LIKE`. Limits: only the statements above (no
+  `GROUP BY`, subqueries, ...), a text that is not a string literal is not
+  translated, and a syntax error is reported as a compile-time error on the
+  whole literal, with the position of the character in the message. The
+  statement must be written in the source: the text cannot be built at run
+  time. The generated code refers to the modules `Sql` and `Table` by name
+  (`Sql.select`, `Table.I`, ...): do not hide them with a local module of the
+  same name.
+
 * **STATIC INITIALIZATION (`-O static-init`):**
   the code of a module builds, when the program starts, a closure for each
   function, pushes the constants and gathers them in a block. With
