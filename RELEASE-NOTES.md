@@ -1,4 +1,4 @@
-# BreadCaml 0.2.17-alpha — Release notes
+# BreadCaml 0.2.18-alpha — Release notes
 
 This release collects everything added since **0.2.0-alpha**: a new optimization framework for `bcamlopt`/`bcamlc`, a second garbage collector, a much larger standard library, the `C64` hardware library, and a long list of fixes. The notes are grouped by kind of change, not by date.
 

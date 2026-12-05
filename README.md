@@ -23,7 +23,9 @@ beginning,  so that  they can  be simply  loaded and  run with  the usual  `LOAD
 
 In  addition  to the  compilers,  the  BreadCaml  Project includes  a  specially
 modified   distribution  of   the   OCaml  Standard   Library,  the   `bcamlppx`
-preprocessor, and libraries dedicated to graphics and sound.
+preprocessor, and libraries dedicated to graphics and sound, plus a small
+relational database on disk (`sqllib`, with SQL statements translated at
+compile time by `bcamlppx`).
 
 ## Installation
 
@@ -47,7 +49,8 @@ The  installation  procedure  generates  manual pages  for  the  `bcamlopt`  and
   namespaces.
 * [`RELEASE-NOTES.md`](RELEASE-NOTES.md)
   — Summarizes new features, compiler optimizations, standard library additions,
-  `C64` hardware modules, and bug fixes introduced in BreadCaml 0.2.17-alpha.
+  `C64` hardware modules, the SQL library (`sqllib`),
+  submodules linked only when used, and bug fixes introduced in BreadCaml 0.2.18-alpha.
 
 ## Development environment
 

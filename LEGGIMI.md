@@ -22,7 +22,9 @@ all'inizio e  quindi sono semplicemente  caricabili ed avviabili con  i consueti
 
 Oltre ai  compilatori, il Progetto  BreadCaml comprende una  distribuzione della
 libreria standard di OCaml appositamente modificata, il preprocessore `bcamlppx`
-e delle librerie dedicate alla grafica e al suono.
+e delle librerie dedicate alla grafica e al suono, più un piccolo database
+relazionale su disco (`sqllib`, con istruzioni SQL tradotte in fase di
+compilazione da `bcamlppx`).
 
 ## Installazione
 
@@ -46,8 +48,9 @@ preprocessore `bcamlppx`.
   chiamare la ROM BASIC e i namespace riservati.
 * [`RELEASE-NOTES.md`](RELEASE-NOTES.md)
   —  Riassume  le nuove  funzionalità,  le  ottimizzazioni del  compilatore,  le
-  aggiunte alla  libreria standard, i moduli  hardware `C64` e le  correzioni di
-  bug introdotte in BreadCaml 0.2.17-alpha.
+  aggiunte alla  libreria standard, i moduli  hardware `C64`, la libreria SQL (`sqllib`), i sottomoduli collegati
+  solo se usati e le  correzioni di
+  bug introdotte in BreadCaml 0.2.18-alpha.
 
 ## Ambiente di sviluppo
 
