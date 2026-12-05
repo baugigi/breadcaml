@@ -626,25 +626,30 @@ Keep your symbols out of these names.
 
 **Zero-page registers of the abstract machine (ZAM2)**
 
-| Symbol | Address | Meaning |
-|---|---|---|
-| `ACCU` | `C64_FREKZP` (`$FB-$FC`) | accumulator |
-| `SP` | `C64_FREKZP + 2` (`$FD-$FE`) | Caml stack pointer |
-| `XARGS` | `C64_UNUSZP` (`$02`) | extra arguments |
-| `ENV` | `$2B-$2C` | environment / current closure |
-| `TRAPSP` | `$2D-$2E` | trap pointer |
-| `PC` | `$30-$31` | program counter (bytecode build only, `-Dcaml_INTERP`) |
-| `caml_interp_fetch` | `$2F-$3D` | fetch-execute loop, copied into zero page (bytecode build only) |
+The *Use* column says what a primitive may do with the location: **RW** =
+read and write; **RO** = read only (never modify it); **N/A** = not for
+primitives (the runtime owns it: do not read it, do not write it, and do not
+expect it to keep a value of yours).
+
+| Symbol | Address | Use | Meaning |
+|---|---|---|---|
+| `ACCU` `ACCU+1` | `C64_FREKZP` (`$FB-$FC`) | RW | accumulator: on entry the first argument (a value), on exit the result (a value); a GC root (updated if a GC runs) |
+| `SP` `SP+1` | `C64_FREKZP + 2` (`$FD-$FE`) | RO | Caml stack pointer: `(SP),Y` reads the following arguments (`SP[0]` = second argument, at `Y = 0` and `1`, `SP[1]` at `Y = 2` and `3`, ...); the call glue pops them, the primitive must not change `SP` |
+| `ENV` `ENV+1` | `$2B-$2C` | RO | environment / current closure; a GC root, must be left as found |
+| `XARGS` | `C64_UNUSZP` (`$02`) | N/A | number of extra arguments of an application in progress |
+| `TRAPSP` `TRAPSP+1` | `$2D-$2E` | N/A | trap pointer (exception handlers) |
+| `PC` `PC+1` | `$30-$31` | N/A | program counter (bytecode build only, `-Dcaml_INTERP`) |
+| `caml_interp_fetch` | `$2F-$3D` | N/A | fetch-execute loop, copied into zero page (bytecode build only) |
 
 **Other zero-page symbols**
 
-| Symbol | Address | Meaning |
-|---|---|---|
-| `GC` | `$3E-$46` | collector workspace (also used by `caml_alloc`) |
-| | `$47-$48` | used by `C64_FOUT` |
-| `HEAP` | `$49-$4A` | heap pointer |
-| `BLK` | `$4B-$4C` | new block (`caml_alloc`) |
-| `TMP` | `$4D` and up | scratch area towards the BASIC floating-point zone (see `stdlib_floats.asm`) |
+| Symbol | Address | Use | Meaning |
+|---|---|---|---|
+| `GC` .. `GC+8` | `$3E-$46` | N/A | collector workspace (also used by `caml_alloc`, which clobbers it: nothing of yours may live there) |
+| | `$47-$48` | N/A | used by `C64_FOUT` |
+| `HEAP` `HEAP+1` | `$49-$4A` | N/A | heap pointer |
+| `BLK` `BLK+1` | `$4B-$4C` | RO | address of field 0 of the block just allocated by `caml_alloc`: write the fields through `(BLK),Y`, but do not modify `BLK` and do not trust it after another allocation (it is not a root; reload it with `JSR caml_load_newblk`) |
+| `TMP` `TMP+1`... | `$4D` and up | RW | scratch area towards the BASIC floating-point zone (see `stdlib_floats.asm`); the collector never touches it, but it is **not** a root: a heap pointer kept there is stale after a GC. BASIC ROM floating-point routines do clobber it |
 
 Every other zero-page name is a `C64_*` symbol of `c64defs.asm`. The whole
 `C64_*` namespace is reserved: if you need a hardware address that is missing,
