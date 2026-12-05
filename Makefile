@@ -39,6 +39,7 @@ all:
 	$(MAKE) -C src/bcamlppx
 	$(MAKE) -C src/stdlib
 	$(MAKE) -C src/c64lib
+	$(MAKE) -C src/sqllib
 	$(MAKE) -C src/asm
 
 .PHONY: install
@@ -66,6 +67,7 @@ install: all
 	@$(call message,INSTALL: ,Assembly routines)
 	$(call inst_and_rec,src/asm/*.asm,$(LIBDIR),755)
 	$(call inst_and_rec,src/c64lib/asm/*.asm,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/asm/*.asm,$(LIBDIR),755)
 	@$(call message,INSTALL: ,Standard Library)
 	$(call inst_and_rec,src/stdlib/stdlib.cma,$(LIBDIR),755)
 	$(call inst_and_rec,src/stdlib/libcamlrun.a,$(LIBDIR),755)
@@ -82,14 +84,23 @@ install: all
 	$(call inst_and_rec,src/c64lib/*.mli,$(LIBDIR),755)
 	$(call inst_and_rec,src/c64lib/*.cmo,$(LIBDIR),755)
 	$(call inst_and_rec,src/c64lib/*.cmi,$(LIBDIR),755)
+	@$(call message,INSTALL: ,SQL Library)
+	$(call inst_and_rec,src/sqllib/sqllib.cma,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/libsqllib.a,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/*.ml,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/*.mli,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/*.cmo,$(LIBDIR),755)
+	$(call inst_and_rec,src/sqllib/*.cmi,$(LIBDIR),755)
 	@$(call message,INSTALL: ,Man pages)
 	$(call inst_and_rec,man/*,$(MAN1DIR),644)
 	$(call inst_and_rec,src/stdlib/*.$(MAN3EXT),$(MAN3DIR),644)
 	$(call inst_and_rec,src/c64lib/man3/*.$(MAN3EXT),$(MAN3DIR),644)
+	$(call inst_and_rec,src/sqllib/man3/*.$(MAN3EXT),$(MAN3DIR),644)
 	@$(call message,INSTALL: ,HTML documentation)
 	$(call inst_and_rec,src/stdlib/*.html,$(DOCDIR),644)
 	$(call inst_and_rec,src/stdlib/*.css,$(DOCDIR),644)
 	$(call inst_and_rec,src/c64lib/html/*,$(DOCDIR)/c64lib,644)
+	$(call inst_and_rec,src/sqllib/html/*,$(DOCDIR)/sqllib,644)
 
 .PHONY: uninstall
 uninstall:
@@ -103,6 +114,7 @@ clean:
 	$(MAKE) -C src/bcamlppx $@
 	$(MAKE) -C src/stdlib $@
 	$(MAKE) -C src/c64lib $@
+	$(MAKE) -C src/sqllib $@
 	$(MAKE) -C src/asm $@
 
 .PHONY: fullinstall

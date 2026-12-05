@@ -28,7 +28,8 @@ asm:
 # after loader.asm: its name does not match stdlib_*.asm, so it is neither in
 # stdlib.asm nor scanned by mkdepends.
 C64ASM := $(wildcard ../c64lib/asm/c64lib_*.asm)
-ASMSRC := $(wildcard stdlib_*.asm) $(C64ASM)
+SQLASM := $(wildcard ../sqllib/asm/sqllib_*.asm)
+ASMSRC := $(wildcard stdlib_*.asm) $(C64ASM) $(SQLASM)
 
 stdlib.asm: depends.asm $(ASMSRC)
 	{ echo ';; AUTO-GENERATED FILE - DO NOT EDIT'; \

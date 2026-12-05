@@ -60,6 +60,10 @@ Hardware libraries live in the `C64.*` namespace, with the low-level API isolate
 - **`c64defs.asm`** extended with the missing registers and constants.
 - The **snake** example was ported to the `C64` library.
 
+### SQL library
+
+`sqllib.cma` (to be linked after `c64lib.cma`): a small relational data base on a D64/D81 disk image, made of `Pager` (pages with an undo journal), `Btree`, `Table` and `Sql` (the abstract syntax of SQL as an OCaml data type; `Sql.Q` has the operators for the conditions). The statements can also be written in SQL with `[%sql "..."]`, translated at compile time by `bcamlppx`: the program has no parser. The limits of the implementation are in the documentation of `Sql`.
+
 ### Preprocessor (`bcamlppx`)
 
 - Format-string directives (`%d`, `%5.2f`, `@[<hov 2>`) are not converted to PETSCII, so that OCaml can still parse the format; `[%petscii "..."]` and `[%ascii "..."]` change this.
