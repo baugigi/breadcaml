@@ -302,7 +302,11 @@ caml_init
         ;; assumes Y = 0 when invoked and ensures Y = 0 stands again upon exit.
         LDY # 0
         
-        JSR caml_heap_init              ;Init heap (see memory.asm).
+!ifdef  caml_basic_rom_overlap {
+        JSR caml_BASROM_off             ;RAM under BASIC ROM must be visible
+}                                       ; from now on: caml_heap_init reads
+        JSR caml_heap_init              ; the global table, that may lie
+                                        ; there. Init heap (see memory.asm).
 .isblk  LDA # <Val_zero                 ;Init the ZAM2 registers.
         STA ACCU
         STY ACCU + 1
@@ -317,9 +321,6 @@ caml_init
         STA ENV
         LDA # >caml_atom0
         STA ENV + 1
-!ifdef  caml_basic_rom_overlap {
-        JSR caml_BASROM_off
-}
 
 !ifndef caml_INTERP {
         JMP caml_program                ;START COMPILED PROGRAM
