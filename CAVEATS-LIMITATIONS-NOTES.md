@@ -163,7 +163,8 @@
   `-O size` are two sets of flags, and only the flags that exist for the
   compiler are kept. `bcamlopt` (default `-O time`) has `static-init`,
   `fast-path`, `direct-call`, `fused-instr`, `kdiv-smint`, `inline-hw`,
-  `inline-hwvar`, `inline-sm`, `fused-for` and `fast-sort` in `-O time`;
+  `inline-hwvar`, `inline-sm`, `fused-for`, `ccall-direct` and `fast-sort` in
+  `-O time`;
   `static-init`, `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk`
   and `cmn-frame` in `-O size`. `bcamlc` (default `-O size`) has only
   `static-init` and `fast-sort` (`-O time`), and `static-init`, `small-sort`

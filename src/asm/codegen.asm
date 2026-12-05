@@ -1219,6 +1219,42 @@ temp = TMP                                      ;zero-page byte used by divide.a
 .stop   LDY # 2
         +caml_for_inc .dn
 }
+;; CCALLD r n (opcode $ea, -O ccall-direct): C_CALLn to the primitive whose
+;; routine is r, without the jumptable and the self-modifying JSR of caml_CCALL.
+;; The last of the n arguments is in ACCU, the n - 1 others on the stack, and
+;; they are popped after the call: in line for n = 1 (nothing to pop) and for
+;; n > 5, by a shared subroutine caml_CPOPk (k = n - 1) for n = 2..5, so that
+;; the instruction is as long as the C_CALL it replaces.
+!macro  iea .r, .n {                            ;CCALLD
+        JSR .r
+  !if .n = 1 {
+        LDY # 0                                 ;better safe than sorry (as in caml_CCALL)
+        CLD
+  } elif .n = 2 {
+        !set    caml_gen_CPOP1 = 1
+        JSR caml_CPOP1
+  } elif .n = 3 {
+        !set    caml_gen_CPOP2 = 1
+        JSR caml_CPOP2
+  } elif .n = 4 {
+        !set    caml_gen_CPOP3 = 1
+        JSR caml_CPOP3
+  } elif .n = 5 {
+        !set    caml_gen_CPOP4 = 1
+        JSR caml_CPOP4
+  } else {
+        LDY # 0
+        CLD
+        LDA SP
+        CLC
+        ADC # 2 * (.n - 1)                      ;pop the arguments from the stack
+        STA SP
+        BCC +
+        INC SP + 1
++
+  }
+}
+
 !macro  ie0 .p {                                ;FORUP
         +caml_for 0, .p
 }

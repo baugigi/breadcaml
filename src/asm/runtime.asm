@@ -1631,6 +1631,25 @@ caml_CCALL
 ++          +caml_NEXT                  ;{Y = 0}
 }
 
+;; CPOPk (k = 1..4), after the direct call of a primitive (CCALLD): the k
+;; arguments that are on the stack are popped. SP stays even, so only its hi
+;; byte may change.
+!macro caml_cpop .k {
+            LDY # 0                     ;better safe than sorry
+            CLD
+            LDA SP
+            CLC
+            ADC # 2 * .k                ;pop the arguments from the stack
+            STA SP
+            BCC +
+            INC SP + 1
++           RTS
+}
+caml_CPOP1      !ifdef caml_gen_CPOP1 { +caml_cpop 1 }
+caml_CPOP2      !ifdef caml_gen_CPOP2 { +caml_cpop 2 }
+caml_CPOP3      !ifdef caml_gen_CPOP3 { +caml_cpop 3 }
+caml_CPOP4      !ifdef caml_gen_CPOP4 { +caml_cpop 4 }
+
 caml_NEGINT
         ;; Val_Int(-n) = Val_Int(0) + 1 - Val_Int(n)
 !ifdef caml_gen_NEGINT {                ;{Y = 0}

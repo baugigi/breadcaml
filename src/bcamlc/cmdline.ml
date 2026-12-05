@@ -20,7 +20,7 @@
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
    OPT for bcamlopt: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
-            inline-hw | inline-hwvar | inline-sm | fused-for | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
+            inline-hw | inline-hwvar | inline-sm | fused-for | ccall-direct | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
             cmn-frame
    OPT for bcamlc: static-init | fast-sort | small-sort | cmn-stk2blk
 *)
@@ -141,6 +141,8 @@ let o_help =
         ^+ "  inline-sm    Smallint.to_int, of_int and to_signed done inline;"
         ^+ "  fused-for    the end of each for loop in one instruction, that"
         ^+ "               works in place on the stack;"
+        ^+ "  ccall-direct primitives called with a JSR to their routine,"
+        ^+ "               not through the jumptable;"
         ^+ "  fast-sort    a routine of its own for each sort"
         ^+ "               (Array.sort_int, Bytes.sort...);"
         ^+ "  small-sort   the same routines, but only if the program is"
@@ -155,7 +157,8 @@ let o_help =
         ^+ "               slower;"
         ^+ "  time         the speed optimizations: static-init, fast-path,"
         ^+ "               direct-call, fused-instr, kdiv-smint, inline-hw,"
-        ^+ "               inline-hwvar, inline-sm, fused-for, fast-sort"
+        ^+ "               inline-hwvar, inline-sm, fused-for, ccall-direct,"
+        ^+ "               fast-sort"
         ^+ "               (default);"
         ^+ "  size         those that never enlarge the program:"
         ^+ "               static-init, fused-instr, small-sort, cmn-growstk,"

@@ -704,6 +704,32 @@ let dropped_prims code prim =
     (var_sites prim code (pointed_set code));
   Array.mapi (fun p c -> c > 0 && c = repl.(p)) calls
 
+(* DIRECT CALL OF THE PRIMITIVES (-O ccall-direct).  C_CALLn p, that the
+   runtime executes by reading the address of the primitive from the jumptable
+   and calling it by self-modifying code, becomes
+     CCALLD name n                    (opcode 0xEA)
+   a JSR to the routine, followed by the pop of the n - 1 arguments that are
+   on the stack.  A primitive whose calls are all of this kind has no entry in
+   the jumptable.  n - 1 must be at most 127 (the pop adds 2(n - 1) to SP in
+   a byte). *)
+let opc_ccalld = 0xEA
+let ccall_of = function
+  | C_CALL1 p -> Some (p, 1) | C_CALL2 p -> Some (p, 2) | C_CALL3 p -> Some (p, 3)
+  | C_CALL4 p -> Some (p, 4) | C_CALL5 p -> Some (p, 5)
+  | C_CALLN (n, p) -> Some (p, n) | _ -> None
+let ccall_direct_ok n = 1 <= n && n <= 128
+
+(* [notable.(p)] is true iif the primitive p, that is used, needs no entry in
+   the jumptable: with ccall-direct, if no call of it is a C_CALLN with
+   too many arguments *)
+let notable_prims code prim dropped =
+  let big = Array.make (Array.length prim) false in
+  Array.iter (fun i ->
+      match ccall_of i with
+      | Some (p, n) when not (ccall_direct_ok n) -> big.(p) <- true
+      | _ -> ()) code;
+  Array.mapi (fun p d -> d || (Optim.ccall_direct.on && not big.(p))) dropped
+
 (* The pass applied by [Opcodes.export] *)
 let optimize ~prim ?(statics = []) code is_pointed =
   let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
@@ -762,4 +788,11 @@ let optimize ~prim ?(statics = []) code is_pointed =
         for a = i + 1 to i + 6 do
           Hashtbl.remove repl a; Hashtbl.replace removed a ()
         done) (for_sites code is_pointed);
+  if Optim.ccall_direct.on then
+    Array.iteri (fun i ins ->
+        if not (Hashtbl.mem repl i || Hashtbl.mem removed i) then
+          match ccall_of ins with
+          | Some (p, n) when ccall_direct_ok n ->
+            Hashtbl.replace repl i (opc_ccalld, [Sym prim.(p); Num n])
+          | _ -> ()) code;
   { repl; removed; targets }

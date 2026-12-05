@@ -15,7 +15,8 @@ open Printf
 
 module Primitives = struct
   (* The primitives that are not called (see Peephole.dropped_prims) are not
-     defined and have no entry in the jumptable: the others are numbered
+     defined; those called only with ccall-direct (Peephole.notable_prims)
+     are defined but have no entry in the jumptable: the others are numbered
      consecutively (see [index]) and the limit of 256 is for them only *)
   let index dropped =
     let idx = Array.make (Array.length dropped) 0 in
@@ -24,8 +25,8 @@ module Primitives = struct
     idx
   let used dropped =
     Array.fold_left (fun n d -> if d then n else n + 1) 0 dropped
-  let export_used_prims ch prim dropped =
-    let n = used dropped in
+  let export_used_prims ch prim dropped notable =
+    let n = used notable in
     if n > 256 then failwith (sprintf "Too many primitives: %d > 256" n)
     else Array.iteri (fun p name ->
         if not dropped.(p) then fprintf ch "caml_PRIM__%s = 1\n" name) prim
@@ -156,21 +157,22 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     let statics = List.concat (Array.to_list (Array.mapi (fun g v ->
         match v with Globals.Closure q -> [(g, q)] | _ -> []) gdata)) in
     let dropped = Peephole.dropped_prims icode prim in
-    Primitives.export_used_prims ch prim dropped;
+    let notable = Peephole.notable_prims icode prim dropped in
+    Primitives.export_used_prims ch prim dropped notable;
     let globals = Globals.collect gdata in
     if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
     Includes.source ch Config.pre_code_includes;
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
-    let idx = Primitives.index dropped in
+    let idx = Primitives.index notable in
     Opcodes.export ~peephole:(Peephole.optimize ~prim ~statics)
       ~prim_map:(Array.get idx) ~extra_ptrs ch icode;
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
     Includes.source ch Config.post_code_includes;
     fprintf ch "!align $01, $00\n";
-    Primitives.export_jumptable ch prim dropped;
+    Primitives.export_jumptable ch prim notable;
     Globals.export ch globals;    
     fprintf ch
       "!if caml_stack_start < caml_glob_end {\n\

@@ -83,6 +83,7 @@ type instr_arg =
   | Num of int
   | Ptr of int
   | Ptrs of int array
+  | Sym of string          (* assembly symbol (a primitive's routine) *)
 
 (* Constants for pretty printing assembly code fragments *)
 let lbl_fmt = format_of_string "caml_%04x"
@@ -107,6 +108,7 @@ let (^...) str1 str2 =
 let str_of_arg = function
   | Num n -> Printf.sprintf arg_fmt n
   | Ptr p -> Printf.sprintf lbl_fmt p
+  | Sym s -> s
   | Ptrs ps ->
     let args = Array.(to_list (map (Printf.sprintf lbl_fmt) ps)) in
     "[" ^ String.concat arg_sep args ^ "]"
