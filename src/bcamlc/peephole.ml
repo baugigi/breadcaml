@@ -34,6 +34,14 @@ open Opcodes
      [PUSH]GETGLOBAL g;  APPLYn      ->  ...;  APPLYG n,t
      [PUSH]GETGLOBAL g;  APPTERMn s  ->  ...;  APPTERMG n,s,t
    where t is the callee's entry, past its GRAB.
+
+   If the callee never reads its environment (no ENVACC nor OFFSETCLOSURE in
+   its code: it has no free variables and does not call itself through its
+   closure), ENV is not set, the closure is not even loaded into ACCU, and the
+   call is that of a self-call (opcodes 0xA0 and 0xA1):
+     GETGLOBAL g; APPLYn          ->  APPLYD n,t
+     PUSHGETGLOBAL g; APPLYn      ->  PUSH; APPLYD n,t
+     (likewise with APPTERMn and APPTERMD)
  *)
 
 type dc_t = APPLYD | APPTERMD | APPLYG | APPTERMG
@@ -101,8 +109,22 @@ let find_direct_calls ?(statics = []) code is_pointed =
       | GRAB m -> if arity = m + 1 && i + 1 < n then Some (i + 1) else None
       | _ -> if arity = 1 then Some i else None in
 
+  (* Does the code of the function from address t (past its GRAB) to the next
+     entry never read ENV? *)
+  let reads_env = function
+    | ENVACC1 | ENVACC2 | ENVACC3 | ENVACC4 | ENVACC _
+    | PUSHENVACC1 | PUSHENVACC2 | PUSHENVACC3 | PUSHENVACC4 | PUSHENVACC _
+    | OFFSETCLOSUREM2 | OFFSETCLOSURE0 | OFFSETCLOSURE2 | OFFSETCLOSURE _
+    | PUSHOFFSETCLOSUREM2 | PUSHOFFSETCLOSURE0 | PUSHOFFSETCLOSURE2
+    | PUSHOFFSETCLOSURE _ | RESTART -> true
+    | _ -> false in
+  let env_free t =
+    let rec go i = i >= n || (i > t && is_entry.(i)) || (not (reads_env code.(i)) && go (i + 1)) in
+    go t in
+
   (* Build the replacement table and the list of targets *)
   let (repl, targets) = Hashtbl.create 64, ref [] in
+  let removed = Hashtbl.create 16 in
   for i = 0 to n - 2 do
     match call_of code.(i + 1) with
     | Some (arity, tail) when not (is_pointed (i + 1)) ->
@@ -122,12 +144,23 @@ let find_direct_calls ?(statics = []) code is_pointed =
             | None -> ())
         | GETGLOBAL g | PUSHGETGLOBAL g ->
            (match get_target (Hashtbl.find known g) arity with
+            | Some target when env_free target ->
+              (* the closure is not needed: a call as to the function itself *)
+              (match code.(i) with
+               | GETGLOBAL _ when not (is_pointed i) -> Hashtbl.replace removed i ()
+               | PUSHGETGLOBAL _ -> Hashtbl.replace repl i (opc_of PUSH, [])
+               | _ -> ());
+              targets := target :: !targets;
+              let (instr, args) = match tail with
+                | None   -> APPLYD,   [Num arity; Ptr target]
+                | Some s -> APPTERMD, [Num arity; Num s; Ptr target] in
+              Hashtbl.replace repl (i + 1) (opc_of_dc instr, args)
             | Some target -> optimize ~caller:i ~target ~self:false
             | None | exception Not_found -> ())
         | _ -> ())
     | _ -> ()
   done;
-  (repl, !targets)
+  (repl, removed, !targets)
 
 (* ___________________________ Fusions ______________________________________ *)
 (* FUSION OF OPERANDS AND OF COMPARES (-O fused-instr).  A constant
@@ -735,8 +768,9 @@ let optimize ~prim ?(statics = []) code is_pointed =
   let repl, removed = Hashtbl.create 64, Hashtbl.create 64 in
   let targets =
     if Optim.direct_call.on then begin
-      let (r, t) = find_direct_calls ~statics code is_pointed in
+      let (r, rm, t) = find_direct_calls ~statics code is_pointed in
       Hashtbl.iter (Hashtbl.replace repl) r;
+      Hashtbl.iter (Hashtbl.replace removed) rm;
       t
     end else [] in
   if Optim.kdiv_smint.on then
