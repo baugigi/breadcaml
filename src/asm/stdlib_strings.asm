@@ -202,7 +202,11 @@ caml_fill_string
         CMP TMP + 1
         BEQ ++                          ;num = 0, nothing to do
 +       STA TMP
-        ;; ACCU <- ACCU + int_val(pos)
+        CMP # 0
+        BNE +
+        DEC TMP + 1                     ;num = 256 * k: the first pass of the
+                                        ; loop (X wraps from 0) does a page
++       ;; ACCU <- ACCU + int_val(pos)
         DEY
         LDA (SP),Y
         LSR
