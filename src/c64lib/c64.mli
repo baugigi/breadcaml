@@ -13,7 +13,7 @@
    —————————————————————————————————————————————————————————————————————— *)
 (** Commodore 64 specific modules (BreadCaml only; not in the OCaml standard
     library). They live in the [c64lib] directory of the distribution; link
-    them explicitly: [bcamlopt c64lib.cma prog.ml] (same for [bcamlc]). *)
+    them explicitly: [bcamlnat c64lib.cma prog.ml] (same for [bcamlc]). *)
 
 (** Low level hardware access. Nothing here is portable and little is safe. *)
 module Hw = C64_hw
@@ -39,6 +39,9 @@ module Screen = C64_screen
       $A000-$BF3F  bitmap (RAM under the BASIC ROM, handled automatically)
       $BF40-$BFFF  3 more sprite blocks (pointers 253..255)
     v}
+    {b Bank 3} ([Gfx.bank3], only with [bcamlopt -kernal-off -mem 0xBFFF]):
+    screen $C000, sprite pointers $C3F8, sprite data $C400-$CFFF (pointers
+    16..63), bitmap $E000-$FF3F; the heap and stack get $0800-$BFFF.
     {b Interrupts.} Do not rely on the BASIC ROM while the bitmap is in
     $A000-$BFFF; reading it back from OCaml needs [Hw.Mem.peek ~ram:true]
     (and [Hw.Nmi.block] against RESTORE). *)

@@ -464,7 +464,7 @@ caml_ENTERCLOS
 }
 
 ;;
-;; BEGIN 'bcamlopt -O direct-call' SECTION
+;; BEGIN 'bcamlnat -O direct-call' SECTION
 ;;
         
 ;; DIRECT CALLS. The callee is statically known and its arity equals n:
@@ -553,7 +553,7 @@ caml_APPTRMD    !ifdef caml_gen_APPTRMD { +caml_apptrmd_body 0 }
 caml_APPTRMG    !ifdef caml_gen_APPTRMG { +caml_apptrmd_body 1 }
 
 ;;
-;; END 'bcamlopt -O direct-call' SECTION
+;; END 'bcamlnat -O direct-call' SECTION
 ;;
 
 caml_APPTRMN
@@ -1544,6 +1544,40 @@ caml_POPTRP
 }
 
 caml_RAISE
+!ifdef caml_native {
+        ;; Code of ocamlopt (asmcomp/6502): the trap frame is
+        ;; [handler address (2)][previous TRAPSP (2)]; the exception is in ACCU
+caml_hw_stack_ptr = * + 1
+        LDX # <.dummy
+        TXS                             ;Clean exit from all JSRs
+        LDA TRAPSP
+        BIT caml_is_block               ;is TRAPSP a pointer?
+        BEQ +
+        JMP caml_uncaught_exn           ;no: failure - exit
++       STA SP
+        LDA TRAPSP + 1
+        STA SP + 1
+        LDY # 0
+        LDA (SP),Y
+        STA TMP
+        INY
+        LDA (SP),Y
+        STA TMP + 1
+        INY
+        LDA (SP),Y
+        STA TRAPSP
+        INY
+        LDA (SP),Y
+        STA TRAPSP + 1
+        CLC
+        LDA SP
+        ADC # 4
+        STA SP
+        BCC +
+        INC SP + 1
++       LDY # 0
+        JMP (TMP)
+} else {
 !ifdef caml_INTERP {
                 @PC = PC
 } else {                                ;{}
@@ -1596,6 +1630,7 @@ caml_hw_stack_ptr = * + 1
             BCC +
             INC SP + 1
 +           +caml_JMP_CODEPTR @PC       ;{Y = 0 or HALT}
+}
 
 caml_CCALL
 !ifdef caml_gen_CCALL {

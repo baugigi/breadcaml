@@ -62,7 +62,7 @@
     +caml_mem ~.x, "Global data ", caml_glob_data, caml_glob_end
     +caml_mem ~.x, "      TOTAL:", caml_loader, caml_glob_end
     !set .x = .x + "\n"
-    +caml_mem ~.x, "       HEAP:", caml_glob_end, caml_stack_start
+    +caml_mem ~.x, "       HEAP:", caml_glob_end, caml_heap_end
     +caml_mem ~.x, "      STACK:", caml_stack_start, caml_stack_end
     !set .x = .x + "\n"
     !info .x

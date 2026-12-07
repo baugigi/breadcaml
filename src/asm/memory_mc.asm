@@ -80,7 +80,7 @@
 caml_memory
 
 .hs     = (caml_glob_end + 15) AND $FFF0        ;heap start, multiple of 16
-.L      = caml_stack_start - .hs
+.L      = caml_heap_end - .hs
 .CHUNK  = 32                                    ;bytes of data per table entry
 .D      = ((((.L - 2) * 8) DIV 9) DIV .CHUNK) * .CHUNK   ;(-2: sentinel + table alignment)
 .DS     = .hs                                   ;start of data
@@ -94,7 +94,7 @@ caml_memory
 ;!info .hs, .L, .CHUNK, .D, .DS, .DE, .BAMS, .BAME, .TBL, .TBLE, .K
 
 !ifdef .TBLE {
-  !if .TBLE > caml_stack_start {
+  !if .TBLE > caml_heap_end {
     !error "heap too small"
   }
 }
@@ -125,6 +125,11 @@ caml_memory
 .PREV   !byte 0
 .AREAHI !word 0
 .BCNT   !byte 0
+!ifdef caml_native {
+.SPMINH !byte 0                 ;lowest page reached by SP since the last GC
+.SEGI   !byte 0                 ;index in caml_data_segments
+.GEND   !word 0                 ;end of the data segment being scanned
+}
 
 ;; Tables
 .BIT    !byte $80, $40, $20, $10, $08, $04, $02, $01    ;bit idx -> mask
@@ -191,6 +196,17 @@ caml_heap_init
         INC TMP + 1
         BNE @next_caml_heap_init        ;BNE = JMP
 @done_caml_heap_init
+!ifdef caml_native {
+        LDA # <caml_stack_end           ;the whole stack starts as integers
+        STA .AREAHI
+        LDA # >caml_stack_end
+        STA .AREAHI + 1
+        STA .SPMINH                     ;(no page reached yet)
+        LDA # >caml_stack_start
+        STA .FP + 1
+        LDY # <caml_stack_start
+        JSR caml_native_fillstack
+}
         LDA # <.DS
         STA HEAP
         LDA # >.DS
@@ -443,6 +459,19 @@ caml_alloc
         STA .AREAHI + 1
         JSR .rootarea
         ;; global data: blocks [caml_glob_data, caml_glob_end)
+!ifdef caml_native {
+        LDA # 0
+        STA .SEGI
+@seg_mark_all
+        JSR .nextseg
+        BCS @gdone_mark_all
+@gblk_mark_all
+        LDA .RP                         ;end of the segment?
+        CMP .GEND
+        LDA .RP + 1
+        SBC .GEND + 1
+        BCS @seg_mark_all
+} else {
         LDA # <caml_glob_data
         STA .RP
         LDA # >caml_glob_data
@@ -453,6 +482,7 @@ caml_alloc
         LDA .RP + 1
         SBC # >caml_glob_end
         BCS @gdone_mark_all
+}
         LDY # 0
         LDA (.RP),Y
         TAX
@@ -488,6 +518,32 @@ caml_alloc
         JMP @gblk_mark_all
 @gdone_mark_all
         RTS
+
+!ifdef caml_native {
+        ;; Next data segment of the compiled code: RP := begin, GEND := end;
+        ;; C = 1 at the end of the table (caml_data_segments: pairs of
+        ;; addresses, closed by a 0).
+.nextseg
+        LDX .SEGI
+        LDA caml_data_segments,X
+        STA .RP
+        LDA caml_data_segments + 1,X
+        STA .RP + 1
+        ORA .RP
+        BEQ @end_nextseg
+        LDA caml_data_segments + 2,X
+        STA .GEND
+        LDA caml_data_segments + 3,X
+        STA .GEND + 1
+        TXA
+        CLC
+        ADC # 4
+        STA .SEGI
+        RTS                             ;C = 0
+@end_nextseg
+        SEC
+        RTS
+}
 
         ;; Scan the words from RP to AREAHI - 1; on return RP = AREAHI.
 .rootarea
@@ -604,8 +660,10 @@ caml_alloc
         ;; a field).
 @hdr_scan
         LDA (.FP),Y
+!ifndef caml_no_infix {
         CMP # Infix_tag
         BEQ @next_scan
+}
         STA .TAG
         LDA .FP                         ;WP := pointer to the finished block
         CLC
@@ -614,10 +672,12 @@ caml_alloc
         LDA .FP + 1
         ADC # 0
         STA .WP + 1
+!ifndef caml_no_infix {
         LDA .TAG
         CMP # Closure_tag
         BNE @up_scan
         JSR .findinfix                  ;closure: WP := infix pointer, if any
+}
 @up_scan
         LDA .PP                         ;no parent: done
         ORA .PP + 1
@@ -662,6 +722,7 @@ caml_alloc
         ;; code pointer after the header), so that the parent field gets its
         ;; original value back. No 0 bit: the closure was entered directly
         ;; and WP is unchanged.
+!ifndef caml_no_infix {
 .findinfix
         LDA .BP
         STA .EBP
@@ -711,6 +772,7 @@ caml_alloc
         ADC .T2
         STA .WP + 1
         RTS
+}
 
         ;; Visit the block pointed to by WP. Already marked: nothing to do.
         ;; Otherwise mark all its fields in the BAM (the header bit stays 0).
@@ -734,9 +796,11 @@ caml_alloc
         STA .SIZE
         INC .WP + 1
         LDY # 0
+!ifndef caml_no_infix {
         LDA .TAG
         CMP # Infix_tag
         BEQ @infix_enter
+}
         LDA .SIZE
         STA .N
         JSR .mark_range
@@ -760,6 +824,7 @@ caml_alloc
 @no_enter
         CLC
         RTS
+!ifndef caml_no_infix {
         ;; Pointer to an infix block: its size is the distance from the start
         ;; of the closure. Find the closure, mark it all, clear the infix
         ;; header's bit.
@@ -808,6 +873,7 @@ caml_alloc
         STA (.IBP),Y
         LDX .CX
         JMP @last_enter
+}
 
 ;; ---------------------------------- TABLE ------------------------------------
 
@@ -1050,6 +1116,19 @@ caml_alloc
         STA .AREAHI + 1
         JSR .updarea
         ;; global data
+!ifdef caml_native {
+        LDA # 0
+        STA .SEGI
+@seg_update_all
+        JSR .nextseg
+        BCS @gdone_update_all
+@gblk_update_all
+        LDA .RP
+        CMP .GEND
+        LDA .RP + 1
+        SBC .GEND + 1
+        BCS @seg_update_all
+} else {
         LDA # <caml_glob_data
         STA .RP
         LDA # >caml_glob_data
@@ -1060,6 +1139,7 @@ caml_alloc
         LDA .RP + 1
         SBC # >caml_glob_end
         BCS @gdone_update_all
+}
         LDY # 0
         LDA (.RP),Y
         TAX
@@ -1444,6 +1524,171 @@ caml_alloc
         STA HEAP + 1
         RTS
 
+!ifdef caml_native {
+;; -----------------------------------------------------------------------------
+;;      NATIVE CODE (6502 backend of ocamlopt): ALLOCATION AND COLLECTION
+;; -----------------------------------------------------------------------------
+;; The compiled code allocates with caml_alloc_n and writes the header itself
+;; (at BLK-2). The roots are the same as always: ACCU and ENV (the runtime
+;; primitives use them; for the compiled code they are scratch registers, so
+;; caml_gc makes them valid), the stack words [SP, caml_stack_end) -- which
+;; hold, at the time of the collection, also the live registers saved by the
+;; allocation stub -- and the global data. The stack is scanned by parity, so it must
+;; never contain a word that is even and points into the heap unless it is a
+;; valid pointer: the compiled code stores raw integers as [01 lo][01 hi] and
+;; at the end of every collection the dead part of the stack is filled with $01.
+
+        ;; Scratch cells of the allocation: ACC2 (free, since the compiled code
+        ;; uses it only inside a single operation) and TMP (the same).
+.AT1    = $BE
+.AT2    = $BF
+
+        ;; Allocate a block; params: X = size in words, header included (1..255).
+        ;; Return C=0 and BLK = address of field 0 (header at BLK-2, not
+        ;; written), or C=1 if there is no room (nothing is changed).
+        ;; Clobbers A, X, Y unchanged.
+caml_alloc_n
+        TXA
+        ASL                             ;C:A = 2 * X
+        STA .AT1
+        LDA # 0
+        ROL
+        STA .AT2                         ;T2:T1 = bytes
+        LDA HEAP
+        CLC
+        ADC .AT1
+        STA .AT1
+        LDA HEAP + 1
+        ADC .AT2
+        STA .AT2                         ;T2:T1 = new HEAP
+        BCS @full_caml_alloc_n
+        LDA # <.DE
+        CMP .AT1
+        LDA # >.DE
+        SBC .AT2                         ;.DE < new HEAP?
+        BCC @full_caml_alloc_n
+        LDA HEAP
+        CLC
+        ADC # 2
+        STA BLK
+        LDA HEAP + 1
+        ADC # 0
+        STA BLK + 1
+        LDA .AT1
+        STA HEAP
+        LDA .AT2
+        STA HEAP + 1
+        CLC
+        RTS
+@full_caml_alloc_n
+        SEC
+        RTS
+
+        ;; The same, writing the header: A = tag, X = size in words, header
+        ;; included (2..255); the header is (tag, X - 1). Clobbers A; X and Y
+        ;; unchanged.
+caml_alloc_h
+        STA TMP
+        STY TMP + 1
+        JSR caml_alloc_n
+        BCS +
+        DEC BLK + 1                     ;header at BLK - 2
+        LDY # 254
+        LDA TMP
+        STA (BLK),Y
+        INY
+        DEX
+        TXA
+        INX
+        STA (BLK),Y
+        INC BLK + 1
+        CLC
++       LDY TMP + 1
+        RTS
+
+        ;; Fill with $01 the bytes from page FP+1, offset Y, up to AREAHI - 1
+        ;; (every word is an odd number, i.e. an OCaml integer, for the GC).
+        ;; The compiled code calls caml_spmin each time SP enters a lower page,
+        ;; so everything below the page .SPMINH is still $01.
+caml_native_fillstack
+        LDA # 0
+        STA .FP
+        LDA # 1
+@pages_caml_native_fillstack
+        LDX .FP + 1
+        CPX .AREAHI + 1
+        BEQ @tail_caml_native_fillstack ;last page: up to AREAHI
+-       STA (.FP),Y
+        INY
+        BNE -
+        INC .FP + 1
+        BNE @pages_caml_native_fillstack ;(always)
+@tail_caml_native_fillstack
+        CPY .AREAHI
+        BEQ @done_caml_native_fillstack
+        STA (.FP),Y
+        INY
+        BNE @tail_caml_native_fillstack
+@done_caml_native_fillstack
+        RTS
+
+        ;; Called by the compiled code each time that SP passes to a lower page
+        ;; (right after the DEC SP+1): record the lowest page reached and check
+        ;; for stack overflow, with a margin of one page. Clobbers A only.
+caml_spmin
+        LDA SP + 1
+        CMP .SPMINH
+        BCS @ret_caml_spmin
+        STA .SPMINH
+        CMP # (>caml_stack_start) + 1
+        BCC @ovf_caml_spmin
+@ret_caml_spmin
+        RTS
+@ovf_caml_spmin
+        JMP caml_native_stack_overflow
+
+        ;; Collect; params: X = words wanted (header included). Return when at
+        ;; least that room is available, else go to caml_native_oom (it raises
+        ;; Out_of_memory). Clobbers everything; the compiled code has saved the
+        ;; live registers in the stack.
+caml_gc
+        STX .ASZ
+        LDA # <Val_unit                 ;ACCU is a root (the primitives use it),
+        STA ACCU                        ; but for the compiled code it is only
+        LDA # >Val_unit                 ; a scratch register: make it valid
+        STA ACCU + 1
+        JSR .caml_garbage_collect
+        ;; fill with $01 the dead part of the stack that SP has reached since
+        ;; the last collection: from the page .SPMINH up to SP
+        LDA SP
+        STA .AREAHI
+        LDA SP + 1
+        STA .AREAHI + 1
+        LDA .SPMINH
+        STA .FP + 1
+        LDY # 0
+        CMP # >caml_stack_start
+        BNE +
+        LDY # <caml_stack_start
++       JSR caml_native_fillstack
+        LDA SP + 1
+        STA .SPMINH                     ;from now on, the dead area is all $01
+        ;; is there room for ASZ words?
+        LDX .ASZ
+        JSR caml_alloc_n
+        BCS @oom_caml_gc
+        LDA BLK                         ;give back the words just taken
+        SEC
+        SBC # 2
+        STA HEAP
+        LDA BLK + 1
+        SBC # 0
+        STA HEAP + 1
+        RTS
+@oom_caml_gc
+        JMP caml_native_oom
+
+}
         ;; Copy BLK to ACCU.
 caml_load_newblk
         LDA BLK + 1

@@ -21,7 +21,7 @@
     written in assembly. The arithmetic is {e modulo 256}: the result of an
     operation is the remainder of the mathematical result divided by 256, so
     there is no overflow error. With [-O fused-instr], the default of
-    [bcamlopt], the calls of the simplest operations are replaced by
+    [bcamlnat], the calls of the simplest operations are replaced by
     instructions of the compiled code.
 
     A smallint is {e not} an [int] nor a [char]: its conversions from and to

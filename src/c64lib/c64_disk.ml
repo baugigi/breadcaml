@@ -358,6 +358,54 @@ let write_file ?dev ?kind ?mode name s =
   (try output_string f s with e -> (try close_out f with _ -> ()); raise e);
   close_out f
 
+(* ---- direct access to the blocks (U1/U2 on a buffer channel) ---- *)
+
+type block_dev = { bd_lfn : int; bd_dev : int; mutable bd_open : bool }
+
+let block_open ?dev () =
+  let dev = devof dev in
+  let lfn = open_gen dev "#" in
+  { bd_lfn = lfn; bd_dev = dev; bd_open = true }
+
+let block_check d = if not d.bd_open then invalid_arg "C64.Disk: file closed"
+
+let block_close d =
+  if d.bd_open then begin
+    d.bd_open <- false;
+    K.close d.bd_lfn;
+    free_lfn d.bd_lfn;
+    ignore (read_status d.bd_dev)
+  end
+
+let block_cmd d name track sector =
+  ignore (command ~dev:d.bd_dev
+            (name ^ ":" ^ string_of_int d.bd_lfn ^ " 0 "
+             ^ string_of_int track ^ " " ^ string_of_int sector))
+
+let block_read d ~track ~sector b pos =
+  block_check d;
+  if pos < 0 || pos + 256 > Bytes.length b then invalid_arg "C64.Disk.block_read";
+  block_cmd d "u1" track sector;
+  kerr (K.chkin d.bd_lfn);
+  for i = 0 to 255 do
+    let c = K.chrin () in
+    let st = K.readst () in
+    if st land 0x83 <> 0 then (K.clrchn (); raise (Status_error st));
+    Bytes.unsafe_set b (pos + i) (Char.unsafe_chr c)
+  done;
+  K.clrchn ()
+
+let block_write d ~track ~sector b pos =
+  block_check d;
+  if pos < 0 || pos + 256 > Bytes.length b then invalid_arg "C64.Disk.block_write";
+  ignore (command ~dev:d.bd_dev ("b-p:" ^ string_of_int d.bd_lfn ^ " 0"));
+  kerr (K.chkout d.bd_lfn);
+  for i = 0 to 255 do
+    wr (Char.code (Bytes.unsafe_get b (pos + i)))
+  done;
+  K.clrchn ();
+  block_cmd d "u2" track sector
+
 (* ---- memory <-> file ---- *)
 
 let load_at ?dev name page off =

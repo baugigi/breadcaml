@@ -35,6 +35,8 @@ endef
 
 .PHONY: all
 all:
+	$(MAKE) -C src/ocaml
+	$(MAKE) -C src/obytelib
 	$(MAKE) -C src/bcamlc
 	$(MAKE) -C src/bcamlppx
 	$(MAKE) -C src/stdlib
@@ -58,12 +60,18 @@ install: all
 	  echo '# --- MANIFEST ---'; \
 	} > $(UNINST)
 	chmod +x "$(UNINST)"
+	@$(call message,INSTALL: ,OCaml $(OCAMLVER) (host and 6502 compilers))
+	$(MAKE) -C src/ocaml install
+	for d in $(HOST_PREFIX) $(CROSS_DIR); do \
+	  find "$$d" -type f -o -type l | sed 's/^/FILE:/' >> "$(UNINST)"; \
+	  find "$$d" -type d | sed 's/^/DIR:/' >> "$(UNINST)"; \
+	done
 	@$(call message,INSTALL: ,Binaries)
 	$(call inst_and_rec,bin/bcamlc,$(BINDIR),755)
 	$(call inst_and_rec,bin/bcamlppx,$(BINDIR),755)
 	#strip bin/bcaml{c,ppx}
-	ln -fsT $(BINDIR)/bcamlc $(BINDIR)/bcamlopt
-	echo "FILE:$(BINDIR)/bcamlopt" >> "$(UNINST)"
+	ln -fsT $(BINDIR)/bcamlc $(BINDIR)/bcamlnat
+	echo "FILE:$(BINDIR)/bcamlnat" >> "$(UNINST)"
 	@$(call message,INSTALL: ,Assembly routines)
 	$(call inst_and_rec,src/asm/*.asm,$(LIBDIR),755)
 	$(call inst_and_rec,src/c64lib/asm/*.asm,$(LIBDIR),755)
@@ -110,6 +118,8 @@ uninstall:
 
 .PHONY: clean
 clean:
+	$(MAKE) -C src/ocaml $@
+	$(MAKE) -C src/obytelib $@
 	$(MAKE) -C src/bcamlc $@
 	$(MAKE) -C src/bcamlppx $@
 	$(MAKE) -C src/stdlib $@

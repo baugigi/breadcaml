@@ -191,7 +191,7 @@ caml_nonstd_scr_locate
         LDX TMP + 5                     ;X := row
         LDY TMP + 6                     ;Y := column
         CLC                             ;carry clear = set cursor position
-        JSR C64_PLOT
+        +caml_JSR_KRN C64_PLOT
         LDY # 0
         +caml_scr_ret_unit
         RTS
@@ -201,7 +201,7 @@ caml_nonstd_scr_locate
 caml_nonstd_scr_cursor
         ;; cursor_pos () = 256 * row + column
         SEC                             ;carry set = read cursor position
-        JSR C64_PLOT                    ;X := row, Y := column
+        +caml_JSR_KRN C64_PLOT                    ;X := row, Y := column
         TYA
         SEC
         ROL

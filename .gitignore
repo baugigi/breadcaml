@@ -3,3 +3,4 @@ test/testsuite
 etc/uninstall.sh
 etc/Makefile.conf
 
+build/

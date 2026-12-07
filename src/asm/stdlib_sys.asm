@@ -37,6 +37,32 @@ caml_nonstd_mem_peek
         RTS
 }
 
+!ifdef caml_PRIM__caml_nonstd_sys_conf {
+caml_nonstd_sys_conf
+        ;; Sys.conf n returns byte n (0..8) of the configuration of the program:
+        ;; 0,1 heap start (lo, hi), 2,3 heap end + 1, 4,5 stack start,
+        ;; 6,7 stack end + 1, 8: 1 if the Kernal and BASIC ROMs are banked out.
+        LDA ACCU
+        LSR                             ;(untag)
+        TAX
+        LDA @tbl,X
+        STY ACCU + 1
+        ASL
+        ROL ACCU + 1
+        ORA # 1
+        STA ACCU
+        RTS
+@tbl    !byte <((caml_glob_end + 15) AND $FFF0), >((caml_glob_end + 15) AND $FFF0)
+        !byte <caml_heap_end, >caml_heap_end
+        !byte <caml_stack_start, >caml_stack_start
+        !byte <caml_stack_end, >caml_stack_end
+  !ifdef caml_kernal_off {
+        !byte 1
+  } else {
+        !byte 0
+  }
+}
+
 !ifdef caml_PRIM__caml_nonstd_sys_argv {
 caml_nonstd_sys_argv
         ;; Sys.argv (via Sys.get_argv: unit -> string array).

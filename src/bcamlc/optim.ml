@@ -22,7 +22,7 @@
    (bytecode) -O time is fast-sort, -O size is small-sort and cmn-stk2blk.
    The options are processed in order, so that "-O time -O no-direct-call" is
    every optimization of the time set but the direct calls.  The default is
-   -O time for bcamlopt and -O size for bcamlc. *)
+   -O time for bcamlnat and -O size for bcamlc. *)
 
 type flag = {
   name : string;          (* argument of -O (with the "no-" prefix: off) *)

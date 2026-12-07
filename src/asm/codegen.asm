@@ -759,7 +759,7 @@
 !macro  i93     {+i5b}                          ;RAISENOTRACE -> RAISE
 !macro  i94     {+i52}                          ;GETSTRINGCHAR -> GETBYTESCHAR
 
-;; DIRECT CALLS OPTIMIZATION (bcamlopt -O direct-call)
+;; DIRECT CALLS OPTIMIZATION (bcamlnat -O direct-call)
 
 !macro  ia0 .n, .t {                            ;APPLYD n:
         +caml_range 1, .n, 3, "APPLYD n: n"	; direct self-call
@@ -795,7 +795,7 @@
 }
 
 ;; ----------------------------------------------------------------------------
-;; PEEPHOLE FUSIONS (bcamlopt -O fused-instr): see bcamlc/peephole.ml
+;; PEEPHOLE FUSIONS (bcamlnat -O fused-instr): see bcamlc/peephole.ml
 ;; ----------------------------------------------------------------------------
 
 ;; EQI n, NEQI n (opcodes $a4, $a5): ACCU = (ACCU = n) or (ACCU <> n), a boolean

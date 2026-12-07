@@ -279,6 +279,36 @@ val runtime_parameters : unit -> string
     @since 4.03.0 *)
 
 
+(*++ *)
+(** {1 BreadCaml configuration}
+    {i {b BreadCaml Note} Non-standard values describing how the program was
+    built, useful for {!C64.Hw} and other modules.  Addresses are pairs
+    [(page, offset)], like the arguments of [C64.Hw.Mem.peek_at]: an [int] has
+    15 bits, so it cannot hold an address of the upper half of the memory.
+    They come from the options of [bcamlc]/[bcamlopt] ([-mem], [-stack],
+    [-stack-pages], [-stack-hi], [-kernal-off]...). } *)
+
+val heap_start : int * int
+(** First address of the heap, i.e. of the memory after the global data
+    (rounded up to a multiple of 16). *)
+
+val heap_end : int * int
+(** Address following the last byte of the heap (the bottom of the stack,
+    unless the stack has been moved with [-stack-hi]). *)
+
+val stack_start : int * int
+(** Lowest address of the OCaml stack. *)
+
+val stack_end : int * int
+(** Address following the highest byte of the OCaml stack. *)
+
+val kernal_off : bool
+(** [true] if the program was built with [-kernal-off]: the Kernal and BASIC
+    ROMs are banked out while it runs, so [C64.Hw.Mem.peek_view] reads RAM,
+    not ROM, above [$A000]. *)
+(* ++*)
+
+
 (** {1 Signal handling}
     {i {b BreadCaml Note} Unimplemented. }
 *)

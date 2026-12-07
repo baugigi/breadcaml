@@ -1,0 +1,3269 @@
+diff -ruN a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -39,7 +39,7 @@
+ 
+ CAMLC=$(BOOT_OCAMLC) -g -nostdlib -I boot -use-prims runtime/primitives
+ CAMLOPT=$(OCAMLRUN) ./ocamlopt$(EXE) -g -nostdlib -I stdlib -I otherlibs/dynlink
+-ARCHES=amd64 i386 arm arm64 power s390x riscv
++ARCHES=amd64 i386 arm arm64 power s390x riscv 6502
+ INCLUDES=-I utils -I parsing -I typing -I bytecomp -I file_formats \
+         -I lambda -I middle_end -I middle_end/closure \
+         -I middle_end/flambda -I middle_end/flambda/base_types \
+diff -ruN a/asmcomp/6502/CSE.ml b/asmcomp/6502/CSE.ml
+--- a/asmcomp/6502/CSE.ml
++++ b/asmcomp/6502/CSE.ml
+@@ -0,0 +1,58 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++(**************************************************************************)
++(*                                                                        *)
++(*                                 OCaml                                  *)
++(*                                                                        *)
++(*                Nicolas Ojeda Bar <n.oje.bar@gmail.com>                 *)
++(*                                                                        *)
++(*   Copyright 2016 Institut National de Recherche en Informatique et     *)
++(*     en Automatique.                                                    *)
++(*                                                                        *)
++(*   All rights reserved.  This file is distributed under the terms of    *)
++(*   the GNU Lesser General Public License version 2.1, with the          *)
++(*   special exception on linking described in the file LICENSE.          *)
++(*                                                                        *)
++(**************************************************************************)
++
++(*++ *)
++(* CSE for the 6502 *)
++
++open Mach
++open CSEgen
++
++class cse = object (_self)
++
++inherit cse_generic
++
++method! is_cheap_operation op =
++  match op with
++  | Iconst_int n -> n <= 0xFFFFn && n >= -0x8000n
++  | _ -> false
++
++end
++
++let fundecl f =
++  (new cse)#fundecl f
++(* ++*)
+diff -ruN a/asmcomp/6502/arch.ml b/asmcomp/6502/arch.ml
+--- a/asmcomp/6502/arch.ml
++++ b/asmcomp/6502/arch.ml
+@@ -0,0 +1,112 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++
++(*++ *)
++(* OCaml Backend for the MOS 6502 (BreadCaml). Derived from the RISC-V one. Copyright 2026 Institut National de Recherche en Informatique et en Automatique, and BreadCaml contributors. All rights reserved. This file is distributed under the terms of the GNU Lesser General Public License version 2.1, with the special exception on linking described in the file LICENSE. *)
++
++(* Specific operations for the 6502 *)
++
++open Format
++
++(* Machine-specific command-line options *)
++
++let command_line_options = []
++
++(* Specific operations: none for now (candidates: increment/decrement of a
++   zero-page pair, indexed load through (zp),Y, (zp,X) on a register array) *)
++
++type specific_operation =
++  | Inone_yet   (* placeholder, never generated *)
++
++(* Addressing modes: register (a zero-page pair) + displacement; the
++   displacement is placed in Y for (zp),Y, so it must fit in a byte. *)
++
++type addressing_mode =
++  | Iindexed of int                     (* reg + displ *)
++
++let is_immediate n =
++  (* 16-bit immediates (the code is generated as two byte operations) *)
++  (n <= 0xFFFF) && (n >= -0x8000)
++
++(* Sizes, endianness *)
++
++let big_endian = false
++
++let size_addr = 2
++let size_int = size_addr
++let size_float = 6            (* BASIC floating point (5 bytes) + status byte *)
++
++(* A float in the stack: each byte is followed by $01, so that the GC, which
++   scans the stack by 16-bit words, never takes it for a pointer *)
++let size_float_slot = 12
++
++(* Words on the stack: a Val slot or an argument takes 2 bytes; a raw slot
++   (Int/Addr) takes 4, stored as [01 lo][01 hi] so that the GC, that scans
++   the stack by parity, takes the two words as OCaml integers *)
++let size_stack_word = 2
++
++let allow_unaligned_access = true
++
++(* Behavior of division *)
++
++let division_crashes_on_overflow = false
++
++(* Zero page address of each allocatable register (16-bit pair) *)
++
++let zp_pair =
++  [| 0x2F; 0x31; 0x33; 0x35; 0x37; 0x39; 0x3B; 0x3D; 0x3F; 0x41; 0x43; 0x45;
++     0x03; 0x05; 0x08; 0x0A; 0x0E; 0x10;
++     0x13; 0x15; 0x17; 0x19; 0x1B; 0x1D; 0x1F |]
++
++(* Operations on addressing modes *)
++
++let identity_addressing = Iindexed 0
++
++let offset_addressing addr delta =
++  match addr with
++  | Iindexed n -> Iindexed(n + delta)
++
++let num_args_addressing = function
++  | Iindexed _ -> 1
++
++(* Printing operations and addressing modes *)
++
++let print_addressing printreg addr ppf arg =
++  match addr with
++  | Iindexed n ->
++      let idx = if n <> 0 then Printf.sprintf " + %i" n else "" in
++      fprintf ppf "%a%s" printreg arg.(0) idx
++
++let print_specific_operation _printreg (Inone_yet : specific_operation)
++    ppf _arg =
++  fprintf ppf "none_yet"
++
++(* Specific operations that are pure *)
++
++let operation_is_pure (_ : specific_operation) = true
++
++(* Specific operations that can raise *)
++
++let operation_can_raise (_ : specific_operation) = false
++(* ++*)
+diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
+--- a/asmcomp/6502/emit.mlp
++++ b/asmcomp/6502/emit.mlp
+@@ -0,0 +1,1572 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++
++(*++ *)
++(* Backend for the MOS 6502 (BreadCaml): emission of ACME assembly. *)
++
++(* Emission of 6502 assembly code (ACME syntax).
++
++   Conventions
++   - OCaml registers are 16-bit pairs of the zero page (see Arch.zp_pair).
++   - A, X, Y are scratch; ACCU ($FB/$FC) and ACC2 ($BE/$BF) are scratch pairs.
++   - SP ($FD/$FE) is the software stack pointer (grows downwards); the
++     return address is moved from the hardware stack into the frame by the
++     prologue of functions that contain calls.
++   - Spilled values are accessed by (SP),y. *)
++
++open Mach
++open Reg
++open Linear
++
++let out_buf : Buffer.t option ref = ref None
++let pr s = match !out_buf with
++  | Some b -> Buffer.add_string b s
++  | None -> Emitaux.emit_string s
++let ins fmt = Printf.ksprintf (fun s -> pr ("\t" ^ s ^ "\n")) fmt
++
++let unsupported what =
++  Misc.fatal_errorf "Emit (6502): %s is not implemented yet" what
++
++(* Symbols and labels *)
++
++let sym s =
++  let b = Buffer.create (String.length s) in
++  String.iter (fun c ->
++    match c with
++    | 'a'..'z' | 'A'..'Z' | '0'..'9' | '_' -> Buffer.add_char b c
++    | c -> Buffer.add_string b (Printf.sprintf "_x%02X" (Char.code c))) s;
++  Buffer.contents b
++
++let label_counter = ref 0
++let fresh () = incr label_counter; Printf.sprintf ".S%d" !label_counter
++let lbl l = Printf.sprintf ".L%d" l
++let place l = pr (l ^ "\n")
++
++(* Frame *)
++
++let trap_size = 4
++let stack_offset = ref 0     (* bytes pushed by Istackoffset *)
++let frame_size = ref 0       (* locals + saved return address *)
++let ret_ofs = ref 0          (* offset of the saved return address *)
++let has_ret = ref false
++let osize = Sys.getenv_opt "OCAML6502_OSIZE" <> None
++(* the shared prologue/epilogue take the frame size in A *)
++let shared_fr = ref false
++let tailrec_label = ref 0
++let stubs : (unit -> unit) list ref = ref []   (* out-of-line code *)
++let fun_name = ref ""
++
++let ext_pushed = ref 0
++
++(* Layout of the locals of a frame, from the lowest address: the raw slots
++   (Int, Addr: 4 bytes [01 lo 01 hi]), the float slots, the Val slots (2
++   bytes), the return address. The kinds of slots are told by the register
++   allocator (Coloring): a slot holds only Val's or only raw data. *)
++let slot_off : (int, int) Hashtbl.t = Hashtbl.create 16
++
++let layout_slots nfloat =
++  Hashtbl.reset slot_off;
++  let raw = ref [] and vals = ref [] in
++  List.iter (fun r ->
++    match r.loc with
++    | Stack (Local n) when r.typ <> Cmm.Float ->
++        let l = if r.typ = Cmm.Val then vals else raw in
++        if not (List.mem n !l) then l := n :: !l
++    | _ -> ()) (Reg.all_registers ());
++  let raw = List.sort compare !raw and vals = List.sort compare !vals in
++  let o = ref 0 in
++  List.iter (fun n -> Hashtbl.replace slot_off n !o; o := !o + 4) raw;
++  let float_base = !o in
++  o := !o + nfloat * Arch.size_float_slot;
++  List.iter (fun n -> Hashtbl.replace slot_off n !o; o := !o + 2) vals;
++  (float_base, !o)
++
++let float_base = ref 0
++
++let stack_byte_offset loc =
++  match loc.loc with
++  | Stack (Local n) ->
++      if loc.typ = Cmm.Float
++      then !stack_offset + !float_base + n * Arch.size_float_slot
++      else !stack_offset + (try Hashtbl.find slot_off n with Not_found -> 0)
++  | Stack (Incoming n) -> !stack_offset + !frame_size + n
++  | Stack (Outgoing n) -> n + !ext_pushed
++  | Stack (Domainstate _) | Reg _ | Unknown -> assert false
++
++(* The arguments of OCaml calls passed on the stack are always in the Val
++   format ([lo hi 01 01]): the caller may hold an argument in a register of
++   type Int (a tagged integer), but the callee reads it as a Val. *)
++let val_format r =
++  r.typ = Cmm.Val
++  || (r.typ <> Cmm.Float
++      && (match r.loc with Stack (Outgoing _ | Incoming _) -> true | _ -> false))
++
++let size_of r = if r.typ = Cmm.Float then Arch.size_float else Arch.size_int
++
++(* A stack word holds a Val in its first 2 bytes, an Int/Addr in bytes 1 and 3
++   (bytes 0 and 2 = $01): see Arch.size_stack_word *)
++let stack_byte_pos r k =
++  if val_format r then k
++  else if r.typ = Cmm.Float then 2 * k        (* followed by $01 *)
++  else 2 * k + 1
++
++(* Pointer to the stack byte at offset [o] from SP: sets Y (only Y: A, X and
++   the flags are untouched) and returns the indirect operand. Beyond 255 the
++   pointer TMP = SP + 256 * (o / 256) is built. *)
++let yptr o =
++  if o < 256 then (ins "ldy #%d" o; "(SP),y")
++  else begin
++    ins "ldy SP+1";
++    for _ = 1 to o lsr 8 do ins "iny" done;
++    ins "sty TMP+1"; ins "ldy SP"; ins "sty TMP";
++    ins "ldy #%d" (o land 255);
++    "(TMP),y"
++  end
++
++(* Operands *)
++
++type opnd = L of Reg.t | I of int
++
++let zp_of r = Arch.zp_pair.(r)
++
++(* [byte_operand o k] emits what is needed to address byte [k] of [o]
++   (possibly loading Y) and returns the operand text. *)
++let byte_operand o k =
++  match o with
++  | I n ->
++      Printf.sprintf "#%d" ((n asr (8 * k)) land 0xFF)
++  | L r ->
++      match r.loc with
++      | Reg i when r.typ = Cmm.Float ->
++          Printf.sprintf "caml_nfr+%d" (6 * (i - 100) + k)
++      | Reg i -> Printf.sprintf "$%02X" (zp_of i + k)
++      | Stack _ ->
++          yptr (stack_byte_offset r + stack_byte_pos r k)
++      | Unknown -> Misc.fatal_error "Emit (6502): unknown location"
++
++let lda o k = let s = byte_operand o k in ins "lda %s" s
++let sta r k = let s = byte_operand (L r) k in ins "sta %s" s
++let op_ mn o k = let s = byte_operand o k in ins "%s %s" mn s
++
++(* Copy of [n] bytes from [src] to [dst] *)
++let copy src dst =
++  if not (src.loc = dst.loc && src.typ = dst.typ) then begin
++    (match dst.loc, dst.typ with
++     | Stack _, Cmm.Float ->
++         (* each byte followed by $01 *)
++         ins "lda #1";
++         for k = 0 to 5 do
++           let p = yptr (stack_byte_offset dst + 2 * k + 1) in ins "sta %s" p
++         done
++     | Stack _, (Cmm.Int | Cmm.Addr) when val_format dst -> ()
++     | Stack _, (Cmm.Int | Cmm.Addr) ->
++         (* the padding may hold half of a Val: make it odd again *)
++         ins "lda #1";
++         let p = yptr (stack_byte_offset dst) in ins "sta %s" p;
++         let p = yptr (stack_byte_offset dst + 2) in ins "sta %s" p
++     | _ -> ());
++    for k = 0 to size_of dst - 1 do
++      lda (L src) k; sta dst k
++    done
++  end
++
++(* Pair scratch registers *)
++let accu = "$FB"
++let acc2 = "$BE"
++
++(* Load a pair into the zero page pair [zp] (an address) *)
++let load_pair_to zp o =
++  lda o 0; ins "sta %s" zp;
++  lda o 1; ins "sta %s+1" zp
++
++(* A register usable as (zp),y base: the zero page address of the pair, going
++   through ACCU if the value is spilled. *)
++let base_zp ?(scratch = accu) r =
++  match r.loc with
++  | Reg i -> Printf.sprintf "$%02X" (zp_of i)
++  | _ -> load_pair_to scratch (L r); scratch
++
++(* Deallocation of [n] bytes of the stack *)
++let sp_add n =
++  if n > 0 && n < 256 then (ins "lda #%d" n; ins "jsr caml_sp_add")
++  else if n <> 0 then begin
++    let l = fresh () in
++    ins "clc"; ins "lda SP"; ins "adc #%d" (n land 0xFF); ins "sta SP";
++    if n > 255 then begin ins "lda SP+1"; ins "adc #%d" (n lsr 8);
++                          ins "sta SP+1" end
++    else begin ins "bcc %s" l; ins "inc SP+1"; place l end
++  end
++let sp_sub n =
++  if n > 0 && n < 256 then (ins "lda #%d" n; ins "jsr caml_sp_sub")
++  else if n <> 0 then begin
++    let l = fresh () in
++    ins "sec"; ins "lda SP"; ins "sbc #%d" (n land 0xFF); ins "sta SP";
++    if n > 255 then begin ins "lda SP+1"; ins "sbc #%d" (n lsr 8);
++                          ins "sta SP+1"; ins "jsr caml_spmin" end
++    else begin ins "bcs %s" l; ins "dec SP+1"; ins "jsr caml_spmin"; place l end
++  end
++
++(* Tests: emit code that leaves the flags so that [t] (true) / [f] (false)
++   are the branch mnemonics for the condition. *)
++
++let compare_eq a b =
++  match b with
++  | I n when (n asr 8) land 255 = 0 ->
++      (* high byte of the constant is 0: no temporary needed *)
++      lda a 0; (if n land 255 <> 0 then ins "eor #%d" (n land 255));
++      op_ "ora" a 1
++  | I n when n land 255 = 0 ->
++      lda a 1; ins "eor #%d" ((n asr 8) land 255); op_ "ora" a 0
++  | _ ->
++      lda a 0; op_ "eor" b 0; ins "sta $FC";
++      lda a 1; op_ "eor" b 1; ins "ora $FC"
++
++let compare_lt_signed a b =
++  (* flags after: N set iff a < b *)
++  let l = fresh () in
++  ins "sec"; lda a 0; op_ "sbc" b 0; lda a 1; op_ "sbc" b 1;
++  ins "bvc %s" l; ins "eor #$80"; place l
++
++let compare_lt_unsigned a b =
++  (* carry clear iff a < b *)
++  ins "sec"; lda a 0; op_ "sbc" b 0; lda a 1; op_ "sbc" b 1
++
++(* returns (true mnemonic, false mnemonic) after emitting the comparison *)
++let int_compare cmp ~signed a b =
++  let open Cmm in
++  match cmp with
++  | Ceq -> compare_eq a b; ("beq", "bne")
++  | Cne -> compare_eq a b; ("bne", "beq")
++  | Clt | Cge ->
++      if signed then (compare_lt_signed a b;
++                      if cmp = Clt then ("bmi", "bpl") else ("bpl", "bmi"))
++      else (compare_lt_unsigned a b;
++            if cmp = Clt then ("bcc", "bcs") else ("bcs", "bcc"))
++  | Cgt | Cle ->
++      (* a > b  <=>  b < a;   a <= b  <=>  not (b < a) *)
++      if signed then (compare_lt_signed b a;
++                      if cmp = Cgt then ("bmi", "bpl") else ("bpl", "bmi"))
++      else (compare_lt_unsigned b a;
++            if cmp = Cgt then ("bcc", "bcs") else ("bcs", "bcc"))
++
++let int_compare2 c a b =
++  match c with
++  | Isigned cmp -> int_compare cmp ~signed:true a b
++  | Iunsigned cmp -> int_compare cmp ~signed:false a b
++
++
++(* Floating point. A float register is a static cell of 6 bytes (caml_nfr + 6 *
++   number): the 5 bytes of the BASIC format and the flag byte (0 finite, 1
++   +infinity, $FF -infinity, $80 nan), as in the boxed floats. The operations
++   call the runtime primitives (stdlib_floats.asm) through the routines
++   caml_nf_* of native.asm, which do not allocate in the program's heap
++   beyond a temporary block (GC and BASIC ROM switching are handled there). *)
++
++(* BASIC representation of an IEEE double (given by its bits) *)
++let float_bytes bits =
++  let sign = Int64.to_int (Int64.shift_right_logical bits 63) in
++  let e = Int64.to_int (Int64.logand (Int64.shift_right_logical bits 52) 0x7FFL) in
++  let frac = Int64.logand bits 0xFFFFFFFFFFFFFL in
++  let inf s = if s = 0 then [| 0xFF; 0x7F; 0xFF; 0xFF; 0xFF; 0x01 |]
++              else [| 0xFF; 0xFF; 0xFF; 0xFF; 0xFF; 0xFF |] in
++  if e = 0x7FF then
++    (if frac <> 0L then [| 0; 0; 0; 0; 0; 0x80 |] else inf sign)
++  else if e = 0 then [| 0; 0; 0; 0; 0; 0 |]
++  else begin
++    let m = (1 lsl 31) lor Int64.to_int (Int64.shift_right_logical frac 21) in
++    let rest = Int64.to_int (Int64.logand frac 0x1FFFFFL) in
++    let m = if rest >= 0x100000 then m + 1 else m in
++    let ex, m = if m = 1 lsl 32 then (e - 894 + 1, 1 lsl 31) else (e - 894, m) in
++    if ex > 255 then inf sign
++    else if ex < 1 then [| 0; 0; 0; 0; 0; 0 |]
++    else [| ex; ((m lsr 24) land 0x7F) lor (sign lsl 7); (m lsr 16) land 0xFF;
++            (m lsr 8) land 0xFF; m land 0xFF; 0 |]
++  end
++
++(* Address (text) of the cell of a float operand; a stack slot is first copied
++   to the scratch cell [n] (0 or 1) *)
++let fcell r n =
++  match r.loc with
++  | Reg i -> Printf.sprintf "caml_nfr+%d" (6 * (i - 100))
++  | _ ->
++      let off = 24 + 6 * n in
++      for k = 0 to 5 do
++        lda (L r) k; ins "sta caml_nfr+%d" (off + k)
++      done;
++      Printf.sprintf "caml_nfr+%d" off
++
++let set_ptr zp cell =
++  ins "lda #<%s" cell; ins "sta %s" zp; ins "lda #>%s" cell; ins "sta %s+1" zp
++
++(* the result of a routine is in the cell [i]: move it to [res] if it is
++   in the stack *)
++let fresult res =
++  match res.loc with
++  | Reg i -> 6 * (i - 100)
++  | _ -> 24
++
++let ffinish res off =
++  match res.loc with
++  | Reg _ -> ()
++  | _ ->
++      for k = 0 to 5 do
++        ins "lda caml_nfr+%d" (off + k); sta res k
++      done;
++      (* the padding *)
++      ins "lda #1";
++      for k = 0 to 5 do
++        let p = yptr (stack_byte_offset res + 2 * k + 1) in ins "sta %s" p
++      done
++
++let float_binop name i =
++  let a = fcell i.arg.(0) 0 in
++  let b = fcell i.arg.(1) 1 in
++  set_ptr "ACCU" a; set_ptr acc2 b;
++  let off = fresult i.res.(0) in
++  ins "ldx #%d" off; ins "jsr %s" name;
++  ffinish i.res.(0) off
++
++let float_unop name i =
++  set_ptr "ACCU" (fcell i.arg.(0) 0);
++  let off = fresult i.res.(0) in
++  ins "ldx #%d" off; ins "jsr %s" name;
++  ffinish i.res.(0) off
++
++let float_ofint i =
++  (* tag the integer *)
++  lda (L i.arg.(0)) 0; ins "asl"; ins "sta ACCU";
++  lda (L i.arg.(0)) 1; ins "rol"; ins "sta ACCU+1";
++  ins "inc ACCU";
++  let off = fresult i.res.(0) in
++  ins "ldx #%d" off; ins "jsr caml_nf_ofint";
++  ffinish i.res.(0) off
++
++let float_toint i =
++  set_ptr "ACCU" (fcell i.arg.(0) 0);
++  ins "jsr caml_nf_toint";
++  (* untag: arithmetic shift right *)
++  ins "lda ACCU+1"; ins "cmp #$80"; ins "ror ACCU+1"; ins "ror ACCU";
++  ins "lda ACCU"; sta i.res.(0) 0; ins "lda ACCU+1"; sta i.res.(0) 1
++
++(* Comparison: caml_nf_cmp returns .A = 0 equal, 1 greater, $FF less,
++   2 unordered (nan); the condition is true for the codes of the list *)
++let float_test cmp arg =
++  let a = fcell arg.(0) 0 in
++  let b = fcell arg.(1) 1 in
++  set_ptr "ACCU" a; set_ptr acc2 b;
++  ins "jsr caml_nf_cmp";
++  let codes =
++    match cmp with
++    | Cmm.CFeq -> [0] | Cmm.CFneq -> [1; 0xFF; 2]
++    | Cmm.CFlt -> [0xFF] | Cmm.CFnlt -> [0; 1; 2]
++    | Cmm.CFle -> [0xFF; 0] | Cmm.CFnle -> [1; 2]
++    | Cmm.CFgt -> [1] | Cmm.CFngt -> [0xFF; 0; 2]
++    | Cmm.CFge -> [1; 0] | Cmm.CFnge -> [0xFF; 2] in
++  let lt = fresh () and le = fresh () in
++  List.iter (fun c -> ins "cmp #%d" c; ins "beq %s" lt) codes;
++  ins "lda #0"; ins "beq %s" le;
++  place lt; ins "lda #1"; place le;
++  ins "ora #0";
++  ("bne", "beq")
++
++let emit_test tst arg =
++  match tst with
++  | Itruetest -> lda (L arg.(0)) 0; op_ "ora" (L arg.(0)) 1; ("bne", "beq")
++  | Ifalsetest -> lda (L arg.(0)) 0; op_ "ora" (L arg.(0)) 1; ("beq", "bne")
++  | Ioddtest -> lda (L arg.(0)) 0; ins "and #1"; ("bne", "beq")
++  | Ieventest -> lda (L arg.(0)) 0; ins "and #1"; ("beq", "bne")
++  | Iinttest c -> int_compare2 c (L arg.(0)) (L arg.(1))
++  | Iinttest_imm (c, n) -> int_compare2 c (L arg.(0)) (I n)
++  | Ifloattest cmp -> float_test cmp arg
++
++(* Conditional jump to [target]: inverted short branch over a jmp *)
++let jump_if (_t, f) target =
++  let l = fresh () in
++  ins "%s %s" f l; ins "jmp %s" target; place l
++
++(* Shifts by a constant, through ACCU *)
++let shift_const op n res a =
++  if n land 15 = 1 then begin
++    (match op with
++     | Ilsl -> lda (L a) 0; ins "asl"; sta res 0; lda (L a) 1; ins "rol"; sta res 1
++     | Ilsr -> lda (L a) 1; ins "lsr"; sta res 1; lda (L a) 0; ins "ror"; sta res 0
++     | _ -> lda (L a) 1; ins "cmp #$80"; ins "ror"; sta res 1;
++            lda (L a) 0; ins "ror"; sta res 0)
++  end else if n land 15 = 8 && op <> Iasr then begin
++    (* the whole byte moves, without ACCU *)
++    if op = Ilsr then (lda (L a) 1; sta res 0; ins "lda #0"; sta res 1)
++    else (lda (L a) 0; sta res 1; ins "lda #0"; sta res 0)
++  end else begin
++  (* the shifts work in place on the result register when it is a zero page
++     pair (no copy through ACCU) *)
++  let w = (match res.loc with
++           | Reg i when res.typ <> Cmm.Float -> Printf.sprintf "$%02X" (zp_of i)
++           | _ -> accu) in
++  (match a.loc, res.loc with
++   | Reg i, Reg j when w <> accu && i = j && a.typ <> Cmm.Float -> ()
++   | _ -> load_pair_to w (L a));
++  let n = n land 15 in
++  let k =
++    if n >= 8 then begin
++      (* the whole byte moves: one move instead of eight shifts *)
++      (match op with
++       | Ilsr -> ins "lda %s+1" w; ins "sta %s" w;
++                 ins "lda #0"; ins "sta %s+1" w
++       | Iasr -> ins "lda %s+1" w; ins "sta %s" w;
++                 ins "asl"; ins "lda #0"; ins "sbc #0"; ins "eor #$FF";
++                 ins "sta %s+1" w
++       | _ -> ins "lda %s" w; ins "sta %s+1" w;
++              ins "lda #0"; ins "sta %s" w);
++      n - 8
++    end else n in
++  for _ = 1 to k do
++    match op with
++    | Iasr -> ins "lda %s+1" w; ins "cmp #$80"; ins "ror %s+1" w;
++              ins "ror %s" w
++    | Ilsr -> if n >= 8 then ins "lsr %s" w
++              else (ins "lsr %s+1" w; ins "ror %s" w)
++    | _ -> if n >= 8 then ins "asl %s+1" w
++           else (ins "asl %s" w; ins "rol %s+1" w)
++  done;
++  if w = accu then (ins "lda %s" w; sta res 0; ins "lda %s+1" w; sta res 1)
++  end
++
++let arith mn res a b ~carry =
++  if carry = 2 then ins "sec" else if carry = 1 then ins "clc";
++  for k = 0 to 1 do lda a k; op_ mn b k; sta res k done
++
++(* and / or / xor with a constant, byte by byte: a byte that the constant
++   leaves unchanged is not computed (and not even copied when the result is
++   the operand itself), a byte that it fixes is loaded as a constant *)
++let bitwise_imm mn res a n =
++  for k = 0 to 1 do
++    let c = (n asr (8 * k)) land 255 in
++    let same = (match a with L r -> r.loc = res.loc | I _ -> false) in
++    let identity = (mn = "and" && c = 255) || (mn <> "and" && c = 0) in
++    if identity then (if not same then (lda a k; sta res k))
++    else if mn = "and" && c = 0 then (ins "lda #0"; sta res k)
++    else if mn = "ora" && c = 255 then (ins "lda #255"; sta res k)
++    else (lda a k; ins "%s #%d" mn c; sta res k)
++  done
++
++(* ACCU := a op b through a runtime routine (ACCU, ACC2 -> ACCU) *)
++let emit_arith_call routine res a b =
++  lda a 0; ins "sta %s" accu; lda a 1; ins "sta %s+1" accu;
++  lda b 0; ins "sta %s" acc2; lda b 1; ins "sta %s+1" acc2;
++  ins "jsr %s" routine;
++  ins "lda %s" accu; sta res 0; ins "lda %s+1" accu; sta res 1
++
++(* Shift by a variable amount (the count is taken modulo 256 and limited
++   to 16) *)
++let shift_var op res a b =
++  lda a 0; ins "sta %s" accu; lda a 1; ins "sta %s+1" accu;
++  lda b 0; ins "tax";
++  let l = fresh () and l2 = fresh () and l3 = fresh () in
++  ins "cpx #16"; ins "bcc %s" l; ins "ldx #16"; place l;
++  ins "cpx #0"; ins "beq %s" l3;
++  place l2;
++  (match op with
++   | Iasr -> ins "lda %s+1" accu; ins "cmp #$80"; ins "ror %s+1" accu;
++             ins "ror %s" accu
++   | Ilsr -> ins "lsr %s+1" accu; ins "ror %s" accu
++   | _ -> ins "asl %s" accu; ins "rol %s+1" accu);
++  ins "dex"; ins "bne %s" l2; place l3;
++  ins "lda %s" accu; sta res 0; ins "lda %s+1" accu; sta res 1
++
++(* the index (first argument) must be below the bound (unsigned) *)
++let check_bound a b =
++  jump_if (int_compare Cmm.Cge ~signed:false a b) "caml_ml_array_bound_error"
++
++let emit_intop op res a b =
++  match op with
++  | Iadd -> arith "adc" res a b ~carry:1
++  | Isub -> arith "sbc" res a b ~carry:2
++  | Iand -> (match b with I n -> bitwise_imm "and" res a n | _ -> arith "and" res a b ~carry:0)
++  | Ior -> (match b with I n -> bitwise_imm "ora" res a n | _ -> arith "ora" res a b ~carry:0)
++  | Ixor -> (match b with I n -> bitwise_imm "eor" res a n | _ -> arith "eor" res a b ~carry:0)
++  | Icomp c ->
++      let tf = int_compare2 c a b in
++      let l1 = fresh () and l2 = fresh () in
++      ins "%s %s" (snd tf) l1;
++      ins "lda #1"; ins "bne %s" l2;
++      place l1; ins "lda #0"; place l2;
++      sta res 0; ins "lda #0"; sta res 1
++  | Imul -> emit_arith_call "caml_native_mul" res a b
++  | Idiv -> emit_arith_call "caml_native_div" res a b
++  | Imod -> emit_arith_call "caml_native_mod" res a b
++  | Imulh -> unsupported "high part of a product"
++  | Ilsl | Ilsr | Iasr -> shift_var op res a b
++  | Icheckbound -> assert false   (* no result: see check_bound *)
++
++(* (zp),y cannot have a negative displacement (e.g. a header, field -1):
++   use a displaced copy of the base in ACC2 *)
++let neg_base b d =
++  ins "sec"; ins "lda %s" b; ins "sbc #%d" (-d); ins "sta %s" acc2;
++  ins "lda %s+1" b; ins "sbc #0"; ins "sta %s+1" acc2;
++  acc2
++
++(* Negative displacement d of a [size]-byte access (d <= -size): instead of
++   a displaced copy of the base (13 bytes), lower the high byte of the base by
++   one and index with Y = 256 + d; [fin] gives it back afterwards. A copy in
++   a scratch cell (not a register of the program) needs no restore. *)
++let neg_access b d size ~is_scratch ~safe =
++  if d < 0 && d + size <= 0 && (is_scratch || safe) then begin
++    ins "dec %s+1" b;
++    (b, 256 + d, (fun () -> if not is_scratch then ins "inc %s+1" b))
++  end else if d < 0 then (neg_base b d, 0, (fun () -> ()))
++  else (b, d, (fun () -> ()))
++
++let emit_load chunk addr arg res =
++  let Arch.Iindexed d = addr in
++  let b = base_zp arg.(0) in
++  let size0 = (match chunk with
++    | Cmm.Byte_unsigned | Cmm.Byte_signed -> 1
++    | Cmm.Double -> 6 | _ -> 2) in
++  let is_scratch = (b = accu) in
++  let res_is_b = (match res.(0).loc with
++    | Reg i when res.(0).typ <> Cmm.Float -> Printf.sprintf "$%02X" (Arch.zp_pair.(i)) = b | _ -> false) in
++  let b, d, fin =
++    if chunk = Cmm.Double then
++      (if d < 0 then (neg_base b d, 0, (fun () -> ())) else (b, d, (fun () -> ())))
++    else neg_access b d size0 ~is_scratch ~safe:(not res_is_b) in
++  if chunk = Cmm.Double then begin
++    let off = fresult res.(0) in
++    for k = 0 to 5 do
++      ins "ldy #%d" (d + k); ins "lda (%s),y" b; ins "sta caml_nfr+%d" (off + k)
++    done;
++    ffinish res.(0) off
++  end else
++  let size =
++    match chunk with
++    | Cmm.Byte_unsigned | Cmm.Byte_signed -> 1
++    | Cmm.Sixteen_unsigned | Cmm.Sixteen_signed
++    | Cmm.Word_int | Cmm.Word_val -> 2
++    | _ -> unsupported "load of this chunk" in
++  let direct = match res.(0).loc with
++    | Reg i when chunk <> Cmm.Byte_signed -> Some (Arch.zp_pair.(i))
++    | _ -> None in
++  match direct with
++  | Some p ->
++      (* straight into the destination register; if it is the base pointer
++         itself, the low byte goes through the accumulator scratch *)
++      let lo = Printf.sprintf "$%02X" p and hi = Printf.sprintf "$%02X" (p + 1) in
++      let same = (lo = b) in
++      ins "ldy #%d" d; ins "lda (%s),y" b;
++      if same then ins "tax" else ins "sta %s" lo;
++      if size = 2 then (ins "iny"; ins "lda (%s),y" b; ins "sta %s" hi)
++      else (ins "lda #0"; ins "sta %s" hi);
++      if same then ins "stx %s" lo;
++      fin ()
++  | None ->
++  ins "ldy #%d" d; ins "lda (%s),y" b; ins "sta %s" accu;
++  if size = 2 then (ins "iny"; ins "lda (%s),y" b; ins "sta %s+1" accu)
++  else begin
++    ins "lda #0"; ins "sta %s+1" accu;
++    if chunk = Cmm.Byte_signed then begin
++      let l = fresh () in
++      ins "lda %s" accu; ins "bpl %s" l; ins "dec %s+1" accu; place l
++    end
++  end;
++  fin ();
++  ins "lda %s" accu; sta res.(0) 0; ins "lda %s+1" accu; sta res.(0) 1
++
++let emit_store chunk addr arg =
++  let Arch.Iindexed d = addr in
++  if chunk = Cmm.Double then begin
++    let c = fcell arg.(0) 0 in
++    let b = base_zp ~scratch:acc2 arg.(1) in
++    let b, d = if d < 0 then (neg_base b d, 0) else (b, d) in
++    for k = 0 to 5 do
++      ins "lda %s+%d" c k; ins "ldy #%d" (d + k); ins "sta (%s),y" b
++    done
++  end else
++  let size =
++    match chunk with
++    | Cmm.Byte_unsigned | Cmm.Byte_signed -> 1
++    | Cmm.Sixteen_unsigned | Cmm.Sixteen_signed
++    | Cmm.Word_int | Cmm.Word_val -> 2
++    | _ -> unsupported "store of this chunk" in
++  let v, v1 =
++    match arg.(0).loc with
++    | Reg i -> (Printf.sprintf "$%02X" (Arch.zp_pair.(i)),
++                Printf.sprintf "$%02X" (Arch.zp_pair.(i) + 1))
++    | _ -> load_pair_to accu (L arg.(0)); (accu, accu ^ "+1") in
++  let b = base_zp ~scratch:acc2 arg.(1) in
++  let is_scratch = (b = acc2) in
++  (* the value being stored must not be read through the lowered base *)
++  let safe = (v <> b && v <> (b ^ "+1")) in
++  let b, d, fin = neg_access b d size ~is_scratch ~safe in
++  ins "ldy #%d" d; ins "lda %s" v; ins "sta (%s),y" b;
++  if size = 2 then (ins "iny"; ins "lda %s" v1; ins "sta (%s),y" b);
++  fin ()
++
++(* Allocation. caml_alloc_n (runtime, shared): X = size in words including
++   the header; on success C=0 and BLK ($4B) = address of field 0 (the header,
++   written by the compiled code, is at BLK-2); if there is no room C=1 and
++   nothing has changed. The out-of-line stub saves the live registers in the
++   stack (4 bytes each, Val as is, Int in the odd-padded form) so that the GC
++   can see and update them, calls caml_gc (X = words wanted; it collects and
++   raises Out_of_memory if there is still no room) and retries. *)
++let alloc_counter = ref 0
++
++(* The header store that follows an allocation (a constant loaded in a
++   register, then stored at BLK-2): done by caml_alloc_h instead.  Returns
++   the tag if the next two instructions are exactly that and the register of
++   the constant is not used afterwards. *)
++let header_follows i bytes =
++  let words = bytes / Arch.size_addr in
++  match i.next.desc with
++  | Lop (Iconst_int n) when Array.length i.next.res = 1 ->
++      let r1 = i.next.res.(0) in
++      let i3 = i.next.next in
++      (match i3.desc with
++       | Lop (Istore ((Cmm.Word_int | Cmm.Word_val), Arch.Iindexed (-2), _))
++         when Array.length i3.arg = 2 && i3.arg.(0) == r1
++              && i3.arg.(1) == i.res.(0) && r1 != i.res.(0)
++              && not (Reg.Set.mem r1 i3.live)
++              && (let n = Nativeint.to_int n in
++                  (n lsr 8) land 0xFF = words - 1 && (n lsr 16) = 0 && words >= 2) ->
++           Some (Nativeint.to_int n land 0xFF)
++       | _ -> None)
++  | _ -> None
++
++let skip_next = ref 0
++
++let emit_alloc i bytes =
++  let hdr = if Sys.getenv_opt "OCAML6502_NOHDR" = None then header_follows i bytes else None in
++  if hdr <> None then skip_next := 2;
++  incr alloc_counter;
++  let n = !alloc_counter in
++  let retry = Printf.sprintf ".A%d" n and gc = Printf.sprintf ".G%d" n in
++  let ok = fresh () in
++  let words = bytes / Arch.size_addr in
++  if words > 255 then unsupported "allocation larger than 255 words";
++  let res = i.res.(0) in
++  (* regs live across the allocation, other than the result *)
++  let live =
++    Reg.Set.elements (Reg.Set.remove res i.live)
++    |> List.filter (fun r ->
++         r.typ <> Cmm.Float
++         && (match r.loc with Reg _ -> true | _ -> false)) in
++  (* the cells holding a live Val: caml_gcm saves and reloads them *)
++  let mask = ref 0 in
++  List.iter (fun r ->
++    match r.loc with
++    | Reg z when r.typ = Cmm.Val -> mask := !mask lor (1 lsl z)
++    | _ -> ()) live;
++  let m = !mask in
++  begin
++  place retry;
++  (match hdr with
++   | Some tag -> ins "lda #%d" tag; ins "ldx #%d" words; ins "jsr caml_alloc_h"
++   | None -> ins "ldx #%d" words; ins "jsr caml_alloc_n");
++  if osize && Sys.getenv_opt "OCAML6502_NOINLGC" = None then begin
++    (* code size: the collection stub follows the call (a branch less, no
++       jump over it); the retry jumps back *)
++    ins "bcc %s" ok;
++    ins "jsr caml_gcm";
++    ins "!byte %d,%d,%d,%d,%d" words (m land 255) ((m lsr 8) land 255) ((m lsr 16) land 255) ((m lsr 24) land 255);
++    ins "jmp %s" retry;
++    place ok
++  end else begin
++    ins "bcc %s" ok; ins "jmp %s" gc; place ok;
++    stubs := (fun () ->
++      place gc;
++      ins "jsr caml_gcm";
++      ins "!byte %d,%d,%d,%d,%d" words (m land 255) ((m lsr 8) land 255) ((m lsr 16) land 255) ((m lsr 24) land 255);
++      ins "jmp %s" retry) :: !stubs
++  end;
++  ins "lda $4B"; sta res 0; ins "lda $4C"; sta res 1
++  end
++
++let reload_retaddr () =
++  if !has_ret then begin
++    let p = yptr (!ret_ofs + 1) in
++    ins "lda %s" p; ins "pha"; ins "dey"; ins "lda %s" p; ins "pha"
++  end
++
++(* frame pop before a tail call *)
++let tail_leave () =
++  if !shared_fr then begin
++    ins "lda #%d" !frame_size; ins "jsr caml_tleave"
++  end else begin
++    reload_retaddr (); sp_add !frame_size
++  end
++
++(* External call to a runtime primitive (the convention of the bytecode
++   interpreter and of bcamlopt): first argument in ACCU, the others on the
++   stack as 2-byte words, SP[0] = second argument; Y=0 on entry; the result is
++   in ACCU; the caller pops the arguments. *)
++(* The C names of the unboxed floating point externals, and the primitives of
++   the runtime doing the same (they take and return boxed floats: the cells
++   are given as pointers, and the result block is copied to the cell) *)
++let float_prims =
++  [ "sqrt", "caml_sqrt_float"; "exp", "caml_exp_float";
++    "log", "caml_log_float"; "log10", "caml_log10_float";
++    "expm1", "caml_expm1_float"; "log1p", "caml_log1p_float";
++    "sin", "caml_sin_float"; "cos", "caml_cos_float"; "tan", "caml_tan_float";
++    "atan", "caml_atan_float"; "floor", "caml_floor_float";
++    "ceil", "caml_ceil_float"; "pow", "caml_power_float";
++    "caml_sqrt_float", "caml_sqrt_float"; "caml_exp_float", "caml_exp_float";
++    "caml_log_float", "caml_log_float"; "caml_log10_float", "caml_log10_float";
++    "caml_expm1_float", "caml_expm1_float";
++    "caml_log1p_float", "caml_log1p_float"; "caml_sin_float", "caml_sin_float";
++    "caml_cos_float", "caml_cos_float"; "caml_tan_float", "caml_tan_float";
++    "caml_atan_float", "caml_atan_float";
++    "caml_floor_float", "caml_floor_float"; "caml_ceil_float", "caml_ceil_float";
++    "caml_power_float", "caml_power_float";
++    "caml_expm1", "caml_expm1_float"; "caml_log1p", "caml_log1p_float";
++    "caml_copysign", "caml_copysign_float";
++    "caml_copysign_float", "caml_copysign_float" ]
++
++let emit_extcall i func ty_args ty_res =
++  let has_float =
++    List.mem Cmm.XFloat ty_args || Array.exists (fun t -> t = Cmm.Float) ty_res in
++  let func =
++    if has_float then
++      (* functions without a BreadCaml primitive raise Failure at run time *)
++      (try List.assoc func float_prims with Not_found -> "caml_nf_unimpl")
++    else func in
++  if List.exists (fun t -> t <> Cmm.XInt && t <> Cmm.XFloat) ty_args then
++    unsupported "external call with unboxed arguments";
++  if Array.length ty_res > 1 then unsupported "external call with this result";
++  let n = Array.length i.arg in
++  let value k =
++    (* the value to pass for argument [k]: an integer, or the address of the
++       cell of a float *)
++    let r = i.arg.(k) in
++    if r.typ = Cmm.Float then
++      (match r.loc with
++       | Reg j -> Some (Printf.sprintf "caml_nfr+%d" (6 * (j - 100)))
++       | _ -> unsupported "float argument in the stack")
++    else None in
++  let pushed = if n > 1 then 2 * (n - 1) else 0 in
++  if pushed > 0 then begin
++    sp_sub pushed; stack_offset := !stack_offset + pushed;
++    ext_pushed := pushed;
++    for k = 1 to n - 1 do
++      (match value k with
++       | Some c ->
++           ins "lda #<%s" c; ins "ldy #%d" (2 * (k - 1)); ins "sta (SP),y";
++           ins "lda #>%s" c; ins "ldy #%d" (2 * (k - 1) + 1); ins "sta (SP),y"
++       | None ->
++           let r = i.arg.(k) in
++           lda (L r) 0; ins "ldy #%d" (2 * (k - 1)); ins "sta (SP),y";
++           lda (L r) 1; ins "ldy #%d" (2 * (k - 1) + 1); ins "sta (SP),y")
++    done;
++    ext_pushed := 0
++  end;
++  if n > 0 then begin
++    match value 0 with
++    | Some c -> set_ptr "ACCU" c
++    | None ->
++        let r = i.arg.(0) in
++        lda (L r) 0; ins "sta ACCU"; lda (L r) 1; ins "sta ACCU+1"
++  end;
++  ins "ldy #0"; ins "jsr %s" (sym func);
++  if pushed > 0 then begin
++    sp_add pushed; stack_offset := !stack_offset - pushed
++  end;
++  if Array.length i.res = 1 then begin
++    if i.res.(0).typ = Cmm.Float then begin
++      (* the result is a boxed float: copy it to the cell *)
++      let off = fresult i.res.(0) in
++      ins "ldx #%d" off; ins "jsr caml_nf_copy";
++      ffinish i.res.(0) off
++    end else begin
++      ins "lda ACCU"; sta i.res.(0) 0; ins "lda ACCU+1"; sta i.res.(0) 1
++    end
++  end
++
++let emit_instr i =
++  match i.desc with
++  | Lend -> ()
++  | Lprologue when !shared_fr ->
++      ins "lda #%d" !frame_size; ins "jsr caml_enter"
++  | Lprologue ->
++      sp_sub !frame_size;
++      if !has_ret then begin
++        ins "pla"; let p = yptr !ret_ofs in ins "sta %s" p;
++        ins "pla"; ins "iny"; ins "sta %s" p
++      end
++  | Lreloadretaddr -> if not !shared_fr then reload_retaddr ()
++  | Lreturn when !shared_fr ->
++      ins "lda #%d" !frame_size; ins "jmp caml_leave"
++  | Lreturn -> sp_add !frame_size; ins "rts"
++  | Llabel l -> place (lbl l)
++  | Lbranch l -> ins "jmp %s" (lbl l)
++  | Lcondbranch (tst, l) -> jump_if (emit_test tst i.arg) (lbl l)
++  | Lcondbranch3 (l0, l1, l2) ->
++      let a = L i.arg.(0) in
++      let one = I 1 in
++      let br o c = match o with
++        | None -> ()
++        | Some l -> jump_if (int_compare2 (Isigned c) a one) (lbl l) in
++      br l0 Cmm.Clt; br l1 Cmm.Ceq; br l2 Cmm.Cgt
++  | Lswitch labels ->
++      (* index in the first argument: jump through two tables of addresses -1
++         with the RTS trick *)
++      let n = Array.length labels in
++      if n > 256 then unsupported "switch with more than 256 cases";
++      incr alloc_counter;
++      let tl = Printf.sprintf ".TL%d" !alloc_counter
++      and th = Printf.sprintf ".TH%d" !alloc_counter in
++      lda (L i.arg.(0)) 0; ins "tax";
++      ins "lda %s,x" th; ins "pha"; ins "lda %s,x" tl; ins "pha"; ins "rts";
++      place tl;
++      Array.iter (fun l -> ins "!byte <(%s-1)" (lbl l)) labels;
++      place th;
++      Array.iter (fun l -> ins "!byte >(%s-1)" (lbl l)) labels
++  | Lentertrap ->
++      (* the exception arrives in ACCU (caml_RAISE); the compiled code
++         expects it in the first register *)
++      let r0 = Arch.zp_pair.(0) in
++      ins "lda ACCU"; ins "sta $%02X" r0; ins "lda ACCU+1"; ins "sta $%02X" (r0 + 1)
++  | Ladjust_trap_depth { delta_traps } ->
++      stack_offset := !stack_offset + trap_size * delta_traps
++  | Lpushtrap { lbl_handler } ->
++      (* trap frame, as caml_RAISE expects: [handler address (2)][previous
++         TRAPSP (2)] *)
++      sp_sub trap_size; stack_offset := !stack_offset + trap_size;
++      ins "ldy #0"; ins "lda #<%s" (lbl lbl_handler); ins "sta (SP),y";
++      ins "iny"; ins "lda #>%s" (lbl lbl_handler); ins "sta (SP),y";
++      ins "iny"; ins "lda TRAPSP"; ins "sta (SP),y";
++      ins "iny"; ins "lda TRAPSP+1"; ins "sta (SP),y";
++      ins "lda SP"; ins "sta TRAPSP"; ins "lda SP+1"; ins "sta TRAPSP+1"
++  | Lpoptrap ->
++      ins "ldy #2"; ins "lda (SP),y"; ins "sta TRAPSP";
++      ins "iny"; ins "lda (SP),y"; ins "sta TRAPSP+1";
++      sp_add trap_size; stack_offset := !stack_offset - trap_size
++  | Lraise _ ->
++      let r0 = Arch.zp_pair.(0) in
++      ins "lda $%02X" r0; ins "sta ACCU"; ins "lda $%02X" (r0 + 1);
++      ins "sta ACCU+1"; ins "jmp caml_RAISE"
++  | Lop op ->
++      match op with
++      | Imove | Ispill | Ireload -> copy i.arg.(0) i.res.(0)
++      | Iconst_int n ->
++          let n = Nativeint.to_int n in
++          lda (I n) 0; sta i.res.(0) 0; lda (I n) 1; sta i.res.(0) 1
++      | Iconst_symbol s ->
++          ins "lda #<%s" (sym s); sta i.res.(0) 0;
++          ins "lda #>%s" (sym s); sta i.res.(0) 1
++      | Iconst_float bits ->
++          let b = float_bytes bits in
++          let off = fresult i.res.(0) in
++          Array.iteri (fun k v -> ins "lda #%d" v; ins "sta caml_nfr+%d" (off + k)) b;
++          ffinish i.res.(0) off
++      | Icall_imm { func } -> ins "jsr %s" (sym func)
++      | Icall_ind ->
++          load_pair_to accu (L i.arg.(0)); ins "jsr caml_icall"
++      | Itailcall_imm { func } ->
++          if func = !fun_name then ins "jmp %s" (lbl !tailrec_label)
++          else begin
++            (* a tail call gives the return address back to the callee *)
++            tail_leave ();
++            ins "jmp %s" (sym func)
++          end
++      | Itailcall_ind ->
++          load_pair_to accu (L i.arg.(0));
++          tail_leave ();
++          ins "jmp (%s)" accu
++      | Iextcall { func; ty_args; ty_res; _ } -> emit_extcall i func ty_args ty_res
++      | Istackoffset n ->
++          if n >= 0 then sp_sub n else sp_add (- n);
++          stack_offset := !stack_offset + n
++      | Iload (chunk, addr, _) -> emit_load chunk addr i.arg i.res
++      | Istore (chunk, addr, _) -> emit_store chunk addr i.arg
++      | Ialloc { bytes; _ } -> emit_alloc i bytes
++      | Iintop Icheckbound -> check_bound (L i.arg.(1)) (L i.arg.(0))
++      | Iintop_imm (Icheckbound, n) -> check_bound (I n) (L i.arg.(0))
++      | Iintop op -> emit_intop op i.res.(0) (L i.arg.(0)) (L i.arg.(1))
++      | Iintop_imm ((Ilsl | Ilsr | Iasr) as op, n) ->
++          shift_const op n i.res.(0) i.arg.(0)
++      | Iintop_imm (op, n) -> emit_intop op i.res.(0) (L i.arg.(0)) (I n)
++      | Ipoll { return_label } ->
++          (* no signals: only the jump back that the poll replaces *)
++          (match return_label with Some l -> ins "jmp %s" (lbl l) | None -> ())
++      | Iopaque -> copy i.arg.(0) i.res.(0)
++      | Ifloatofint -> float_ofint i
++      | Iintoffloat -> float_toint i
++      | Iabsf -> float_unop "caml_nf_abs" i
++      | Inegf -> float_unop "caml_nf_neg" i
++      | Iaddf -> float_binop "caml_nf_add" i
++      | Isubf -> float_binop "caml_nf_sub" i
++      | Imulf -> float_binop "caml_nf_mul" i
++      | Idivf -> float_binop "caml_nf_div" i
++      | Ispecific Arch.Inone_yet -> ()
++
++let rec emit_all i =
++  if i.desc <> Lend then begin
++    emit_instr i;
++    let k = !skip_next in
++    skip_next := 0;
++    let rec adv i k = if k = 0 then i.next else adv i.next (k - 1) in
++    emit_all (adv i k)
++  end
++
++(* ---------------------------------------------------------------------- *)
++(* Final optimisation of the code of a function (peephole on the text).
++   The text of each function is accumulated in [out_buf] and rewritten here
++   before it is written out.  All the passes work on straight-line code and
++   forget everything at labels, calls and data.                             *)
++
++module Peep = struct
++  type ins = { op : string; arg : string }   (* op = "" : not an instruction *)
++
++  let stats = Hashtbl.create 16
++  let count k = Hashtbl.replace stats k (1 + try Hashtbl.find stats k with Not_found -> 0)
++
++  let parse l =
++    let n = String.length l in
++    if n > 1 && l.[0] = '\t' && l.[1] <> '!' then begin
++      let s = String.sub l 1 (n - 1) in
++      match String.index_opt s ' ' with
++      | None -> { op = s; arg = "" }
++      | Some k -> { op = String.sub s 0 k;
++                    arg = String.sub s (k + 1) (String.length s - k - 1) }
++    end else { op = ""; arg = l }
++
++  let print i =
++    if i.op = "" then i.arg
++    else if i.arg = "" then "\t" ^ i.op else "\t" ^ i.op ^ " " ^ i.arg
++
++  let is_imm a = String.length a > 0 && a.[0] = '#'
++  let is_cell a =
++    a <> "" && a.[0] <> '#' && a.[0] <> '(' && a.[0] <> '.'
++    && not (String.contains a ',')
++  let imm_val a =
++    if is_imm a then int_of_string_opt (String.sub a 1 (String.length a - 1))
++    else None
++
++  (* "$FB+1" -> "$FC" *)
++  let norm a =
++    let n = String.length a in
++    if a = "ACCU" then "$FB" else if a = "ACCU+1" then "$FC"
++    else if a = "SP" then "$FD" else if a = "SP+1" then "$FE"
++    else if n >= 3 && a.[0] = '$' then begin
++      let hex, add =
++        match String.index_opt a '+' with
++        | None -> String.sub a 1 (n - 1), 0
++        | Some k -> String.sub a 1 (k - 1),
++                    (try int_of_string (String.sub a (k + 1) (n - k - 1))
++                     with _ -> 0) in
++      (try Printf.sprintf "$%02X" (int_of_string ("0x" ^ hex) + add)
++       with _ -> a)
++    end else a
++
++  (* a cell of the zero page ($xx) *)
++  let is_zp a = String.length a = 3 && a.[0] = '$'
++
++  (* pointer cell of an indirect operand "($BE),y" *)
++  let pointer a =
++    let n = String.length a in
++    if n > 4 && a.[0] = '(' then
++      match String.index_opt a ')' with
++      | Some k -> Some (norm (String.sub a 1 (k - 1)))
++      | None -> None
++    else None
++
++  let next_cell c = norm (c ^ "+1")
++
++  let cond_branch = function
++    | "bne" | "beq" | "bcc" | "bcs" | "bpl" | "bmi" | "bvc" | "bvs" -> true
++    | _ -> false
++
++  (* mnemonics that neither read the flags N/Z nor depend on A *)
++  let flag_safe = function
++    | "lda" | "ldx" | "ldy" | "sta" | "stx" | "sty" | "clc" | "sec" | "jsr"
++    | "jmp" | "rts" | "tax" | "tay" | "pha" | "iny" | "dey" | "txa" -> true
++    | _ -> false
++
++  let a_writes op arg = match op with
++    | "lda" | "pla" | "txa" | "tya" | "adc" | "sbc" | "and" | "ora" | "eor" -> true
++    | "asl" | "lsr" | "rol" | "ror" -> arg = ""
++    | _ -> false
++  let a_reads op arg = match op with
++    | "sta" | "tax" | "tay" | "pha" | "cmp" | "bit" | "adc" | "sbc" | "and"
++    | "ora" | "eor" -> true
++    | "asl" | "lsr" | "rol" | "ror" -> arg = ""
++    | _ -> false
++  let nz_reads op =
++    (op = "bne" || op = "beq" || op = "bmi" || op = "bpl") || op = "php"
++  let nz_writes = function
++    | "lda" | "ldx" | "ldy" | "adc" | "sbc" | "and" | "ora" | "eor" | "cmp"
++    | "cpx" | "cpy" | "inc" | "dec" | "inx" | "iny" | "dex" | "dey" | "asl"
++    | "lsr" | "rol" | "ror" | "tax" | "tay" | "txa" | "tya" | "pla" | "bit" -> true
++    | _ -> false
++  let c_reads = function
++    | "adc" | "sbc" | "rol" | "ror" | "bcc" | "bcs" -> true | _ -> false
++  let c_writes = function
++    | "clc" | "sec" | "adc" | "sbc" | "cmp" | "cpx" | "cpy" | "asl" | "lsr"
++    | "rol" | "ror" -> true
++    | _ -> false
++
++  let known_ops = [ "lda"; "ldx"; "ldy"; "sta"; "stx"; "sty"; "adc"; "sbc";
++    "and"; "ora"; "eor"; "cmp"; "cpx"; "cpy"; "bit"; "inc"; "dec"; "asl";
++    "lsr"; "rol"; "ror"; "inx"; "iny"; "dex"; "dey"; "tax"; "tay"; "txa";
++    "tya"; "pha"; "pla"; "php"; "plp"; "clc"; "sec"; "clv"; "nop";
++    "bne"; "beq"; "bcc"; "bcs"; "bpl"; "bmi"; "bvc"; "bvs"; "jmp"; "jsr"; "rts" ]
++
++  (* Forward pass: value numbering of A and of the cells (redundant loads
++     and stores), constants (folding of adc/sbc #k on a known A with a known
++     carry), redundant ldy, ldy -> iny/dey. *)
++  let forward code =
++    let n = Array.length code in
++    let out = ref [] in
++    let vn : (string, int) Hashtbl.t = Hashtbl.create 32 in
++    let cv : (int, int) Hashtbl.t = Hashtbl.create 32 in   (* value -> const *)
++    let small : (int, unit) Hashtbl.t = Hashtbl.create 32 in   (* values < $80 *)
++    let cnt = ref 0 in
++    let fresh () = incr cnt; !cnt in
++    let a = ref 0 and y = ref None in
++    let carry = ref None and hw = ref true in
++    (* the link step (tools/bcamlshake) recognises the address loads of the
++       module blocks followed by ldy #N: leave those alone *)
++    let sym_age = ref 100 in
++    let yprot = ref false in
++    let reset () =
++      yprot := false;
++      Hashtbl.reset vn; a := fresh (); y := None; carry := None; hw := true in
++    reset ();
++    let valof c =
++      try Hashtbl.find vn c with Not_found ->
++        let v = fresh () in Hashtbl.replace vn c v; v in
++    let imm_id arg =
++      let v = valof ("imm" ^ arg) in
++      (match imm_val arg with Some k -> Hashtbl.replace cv v (k land 255) | None -> ());
++      v in
++    let const_imm k = imm_id (Printf.sprintf "#%d" k) in
++    let safe_next i = i + 1 < n && flag_safe code.(i + 1).op in
++    (* the next instruction does not look at N/Z: an operation that leaves A
++       unchanged (and/ora/eor with a neutral operand) may be dropped *)
++    let nz_free_next i =
++      i + 1 < n && List.mem code.(i + 1).op known_ops
++      && not (nz_reads code.(i + 1).op) in
++    let emit c = out := c :: !out in
++    let ensure_hw () =
++      (match !carry with
++       | Some c when not !hw ->
++           emit { op = (if c = 1 then "sec" else "clc"); arg = "" }
++       | _ -> ());
++      hw := true in
++    for i = 0 to n - 1 do
++      let c = code.(i) in
++      let op = c.op and arg = c.arg in
++      incr sym_age;
++      if op = "lda" && String.length arg > 5 && String.sub arg 0 5 = "#<cam" then
++        sym_age := 0;
++      if op = "" then (ensure_hw (); reset (); emit c)
++      else if not (List.mem op known_ops) then (ensure_hw (); reset (); emit c)
++      else begin
++        let fold_next_ok = i + 1 < n && code.(i + 1).op <> "bvc"
++                           && code.(i + 1).op <> "bvs" in
++        match op with
++        | "lda" ->
++            if is_imm arg || is_cell arg then begin
++              let v = if is_imm arg then imm_id arg else valof (norm arg) in
++              if !a = v && safe_next i then count "redundant lda"
++              else (a := v; emit c)
++            end else (a := fresh (); emit c)
++        | "sta" ->
++            if is_cell arg then begin
++              let k = norm arg in
++              if valof k = !a then count "redundant sta"
++              else (Hashtbl.replace vn k !a; emit c)
++            end else emit c
++        | "stx" | "sty" ->
++            if is_cell arg then Hashtbl.replace vn (norm arg) (fresh ());
++            emit c
++        | "clc" -> carry := Some 0; hw := true; emit c
++        | "sec" -> carry := Some 1; hw := true; emit c
++        | ("adc" | "sbc") when is_imm arg && fold_next_ok
++                               && !carry <> None
++                               && imm_val arg <> None
++                               && Hashtbl.mem cv !a ->
++            let k = (match imm_val arg with Some k -> k land 255 | None -> 0) in
++            let x = Hashtbl.find cv !a in
++            let c0 = (match !carry with Some c -> c | None -> 0) in
++            let r, c1 =
++              if op = "adc" then (let t = x + k + c0 in (t land 255, t lsr 8))
++              else (let t = x - k - (1 - c0) in (t land 255, if t >= 0 then 1 else 0)) in
++            count "constant folded";
++            carry := Some c1; hw := false;
++            a := const_imm r;
++            emit { op = "lda"; arg = Printf.sprintf "#%d" r }
++        | "adc" | "sbc" ->
++            ensure_hw (); carry := None; a := fresh (); emit c
++        | ("and" | "ora" | "eor")
++          when is_imm arg && imm_val arg <> None && nz_free_next i
++               && (let k = (match imm_val arg with Some k -> k land 255 | None -> 0) in
++                   (op = "and" && k = 255) || (op <> "and" && k = 0)) ->
++            count "identity bit op"
++        | ("and" | "ora" | "eor")
++          when is_imm arg && imm_val arg <> None && safe_next i
++               && Hashtbl.mem cv !a ->
++            let k = (match imm_val arg with Some k -> k land 255 | None -> 0) in
++            let x = Hashtbl.find cv !a in
++            let r = if op = "and" then x land k
++                    else if op = "ora" then x lor k else x lxor k in
++            count "constant folded";
++            a := const_imm r;
++            emit { op = "lda"; arg = Printf.sprintf "#%d" r }
++        | "cmp" when arg = "#$80" && i + 1 < n && code.(i + 1).op = "ror"
++                     && code.(i + 1).arg = ""
++                     && (Hashtbl.mem small !a
++                         || (match Hashtbl.find_opt cv !a with
++                             | Some k -> k < 128 | None -> false)) ->
++            (* A < $80: the comparison leaves the carry clear *)
++            count "cmp #$80 on a small value";
++            carry := Some 0; hw := true; emit { op = "clc"; arg = "" }
++        | "and" | "ora" | "eor" | "txa" | "tya" | "pla" ->
++            a := fresh ();
++            if op = "and" then
++              (match imm_val arg with
++               | Some k when k land 255 < 128 -> Hashtbl.replace small !a ()
++               | _ -> ());
++            emit c
++        | "cmp" | "cpx" | "cpy" -> carry := None; emit c
++        | "ldy" when !sym_age < 10 ->
++            (* the link step may delete the store that follows: the next ldy
++               must then be written out in full *)
++            yprot := true;
++            y := imm_val arg; emit c
++        | "ldy" when !yprot ->
++            yprot := false;
++            y := imm_val arg; emit c
++        | "ldy" ->
++            (match !y, imm_val arg with
++             | Some m, Some k when m = k && safe_next i -> count "redundant ldy"
++             | Some m, Some k when k = m + 1 ->
++                 count "ldy -> iny"; y := Some k; emit { op = "iny"; arg = "" }
++             | Some m, Some k when k = m - 1 && k >= 0 ->
++                 count "ldy -> dey"; y := Some k; emit { op = "dey"; arg = "" }
++             | _, Some k -> y := Some k; emit c
++             | _, None -> y := None; emit c)
++        | "iny" -> (match !y with Some v -> y := Some ((v + 1) land 255)
++                                 | None -> ()); emit c
++        | "dey" -> (match !y with Some v -> y := Some ((v + 255) land 255)
++                                 | None -> ()); emit c
++        | "tay" -> y := None; emit c
++        | "inc" | "dec" ->
++            if is_cell arg then Hashtbl.replace vn (norm arg) (fresh ());
++            emit c
++        | "asl" | "lsr" | "rol" | "ror" ->
++            if op = "rol" || op = "ror" then ensure_hw ();
++            carry := None;
++            if arg = "" then a := fresh ()
++            else if is_cell arg then Hashtbl.replace vn (norm arg) (fresh ());
++            emit c
++        | "bcc" | "bcs" -> ensure_hw (); emit c
++        | "jsr" -> ensure_hw (); emit c; reset ()
++        | "jmp" | "rts" -> ensure_hw (); emit c; reset ()
++        | _ -> emit c
++      end
++    done;
++    ensure_hw ();
++    Array.of_list (List.rev !out)
++
++  (* Backward pass: stores that are overwritten before being read (in the
++     zero page, within straight-line code), loads whose value and flags are
++     not used, clc/sec whose carry is not used. *)
++  let backward code =
++    let n = Array.length code in
++    let keep = Array.make n true in
++    let dead : (string, unit) Hashtbl.t = Hashtbl.create 16 in
++    let alive_a = ref true and alive_nz = ref true and alive_c = ref true in
++    let barrier () =
++      Hashtbl.reset dead; alive_a := true; alive_nz := true; alive_c := true in
++    for i = n - 1 downto 0 do
++      let c = code.(i) in
++      let op = c.op and arg = c.arg in
++      if op = "" || not (List.mem op known_ops) then barrier ()
++      else begin
++        let dead_store =
++          op = "sta" && is_cell arg && is_zp (norm arg)
++          && Hashtbl.mem dead (norm arg) in
++        let dead_load =
++          op = "lda" && (is_imm arg || is_cell arg)
++          && not !alive_a && not !alive_nz in
++        let dead_carry = (op = "clc" || op = "sec") && not !alive_c in
++        if dead_store then (keep.(i) <- false; count "dead sta")
++        else if dead_load then (keep.(i) <- false; count "dead lda")
++        else if dead_carry then (keep.(i) <- false; count "dead clc/sec")
++        else begin
++          (* cells *)
++          (match op with
++           | "jsr" | "jmp" | "rts" -> barrier ()
++           | _ when cond_branch op -> barrier ()
++           | "sta" | "stx" | "sty" when is_cell arg ->
++               if is_zp (norm arg) then Hashtbl.replace dead (norm arg) ()
++           | _ ->
++               (match pointer arg with
++                | Some p -> Hashtbl.remove dead p; Hashtbl.remove dead (next_cell p)
++                | None -> ());
++               if is_cell arg then Hashtbl.remove dead (norm arg));
++          (* A, N/Z, C *)
++          if op = "rts" then (alive_a := false; alive_nz := false; alive_c := false)
++          else if op = "jsr" || op = "jmp" || cond_branch op then begin
++            alive_a := true; alive_nz := true; alive_c := true
++          end else begin
++            if nz_writes op then alive_nz := false;
++            if nz_reads op then alive_nz := true;
++            if c_writes op then alive_c := false;
++            if c_reads op then alive_c := true;
++            if a_writes op arg then alive_a := false;
++            if a_reads op arg then alive_a := true
++          end
++        end
++      end
++    done;
++    let out = ref [] in
++    for i = n - 1 downto 0 do if keep.(i) then out := code.(i) :: !out done;
++    Array.of_list !out
++
++  (* address of a symbol plus a constant: the assembler can do the sum
++       lda #<S; sta Z; lda #>S; sta Z+1; sec; lda Z; sbc #k; sta Z;
++       lda Z+1; sbc #0; sta Z+1
++     becomes lda #<(S-k) ... *)
++  let symfold code =
++    let n = Array.length code in
++    let out = ref [] in
++    let i = ref 0 in
++    let g k = if !i + k < n then code.(!i + k) else { op = "?"; arg = "" } in
++    let pre p a = String.length a > 2 && String.sub a 0 2 = p in
++    while !i < n do
++      let l0 = g 0 and l1 = g 1 and l2 = g 2 and l3 = g 3 and l4 = g 4
++      and l5 = g 5 and l6 = g 6 and l7 = g 7 and l8 = g 8 and l9 = g 9
++      and l10 = g 10 and l11 = g 11 in
++      let sym = if pre "#<" l0.arg then String.sub l0.arg 2 (String.length l0.arg - 2) else "" in
++      let z = norm l1.arg in
++      let ok =
++        l0.op = "lda" && sym <> "" && not (String.contains sym ' ')
++        && l1.op = "sta" && is_zp z
++        && l2.op = "lda" && l2.arg = "#>" ^ sym
++        && l3.op = "sta" && norm l3.arg = next_cell z
++        && (l4.op = "sec" && l6.op = "sbc" || l4.op = "clc" && l6.op = "adc")
++        && l5.op = "lda" && norm l5.arg = z
++        && is_imm l6.arg && imm_val l6.arg <> None
++        && l7.op = "sta" && norm l7.arg = z
++        && l8.op = "lda" && norm l8.arg = next_cell z
++        && l9.op = l6.op
++        && (l9.arg = "#0" || (l9.op = "adc" && l9.arg = "#255"))
++        && l10.op = "sta" && norm l10.arg = next_cell z
++        && flag_safe l11.op in
++      if ok then begin
++        let k = (match imm_val l6.arg with Some k -> k land 255 | None -> 0) in
++        let d = if l6.op = "sbc" then - k else if l9.arg = "#255" then k - 256 else k in
++        let e = if d >= 0 then Printf.sprintf "(%s+%d)" sym d
++                else Printf.sprintf "(%s-%d)" sym (- d) in
++        count "symbol + constant folded";
++        out := l3 :: { l2 with arg = "#>" ^ e } :: l1
++               :: { l0 with arg = "#<" ^ e } :: !out;
++        i := !i + 11
++      end else (out := code.(!i) :: !out; incr i)
++    done;
++    Array.of_list (List.rev !out)
++
++  let plabel = ref 0
++
++  (* 16-bit add/subtract of a constant to a cell that stays in the same cell:
++       clc; lda Z; adc #k; sta Z; lda Z+1; adc #0; sta Z+1
++     becomes a conditional increment of the high byte *)
++  let arith16 code =
++    let n = Array.length code in
++    let out = ref [] in
++    let i = ref 0 in
++    let g k = if !i + k < n then code.(!i + k) else { op = "?"; arg = "" } in
++    while !i < n do
++      let l0 = g 0 and l1 = g 1 and l2 = g 2 and l3 = g 3 and l4 = g 4
++      and l5 = g 5 and l6 = g 6 in
++      let ok =
++        (l0.op = "lda" && is_cell l0.arg && is_zp (norm l0.arg)
++         && (l1.op = "adc" || l1.op = "sbc") && is_imm l1.arg
++         && l2.op = "sta" && norm l2.arg = norm l0.arg
++         && l3.op = "lda" && norm l3.arg = next_cell (norm l0.arg)
++         && l4.op = l1.op
++         && ((l4.arg = "#0") || (l1.op = "adc" && l4.arg = "#255"))
++         && l5.op = "sta" && norm l5.arg = norm l3.arg
++         && (!i + 6 >= n || flag_safe l6.op || l6.op = "") ) in
++      if ok then begin
++        incr plabel;
++        let lab = Printf.sprintf ".P%d" !plabel in
++        let add_pos = l1.op = "adc" && l4.arg = "#0" in
++        let sub_neg = l1.op = "adc" && l4.arg = "#255" in
++        let sub_pos = l1.op = "sbc" in
++        (* carry out of the low byte: add: C=1 -> hi+1;  adc #255: C=0 -> hi-1;
++           sbc: C=0 (borrow) -> hi-1 *)
++        count "16-bit inc/dec on the cell";
++        out := l2 :: l1 :: l0 :: !out;
++        if add_pos then
++          out := { op = "inc"; arg = l5.arg } :: { op = "bcc"; arg = lab } :: !out
++        else if sub_neg || sub_pos then
++          out := { op = "dec"; arg = l5.arg } :: { op = "bcs"; arg = lab } :: !out;
++        out := { op = ""; arg = lab } :: !out;
++        i := !i + 6
++      end else (out := code.(!i) :: !out; incr i)
++    done;
++    Array.of_list (List.rev !out)
++
++  (* In-place increment/decrement by 1 of a 16-bit cell (output of arith16):
++       clc; lda Z; adc #1; sta Z; bcc L; inc Z+1; L:   (11 bytes)
++     becomes  inc Z; bne L; inc Z+1; L:               (6 bytes), and
++       sec; lda Z; sbc #1; sta Z; bcs L; dec Z+1; L:  (11 bytes)
++     becomes  lda Z; bne L; dec Z+1; L: dec Z         (8 bytes).
++     The label must be reached only by that branch. *)
++  let incdec16 code =
++    let n = Array.length code in
++    let refs = Hashtbl.create 64 in
++    Array.iter (fun c ->
++      if c.op <> "" && c.arg <> "" then
++        Hashtbl.replace refs c.arg (1 + try Hashtbl.find refs c.arg with Not_found -> 0))
++      code;
++    let out = ref [] in
++    let i = ref 0 in
++    let g k = if !i + k < n then code.(!i + k) else { op = "?"; arg = "" } in
++    while !i < n do
++      let l0 = g 0 and l1 = g 1 and l2 = g 2 and l3 = g 3 and l4 = g 4
++      and l5 = g 5 and l6 = g 6 in
++      let z = norm l1.arg in
++      let common =
++        l1.op = "lda" && is_zp z && l3.op = "sta" && norm l3.arg = z
++        && norm l5.arg = next_cell z && l6.op = "" && l6.arg = l4.arg
++        && (try Hashtbl.find refs l4.arg = 1 with Not_found -> false) in
++      let is_inc = common && l0.op = "clc" && l2.op = "adc" && l2.arg = "#1"
++                   && l4.op = "bcc" && l5.op = "inc" in
++      let is_dec = common && l4.op = "bcs" && l5.op = "dec"
++                   && ((l0.op = "sec" && l2.op = "sbc" && l2.arg = "#1")
++                       || (l0.op = "clc" && l2.op = "adc" && l2.arg = "#255")) in
++      if is_inc then begin
++        count "16-bit inc in place";
++        out := l6 :: l5 :: { op = "bne"; arg = l4.arg } :: { op = "inc"; arg = l1.arg } :: !out;
++        i := !i + 7
++      end else if is_dec then begin
++        count "16-bit dec in place";
++        out := { op = "dec"; arg = l1.arg } :: l6 :: l5
++               :: { op = "bne"; arg = l4.arg } :: l1 :: !out;
++        i := !i + 7
++      end else (out := code.(!i) :: !out; incr i)
++    done;
++    Array.of_list (List.rev !out)
++
++  (* stx Z; lda Z  ->  stx Z; txa   (same for y): one byte less *)
++  let xfer code =
++    let n = Array.length code in
++    let out = ref [] in
++    for i = 0 to n - 1 do
++      let c = code.(i) in
++      if i > 0 && c.op = "lda" && c.arg <> "" && c.arg.[0] <> '#'
++         && not (String.contains c.arg ',') && not (String.contains c.arg '(')
++         && (let p = code.(i - 1) in (p.op = "stx" || p.op = "sty") && p.arg = c.arg)
++      then begin
++        count "stx/sty + lda -> txa/tya";
++        out := { op = (if code.(i - 1).op = "stx" then "txa" else "tya"); arg = "" } :: !out
++      end else out := c :: !out
++    done;
++    Array.of_list (List.rev !out)
++
++  (* Control flow: unreachable code after jmp/rts, jmp to the next label,
++     jsr + rts -> jmp *)
++  let flow code =
++    let out = ref [] in
++    let dead = ref false in
++    let n = Array.length code in
++    let i = ref 0 in
++    while !i < n do
++      let c = code.(!i) in
++      if c.op = "" then (dead := false; out := c :: !out)
++      else if !dead then count "unreachable"
++      else begin
++        (match c.op with
++         | "jmp" when !i + 1 < n && code.(!i + 1).op = "" && code.(!i + 1).arg = c.arg ->
++             count "jmp to next"
++         | "jsr" when !i + 1 < n && code.(!i + 1).op = "rts" ->
++             count "jsr+rts -> jmp";
++             out := { op = "jmp"; arg = c.arg } :: !out; dead := true; incr i
++         | "jmp" | "rts" -> out := c :: !out; dead := true
++         | _ -> out := c :: !out)
++      end;
++      incr i
++    done;
++    Array.of_list (List.rev !out)
++
++  (* Branch inversion:  bXX .S; jmp .L; .S  ->  bYY .L  (the link step turns
++     back into the long form the branches that turn out to be too far) *)
++  let invert_branch = function
++    | "bne" -> "beq" | "beq" -> "bne" | "bcc" -> "bcs" | "bcs" -> "bcc"
++    | "bpl" -> "bmi" | "bmi" -> "bpl" | "bvc" -> "bvs" | "bvs" -> "bvc"
++    | o -> o
++
++  let invert code =
++    let n = Array.length code in
++    let refs = Hashtbl.create 64 in
++    Array.iter (fun c ->
++      if c.op <> "" && c.arg <> "" then
++        Hashtbl.replace refs c.arg (1 + try Hashtbl.find refs c.arg with Not_found -> 0))
++      code;
++    let out = ref [] in
++    let i = ref 0 in
++    while !i < n do
++      let c = code.(!i) in
++      if cond_branch c.op && !i + 2 < n
++         && code.(!i + 1).op = "jmp" && code.(!i + 2).op = ""
++         && code.(!i + 2).arg = c.arg
++         && String.length c.arg > 2 && String.sub c.arg 0 2 = ".S"
++         && Hashtbl.find refs c.arg = 1
++         && String.length code.(!i + 1).arg > 1 && code.(!i + 1).arg.[0] = '.' then begin
++        count "branch inverted";
++        out := { op = invert_branch c.op; arg = code.(!i + 1).arg } :: !out;
++        i := !i + 3
++      end else (out := c :: !out; incr i)
++    done;
++    Array.of_list (List.rev !out)
++
++  let run text =
++    let lines = String.split_on_char '\n' text in
++    let lines = match List.rev lines with "" :: r -> List.rev r | _ -> lines in
++    let code = ref (Array.of_list (List.map parse lines)) in
++    code := symfold !code;
++    for _ = 1 to 3 do
++      code := flow !code;
++      code := forward !code;
++      code := backward !code
++    done;
++    code := arith16 !code;
++    code := incdec16 !code;
++    code := xfer !code;
++    code := flow !code;
++    code := invert !code;
++    String.concat "" (List.map (fun c -> print c ^ "\n") (Array.to_list !code))
++
++  let print_stats () =
++    let l = Hashtbl.fold (fun k v acc -> (k, v) :: acc) stats [] in
++    List.iter (fun (k, v) -> Printf.eprintf "peep: %6d %s\n" v k)
++      (List.sort compare l)
++end
++
++let () =
++  if Sys.getenv_opt "OCAML6502_PEEPSTATS" <> None then at_exit Peep.print_stats
++
++let fundecl f =
++  stack_offset := 0;
++  (* the return address is moved to the software stack only if the function
++     performs real calls (polling and allocation do not count) *)
++  let rec has_call i =
++    i.desc <> Lend
++    && ((match i.desc with
++         | Lop (Icall_ind | Icall_imm _ | Iextcall _) | Lpushtrap _ -> true
++         | _ -> false)
++        || has_call i.next) in
++  has_ret := f.fun_contains_calls && has_call f.fun_body;
++  let (fb, total) = layout_slots f.fun_num_stack_slots.(1) in
++  float_base := fb;
++  ret_ofs := total;
++  frame_size := !ret_ofs + (if !has_ret then 2 else 0);
++  tailrec_label := f.fun_tailrec_entry_point_label;
++  fun_name := f.fun_name;
++  if !frame_size > 700 then unsupported "frame larger than 700 bytes";
++  shared_fr := osize && !has_ret && !frame_size < 256;
++  out_buf := Some (Buffer.create 4096);
++  pr (Printf.sprintf "%s\n" (sym f.fun_name));
++  stubs := [];
++  emit_all f.fun_body;
++  List.iter (fun s -> s ()) (List.rev !stubs);
++  stubs := [];
++  (match !out_buf with
++   | Some b ->
++       out_buf := None;
++       let text = Buffer.contents b in
++       Emitaux.emit_string
++         (if Sys.getenv_opt "OCAML6502_NOPEEP" <> None then text
++          else Peep.run text)
++   | None -> ())
++
++(* Data *)
++
++(* The data of the unit is emitted together at the end, so that the GC can
++   walk it as a contiguous sequence of blocks (caml_data_segments) *)
++let pending_data : Cmm.data_item list list ref = ref []
++
++let data_now items =
++  let open Cmm in
++  List.iter (function
++    | Cdefine_symbol s -> pr (sym s ^ "\n")
++    | Cglobal_symbol _ -> ()
++    | Cint8 n -> ins "!byte %d" (n land 0xFF)
++    | Cint16 n -> ins "!word %d" (n land 0xFFFF)
++    | Cint32 n -> ins "!32 %ld" (Nativeint.to_int32 n)
++    | Cint n -> ins "!word %d" (Nativeint.to_int n land 0xFFFF)
++    | Csymbol_address s -> ins "!word %s" (sym s)
++    | Cstring s ->
++        String.iter (fun c -> ins "!byte %d" (Char.code c)) s
++    | Cskip n -> if n > 0 then ins "!fill %d" n
++    | Calign _ -> ()
++    | Cdouble f ->
++        ins "!byte %s" (String.concat ","
++          (Array.to_list (Array.map string_of_int
++             (float_bytes (Int64.bits_of_float f)))))
++    | Csingle _ -> unsupported "single precision data") items
++
++(* Tables of the startup file that are not blocks: only caml_data_segments is
++   used (by the GC), emitted after the data; the others are dropped, as nothing
++   reads them *)
++let pending_raw : Cmm.data_item list list ref = ref []
++
++let data items =
++  match items with
++  | _ when items <> [] && List.for_all
++        (function Cmm.Csymbol_address _ -> true | _ -> false) items ->
++      ()   (* reference(s) to external symbols (primitive table) *)
++  | Cmm.Cglobal_symbol ("caml_globals" | "caml_globals_map"
++                       | "caml_code_segments" | "caml_frametable") :: _ -> ()
++  | Cmm.Cglobal_symbol s :: _ when String.length s >= 8
++      && String.sub s (String.length s - 8) 8 = "gc_roots" -> ()
++  | Cmm.Cdefine_symbol s :: _ when String.length s >= 8
++      && String.sub s (String.length s - 8) 8 = "gc_roots" -> ()
++  | Cmm.Cglobal_symbol "caml_data_segments" :: _ ->
++      pending_raw := items :: !pending_raw
++  | _ -> pending_data := items :: !pending_data
++
++let begin_assembly () =
++  (* SP, TRAP, caml_icall (jmp (ACCU)) and caml_raise_exn belong to the
++     runtime *)
++  pr "; ocamlopt, backend 6502\n";
++  let mk s = sym (Compilenv.make_symbol (Some s)) in
++  pending_data := [];
++  pr (mk "code_begin" ^ "\n")
++
++let end_assembly () =
++  (* no frame descriptors: the stack is scanned by parity *)
++  let mk s = sym (Compilenv.make_symbol (Some s)) in
++  pr (mk "code_end" ^ "\n");
++  ins "!align 1, 0";    (* the addresses of the blocks must be even *)
++  pr (mk "data_begin" ^ "\n");
++  List.iter data_now (List.rev !pending_data);
++  pending_data := [];
++  pr (mk "data_end" ^ "\n");
++  List.iter data_now (List.rev !pending_raw);
++  pending_raw := [];
++  pr (mk "frametable" ^ "\n");
++  ins "!word 0"
++(* ++*)
+diff -ruN a/asmcomp/6502/proc.ml b/asmcomp/6502/proc.ml
+--- a/asmcomp/6502/proc.ml
++++ b/asmcomp/6502/proc.ml
+@@ -0,0 +1,213 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++
++(*++ *)
++(* Backend for the MOS 6502 (BreadCaml). Derived from the RISC-V one. *)
++
++(* Description of the 6502 *)
++
++open Misc
++open Cmm
++open Reg
++open Arch
++open Mach
++
++let word_addressed = false
++
++(* Registers are areas of the zero page; A, X, Y are scratch registers of the
++   code generator and are not visible here.
++
++   Class 0: 25 16-bit pairs (index -> zero-page address, see [zp_pair]).
++   The first 12 are contiguous ascending in $2F-$46, so that (zp,X) with
++   X = address gives access to an array of pointers.
++   Class 1: floating point (BASIC format, 5 bytes), 4 registers in a
++   dedicated memory area, not in the zero page.
++
++   Register 0..3: arguments/results (first [num_arg_regs] arguments).
++   All registers are caller-saved.
++
++   Fixed (not allocatable): ACCU $FB-$FC, SP $FD-$FE, TRAPSP $2D-$2E,
++   HEAP $49-$4A, BLK $4B-$4C, ENV $2B-$2C. *)
++
++let num_int_regs = Array.length Arch.zp_pair
++let num_float_regs = 4
++let num_arg_regs = 4
++
++let int_reg_name =
++  Array.map (fun a -> Printf.sprintf "r$%02X" a) Arch.zp_pair
++
++let float_reg_name = Array.init num_float_regs (Printf.sprintf "f%d")
++
++let num_register_classes = 2
++
++let register_class r =
++  match r.typ with
++  | Val | Int | Addr -> 0
++  | Float -> 1
++
++let num_available_registers = [| num_int_regs; num_float_regs |]
++
++let first_available_register = [| 0; 100 |]
++
++let register_name r =
++  if r < 100 then int_reg_name.(r) else float_reg_name.(r - 100)
++
++let rotate_registers = false
++
++(* Representation of hard registers by pseudo-registers *)
++
++let hard_int_reg =
++  Array.init num_int_regs (fun i -> Reg.at_location Int (Reg i))
++
++let hard_float_reg =
++  Array.init num_float_regs (fun i -> Reg.at_location Float (Reg (100 + i)))
++
++let all_phys_regs = Array.append hard_int_reg hard_float_reg
++
++let phys_reg n =
++  if n < 100 then hard_int_reg.(n) else hard_float_reg.(n - 100)
++
++let stack_slot slot ty = Reg.at_location ty (Stack slot)
++
++(* Calling conventions: the first [num_arg_regs] integer arguments in
++   registers, the others (and all floats) on the stack. *)
++
++let calling_conventions make_stack arg =
++  let loc = Array.make (Array.length arg) Reg.dummy in
++  let int = ref 0 in
++  let ofs = ref 0 in
++  for i = 0 to Array.length arg - 1 do
++    match arg.(i) with
++    | Val | Int | Addr as ty ->
++        if !int < num_arg_regs then begin
++          loc.(i) <- phys_reg !int;
++          incr int
++        end else begin
++          loc.(i) <- stack_slot (make_stack !ofs) ty;
++          ofs := !ofs + size_stack_word
++        end
++    | Float ->
++        loc.(i) <- stack_slot (make_stack !ofs) Float;
++        ofs := !ofs + size_float_slot
++  done;
++  (loc, max 0 !ofs)
++
++let not_supported _ = fatal_error "Proc.loc_results: cannot call"
++
++let max_arguments_for_tailcalls = num_arg_regs
++
++let loc_arguments arg = calling_conventions (fun o -> Outgoing o) arg
++
++let loc_parameters arg =
++  let (loc, _) = calling_conventions (fun o -> Incoming o) arg in loc
++
++let loc_results res =
++  let (loc, _) = calling_conventions not_supported res in loc
++
++(* External calls (C-like routines of the runtime): all on the stack for now,
++   result in register 0 (or float register 0). *)
++
++let loc_external_arguments ty_args =
++  (* the compiled code passes them to the runtime primitives (ACCU = first,
++     the others on the stack): see Emit. The first [num_arg_regs] are in
++     registers, the others in stack words. *)
++  let arg = Cmm.machtype_of_exttype_list ty_args in
++  let loc = Array.make (Array.length arg) [| Reg.dummy |] in
++  let ofs = ref 0 and nf = ref 0 in
++  Array.iteri (fun i ty ->
++    if ty = Float && !nf < num_float_regs then begin
++      loc.(i) <- [| phys_reg (100 + !nf) |]; incr nf
++    end else if i < num_arg_regs && ty <> Float then loc.(i) <- [| phys_reg i |]
++    else begin
++      loc.(i) <- [| stack_slot (Outgoing !ofs) ty |];
++      ofs := !ofs + (if ty = Float then size_float_slot else size_stack_word)
++    end) arg;
++  (loc, !ofs)
++
++let loc_external_results res =
++  let i = ref 0 in
++  Array.map (fun ty ->
++    if ty = Float then phys_reg 100
++    else begin let r = phys_reg !i in incr i; r end) res
++
++(* Exceptions are in register 0 *)
++
++let loc_exn_bucket = phys_reg 0
++
++let regs_are_volatile _ = false
++
++(* Registers destroyed by operations: everything on calls *)
++
++let destroyed_at_oper = function
++  | Iop(Icall_ind | Icall_imm _ | Iextcall _) -> all_phys_regs
++  (* allocation: caml_call_gc saves the registers itself; polling is a no-op *)
++  | Iop(Ialloc _) | Iop(Ipoll _) -> [||]
++  (* floating point operations call runtime primitives which may allocate (and
++     so use the GC workspace $3E-$46, which overlaps the registers 7 to 11);
++     the float registers are static cells, not touched *)
++  | Iop(Ifloatofint | Iintoffloat | Iabsf | Inegf | Iaddf | Isubf | Imulf
++       | Idivf) -> Array.init 5 (fun i -> phys_reg (7 + i))
++  | _ -> [||]
++
++let destroyed_at_raise = all_phys_regs
++
++let destroyed_at_reloadretaddr = [| |]
++
++(* Maximal register pressure *)
++
++let safe_register_pressure = function
++  | Iextcall _ -> 0
++  | _ -> num_int_regs - 2
++
++let max_register_pressure = function
++  | Iextcall _ -> [| 0; 0 |]
++  | _ -> [| num_int_regs; num_float_regs |]
++
++(* Layout of the stack *)
++
++let frame_required fd =
++  fd.fun_contains_calls
++  || fd.fun_num_stack_slots.(0) > 0
++  || fd.fun_num_stack_slots.(1) > 0
++
++let prologue_required fd = frame_required fd
++
++(* No DWARF for the 6502 *)
++
++let dwarf_register_numbers ~reg_class =
++  match reg_class with
++  | 0 -> Array.init num_int_regs (fun i -> i)
++  | 1 -> Array.init num_float_regs (fun i -> 100 + i)
++  | _ -> Misc.fatal_errorf "Bad register class %d" reg_class
++
++let stack_ptr_dwarf_register_number = 0
++
++(* Calling the assembler (ACME) *)
++
++let assemble_file infile outfile =
++  Ccomp.command
++    (Config.asm ^ " -o " ^ Filename.quote outfile ^ " " ^ Filename.quote infile)
++
++let init () = ()
++(* ++*)
+diff -ruN a/asmcomp/6502/reload.ml b/asmcomp/6502/reload.ml
+--- a/asmcomp/6502/reload.ml
++++ b/asmcomp/6502/reload.ml
+@@ -0,0 +1,44 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++(**************************************************************************)
++(*                                                                        *)
++(*                                 OCaml                                  *)
++(*                                                                        *)
++(*                Nicolas Ojeda Bar <n.oje.bar@gmail.com>                 *)
++(*                                                                        *)
++(*   Copyright 2016 Institut National de Recherche en Informatique et     *)
++(*     en Automatique.                                                    *)
++(*                                                                        *)
++(*   All rights reserved.  This file is distributed under the terms of    *)
++(*   the GNU Lesser General Public License version 2.1, with the          *)
++(*   special exception on linking described in the file LICENSE.          *)
++(*                                                                        *)
++(**************************************************************************)
++
++(*++ *)
++(* Reloading for the 6502 *)
++
++let fundecl f =
++  (new Reloadgen.reload_generic)#fundecl f
++(* ++*)
+diff -ruN a/asmcomp/6502/scheduling.ml b/asmcomp/6502/scheduling.ml
+--- a/asmcomp/6502/scheduling.ml
++++ b/asmcomp/6502/scheduling.ml
+@@ -0,0 +1,47 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++(**************************************************************************)
++(*                                                                        *)
++(*                                 OCaml                                  *)
++(*                                                                        *)
++(*                Nicolas Ojeda Bar <n.oje.bar@gmail.com>                 *)
++(*                                                                        *)
++(*   Copyright 2016 Institut National de Recherche en Informatique et     *)
++(*     en Automatique.                                                    *)
++(*                                                                        *)
++(*   All rights reserved.  This file is distributed under the terms of    *)
++(*   the GNU Lesser General Public License version 2.1, with the          *)
++(*   special exception on linking described in the file LICENSE.          *)
++(*                                                                        *)
++(**************************************************************************)
++
++(*++ *)
++(* Instruction scheduling for the 6502 *)
++
++open! Schedgen (* to create a dependency *)
++
++(* Scheduling is turned off. *)
++
++let fundecl f = f
++(* ++*)
+diff -ruN a/asmcomp/6502/selection.ml b/asmcomp/6502/selection.ml
+--- a/asmcomp/6502/selection.ml
++++ b/asmcomp/6502/selection.ml
+@@ -0,0 +1,69 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
++(**************************************************************************)
++(*                                                                        *)
++(*                                 OCaml                                  *)
++(*                                                                        *)
++(*                Nicolas Ojeda Bar <n.oje.bar@gmail.com>                 *)
++(*                                                                        *)
++(*   Copyright 2016 Institut National de Recherche en Informatique et     *)
++(*     en Automatique.                                                    *)
++(*                                                                        *)
++(*   All rights reserved.  This file is distributed under the terms of    *)
++(*   the GNU Lesser General Public License version 2.1, with the          *)
++(*   special exception on linking described in the file LICENSE.          *)
++(*                                                                        *)
++(**************************************************************************)
++
++(*++ *)
++(* Instruction selection for the 6502 processor *)
++
++open Cmm
++open Arch
++open Mach
++
++(* Instruction selection *)
++
++class selector = object
++
++inherit Selectgen.selector_generic as super
++
++method is_immediate_test _cmp n = is_immediate n
++
++method! is_immediate op n =
++  match op with
++  | Iadd | Isub | Iand | Ior | Ixor -> is_immediate n
++  | _ -> super#is_immediate op n
++
++method select_addressing _ = function
++  | Cop(Cadda, [arg; Cconst_int (n, _)], _) when n >= 0 && n <= 255 ->
++      (Iindexed n, arg)
++  | arg ->
++      (Iindexed 0, arg)
++
++end
++
++let fundecl ~future_funcnames f =
++  (new selector)#emit_fundecl ~future_funcnames f
++(* ++*)
+diff -ruN a/asmcomp/asmlink.ml b/asmcomp/asmlink.ml
+--- a/asmcomp/asmlink.ml
++++ b/asmcomp/asmlink.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -243,8 +266,16 @@
+     (fun i name -> compile_phrase (Cmm_helpers.predef_exception i name))
+     Runtimedef.builtin_exceptions;
+   compile_phrase (Cmm_helpers.global_table name_list);
++(*--
+   let globals_map = make_globals_map units_list ~crc_interfaces in
+   compile_phrase (Cmm_helpers.globals_map globals_map);
++--*)
++(*++ *)
++  (* 6502: the marshalled globals map is a string of hundreds of bytes,
++     beyond the 8-bit size of a block header, and only Dynlink uses it *)
++  ignore (make_globals_map units_list ~crc_interfaces);
++  compile_phrase (Cmm_helpers.globals_map []);
++(* ++*)
+   compile_phrase(Cmm_helpers.data_segment_table ("_startup" :: name_list));
+   if !Clflags.function_sections then
+     compile_phrase
+diff -ruN a/asmcomp/cmm_helpers.ml b/asmcomp/cmm_helpers.ml
+--- a/asmcomp/cmm_helpers.ml
++++ b/asmcomp/cmm_helpers.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -37,15 +60,45 @@
+     Cconst_int _ | Cconst_natint _ | Cconst_symbol _ -> fn arg
+   | _ -> let id = V.create_local name in Clet(VP.create id, arg, fn (Cvar id))
+ 
++(*--
+ let caml_black = Nativeint.shift_left (Nativeint.of_int 3) 8
++--*)
++(*++ *)
++(* On the 6502 (size_addr = 2) the header is a 16-bit word: tag in the low
++   byte and size in words in the high byte; there are no color bits (the GC
++   keeps its marks elsewhere). *)
++let small_word = size_addr = 2
++let header_size_shift = if small_word then 8 else 10
++let caml_black =
++  if small_word then 0n else Nativeint.shift_left (Nativeint.of_int 3) 8
++(* ++*)
+     (* cf. runtime/caml/gc.h *)
++(*++ *)
++
++(* Overflow tests for a constant of the machine word of the target, that can be
++   narrower than the word of the host: Misc.no_overflow_* check only the host
++   range. *)
++let fits_machine_word x =
++  size_int >= 8
++  || (let b = size_int * 8 in - (1 lsl (b - 1)) <= x && x < 1 lsl (b - 1))
++let no_overflow_add a b = Misc.no_overflow_add a b && fits_machine_word (a + b)
++let no_overflow_sub a b = Misc.no_overflow_sub a b && fits_machine_word (a - b)
++let no_overflow_mul a b = Misc.no_overflow_mul a b && fits_machine_word (a * b)
++let no_overflow_lsl a k =
++  Misc.no_overflow_lsl a k && fits_machine_word (a lsl k)
++(* ++*)
+ 
+ (* Block headers. Meaning of the tag field: see stdlib/obj.ml *)
+ 
+ let floatarray_tag dbg = Cconst_int (Obj.double_array_tag, dbg)
+ 
+ let block_header tag sz =
++(*--
+   Nativeint.add (Nativeint.shift_left (Nativeint.of_int sz) 10)
++--*)
++(*++ *)
++  Nativeint.add (Nativeint.shift_left (Nativeint.of_int sz) header_size_shift)
++(* ++*)
+                 (Nativeint.of_int tag)
+ (* Static data corresponding to "value"s must be marked black in case we are
+    in no-naked-pointers mode.  See [caml_darken] and the code below that emits
+@@ -121,16 +174,41 @@
+ let rec add_const c n dbg =
+   if n = 0 then c
+   else match c with
++(*--
+   | Cconst_int (x, _) when Misc.no_overflow_add x n -> Cconst_int (x + n, dbg)
++--*)
++(*++ *)
++  | Cconst_int (x, _) when no_overflow_add x n -> Cconst_int (x + n, dbg)
++(* ++*)
+   | Cop(Caddi, [Cconst_int (x, _); c], _)
++(*--
+     when Misc.no_overflow_add n x ->
++--*)
++(*++ *)
++    when no_overflow_add n x ->
++(* ++*)
+       add_no_overflow n x c dbg
+   | Cop(Caddi, [c; Cconst_int (x, _)], _)
++(*--
+     when Misc.no_overflow_add n x ->
++--*)
++(*++ *)
++    when no_overflow_add n x ->
++(* ++*)
+       add_no_overflow n x c dbg
++(*--
+   | Cop(Csubi, [Cconst_int (x, _); c], _) when Misc.no_overflow_add n x ->
++--*)
++(*++ *)
++  | Cop(Csubi, [Cconst_int (x, _); c], _) when no_overflow_add n x ->
++(* ++*)
+       Cop(Csubi, [Cconst_int (n + x, dbg); c], dbg)
++(*--
+   | Cop(Csubi, [c; Cconst_int (x, _)], _) when Misc.no_overflow_sub n x ->
++--*)
++(*++ *)
++  | Cop(Csubi, [c; Cconst_int (x, _)], _) when no_overflow_sub n x ->
++(* ++*)
+       add_const c (n - x) dbg
+   | c -> Cop(Caddi, [c; Cconst_int (n, dbg)], dbg)
+ 
+@@ -165,7 +243,12 @@
+     when n1 > 0 && n2 > 0 && n1 + n2 < size_int * 8 ->
+       Cop(Clsl, [c; Cconst_int (n1 + n2, dbg)], dbg)
+   | (Cop(Caddi, [c1; Cconst_int (n1, _)], _), Cconst_int (n2, _))
++(*--
+     when Misc.no_overflow_lsl n1 n2 ->
++--*)
++(*++ *)
++    when no_overflow_lsl n1 n2 ->
++(* ++*)
+       add_const (lsl_int c1 c2 dbg) (n1 lsl n2) dbg
+   | (_, _) ->
+       Cop(Clsl, [c1; c2], dbg)
+@@ -186,7 +269,12 @@
+   | (Cconst_int (n, _), c) when is_power2 n -> mult_power2 c n dbg
+   | (Cop(Caddi, [c; Cconst_int (n, _)], _), Cconst_int (k, _)) |
+     (Cconst_int (k, _), Cop(Caddi, [c; Cconst_int (n, _)], _))
++(*--
+     when Misc.no_overflow_mul n k ->
++--*)
++(*++ *)
++    when no_overflow_mul n k ->
++(* ++*)
+       add_const (mul_int c (Cconst_int (k, dbg)) dbg) (n * k) dbg
+   | (c1, c2) ->
+       Cop(Cmuli, [c1; c2], dbg)
+@@ -435,7 +523,12 @@
+         Cop(Casr, [bind "dividend" c1 (fun c1 ->
+                      let t = asr_int c1 (Cconst_int (l - 1, dbg)) dbg in
+                      let t =
++(*--
+                        lsr_int t (Cconst_int (Nativeint.size - l, dbg)) dbg
++--*)
++(*++ *)
++                       lsr_int t (Cconst_int (size_int * 8 - l, dbg)) dbg
++(* ++*)
+                      in
+                      add_int c1 t dbg);
+                    Cconst_int (l, dbg)], dbg)
+@@ -443,6 +536,12 @@
+         sub_int (Cconst_int (0, dbg))
+           (div_int c1 (Cconst_int (-n, dbg)) is_safe dbg)
+           dbg
++(*++ *)
++      else if size_int = 2 then
++        (* no multiplication by the reciprocal (the constants are for 32 and
++           64 bit words): a division routine *)
++        Cop(Cdivi, [c1; Cconst_int (n, dbg)], dbg)
++(* ++*)
+       else begin
+         let (m, p) = divimm_parameters (Nativeint.of_int n) in
+         (* Algorithm:
+@@ -457,7 +556,12 @@
+           let t =
+             if p > 0 then Cop(Casr, [t; Cconst_int (p, dbg)], dbg) else t
+           in
++(*--
+           add_int t (lsr_int c1 (Cconst_int (Nativeint.size - 1, dbg)) dbg) dbg)
++--*)
++(*++ *)
++          add_int t (lsr_int c1 (Cconst_int (size_int * 8 - 1, dbg)) dbg) dbg)
++(* ++*)
+       end
+   | (c1, c2) when !Clflags.unsafe || is_safe = Lambda.Unsafe ->
+       Cop(Cdivi, [c1; c2], dbg)
+@@ -491,7 +595,12 @@
+          *)
+         bind "dividend" c1 (fun c1 ->
+           let t = asr_int c1 (Cconst_int (l - 1, dbg)) dbg in
++(*--
+           let t = lsr_int t (Cconst_int (Nativeint.size - l, dbg)) dbg in
++--*)
++(*++ *)
++          let t = lsr_int t (Cconst_int (size_int * 8 - l, dbg)) dbg in
++(* ++*)
+           let t = add_int c1 t dbg in
+           let t = Cop(Cand, [t; Cconst_int (-n, dbg)], dbg) in
+           sub_int c1 t dbg)
+@@ -659,15 +768,28 @@
+         [Cop(Cadda, [ptr; Cconst_int(tag_offset, dbg)], dbg)], dbg)
+ 
+ let get_size ptr dbg =
++(*--
+   Cop(Clsr, [get_header_without_profinfo ptr dbg; Cconst_int (10, dbg)], dbg)
++--*)
++(*++ *)
++  Cop(Clsr, [get_header_without_profinfo ptr dbg;
++             Cconst_int (header_size_shift, dbg)], dbg)
++(* ++*)
+ 
+ (* Array indexing *)
+ 
+ let log2_size_addr = Misc.log2 size_addr
++(*--
+ let log2_size_float = Misc.log2 size_float
++--*)
+ 
++(*--
+ let wordsize_shift = 9
+ let numfloat_shift = 9 + log2_size_float - log2_size_addr
++--*)
++(*++ *)
++let wordsize_shift = header_size_shift - 1
++(* ++*)
+ 
+ let is_addr_array_hdr hdr dbg =
+   Cop(Ccmpi Cne,
+@@ -679,8 +801,20 @@
+ 
+ let addr_array_length_shifted hdr dbg =
+   Cop(Clsr, [hdr; Cconst_int (wordsize_shift, dbg)], dbg)
++(*++ *)
++(* A float takes size_float/size_addr words (3 on the 6502): twice the number
++   of floats is 2 * (number of words / 3) *)
++(* ++*)
+ let float_array_length_shifted hdr dbg =
++(*--
+   Cop(Clsr, [hdr; Cconst_int (numfloat_shift, dbg)], dbg)
++--*)
++(*++ *)
++  Cop(Clsl,
++      [Cop(Cdivi, [Cop(Clsr, [hdr; Cconst_int (wordsize_shift + 1, dbg)], dbg);
++                   Cconst_int (size_float / size_addr, dbg)], dbg);
++       Cconst_int (1, dbg)], dbg)
++(* ++*)
+ 
+ let lsl_const c n dbg =
+   if n = 0 then c
+@@ -721,6 +855,30 @@
+       Cop(add, [Cop(add, [ptr; lsl_const ofs (log2size - 1) dbg], dbg);
+                     Cconst_int((-1) lsl (log2size - 1), dbg)], dbg)
+ 
++(*++ *)
++(* address of element [ofs] (tagged) of a flat float array: the size of a float
++   is not a power of two, so arr + 6 * untagged ofs = arr + 4u + 2u *)
++let float_array_indexing arr ofs dbg =
++  match ofs with
++  | Cconst_int (n, _) ->
++      let i = n asr 1 in
++      if i = 0 then arr
++      else Cop(Cadda, [arr; Cconst_int (i * size_float, dbg)], dbg)
++  | _ ->
++      bind "fofs" (untag_int ofs dbg) (fun u ->
++        let rec go k acc =
++          if k >= 8 then acc
++          else go (k + 1)
++                 (if size_float land (1 lsl k) <> 0
++                  then (match acc with
++                        | None -> Some (lsl_const u k dbg)
++                        | Some a -> Some (Cop(Caddi, [a; lsl_const u k dbg], dbg)))
++                  else acc) in
++        match go 0 None with
++        | Some off -> Cop(Cadda, [arr; off], dbg)
++        | None -> arr)
++
++(* ++*)
+ let addr_array_ref arr ofs dbg =
+   Cop(Cload (Word_val, Mutable),
+     [array_indexing log2_size_addr arr ofs dbg], dbg)
+@@ -729,7 +887,12 @@
+     [array_indexing log2_size_addr arr ofs dbg], dbg)
+ let unboxed_float_array_ref arr ofs dbg =
+   Cop(Cload (Double, Mutable),
++(*--
+     [array_indexing log2_size_float arr ofs dbg], dbg)
++--*)
++(*++ *)
++    [float_array_indexing arr ofs dbg], dbg)
++(* ++*)
+ let float_array_ref arr ofs dbg =
+   box_float dbg (unboxed_float_array_ref arr ofs dbg)
+ 
+@@ -744,7 +907,12 @@
+     [array_indexing log2_size_addr arr ofs dbg; newval], dbg)
+ let float_array_set arr ofs newval dbg =
+   Cop(Cstore (Double, Lambda.Assignment),
++(*--
+     [array_indexing log2_size_float arr ofs dbg; newval], dbg)
++--*)
++(*++ *)
++    [float_array_indexing arr ofs dbg; newval], dbg)
++(* ++*)
+ 
+ (* String length *)
+ 
+@@ -968,7 +1136,12 @@
+             dbg))
+ 
+ (* the three functions below assume either 32-bit or 64-bit words *)
++(*--
+ let () = assert (size_int = 4 || size_int = 8)
++--*)
++(*++ *)
++let () = assert (size_int = 2 || size_int = 4 || size_int = 8)
++(* ++*)
+ 
+ (* low_32 x is a value which agrees with x on at least the low 32 bits *)
+ let rec low_32 dbg = function
+@@ -2140,7 +2313,12 @@
+   match (kind : Lambda.array_kind) with
+     Pgenarray ->
+       let len =
++(*--
+         if wordsize_shift = numfloat_shift then
++--*)
++(*++ *)
++        if size_float = size_addr then
++(* ++*)
+           Cop(Clsr, [hdr; Cconst_int (wordsize_shift, dbg)], dbg)
+         else
+           bind "header" hdr (fun hdr ->
+@@ -2149,8 +2327,13 @@
+                           Cop(Clsr,
+                             [hdr; Cconst_int (wordsize_shift, dbg)], dbg),
+                           dbg,
++(*--
+                           Cop(Clsr,
+                             [hdr; Cconst_int (numfloat_shift, dbg)], dbg),
++--*)
++(*++ *)
++                          float_array_length_shifted hdr dbg,
++(* ++*)
+                           dbg))
+       in
+       Cop(Cor, [len; Cconst_int (1, dbg)], dbg)
+@@ -2220,7 +2403,12 @@
+ 
+ (* Unary primitive delayed to reuse add_int_caml *)
+ let offsetint n arg dbg =
++(*--
+   if Misc.no_overflow_lsl n 1 then
++--*)
++(*++ *)
++  if no_overflow_lsl n 1 then
++(* ++*)
+     add_const arg (n lsl 1) dbg
+   else
+     add_int_caml arg (int_const dbg n) dbg
+@@ -2336,7 +2524,12 @@
+       bind "index" arg2 (fun idx ->
+       bind "arr" arg1 (fun arr ->
+       bind "header" (get_header_without_profinfo arr dbg) (fun hdr ->
++(*--
+         if wordsize_shift = numfloat_shift then
++--*)
++(*++ *)
++        if size_float = size_addr then
++(* ++*)
+           Csequence(
+             make_checkbound dbg [addr_array_length_shifted hdr dbg; idx],
+             Cifthenelse(is_addr_array_hdr hdr dbg,
+@@ -2439,7 +2632,12 @@
+       bind "index" arg2 (fun idx ->
+       bind "arr" arg1 (fun arr ->
+       bind "header" (get_header_without_profinfo arr dbg) (fun hdr ->
++(*--
+         if wordsize_shift = numfloat_shift then
++--*)
++(*++ *)
++        if size_float = size_addr then
++(* ++*)
+           Csequence(
+             make_checkbound dbg [addr_array_length_shifted hdr dbg; idx],
+             Cifthenelse(is_addr_array_hdr hdr dbg,
+@@ -2535,14 +2733,32 @@
+   let n = Nativeint.of_int32 n in
+   if size_int = 8 then
+     Csymbol_address caml_int32_ops :: Cint32 n :: Cint32 0n :: cont
++(*--
+   else
++--*)
++(*++ *)
++  else if size_int = 2 then begin
++    (* 6502: 16-bit words, little endian *)
++    let n = Nativeint.to_int n in
++    Csymbol_address caml_int32_ops :: Cint16 (n land 0xFFFF)
++      :: Cint16 ((n asr 16) land 0xFFFF) :: cont
++  end else
++(* ++*)
+     Csymbol_address caml_int32_ops :: Cint n :: cont
+ 
+ let emit_boxed_int64_constant_fields n cont =
+   let lo = Int64.to_nativeint n in
+   if size_int = 8 then
+     Csymbol_address caml_int64_ops :: Cint lo :: cont
++(*--
+   else begin
++--*)
++(*++ *)
++  else if size_int = 2 then begin
++    let w k = Cint16 (Int64.to_int (Int64.logand (Int64.shift_right n (16 * k)) 0xFFFFL)) in
++    Csymbol_address caml_int64_ops :: w 0 :: w 1 :: w 2 :: w 3 :: cont
++  end else begin
++(* ++*)
+     let hi = Int64.to_nativeint (Int64.shift_right n 32) in
+     if big_endian then
+       Csymbol_address caml_int64_ops :: Cint hi :: Cint lo :: cont
+@@ -2594,7 +2810,14 @@
+         let entry_sym = Compilenv.make_symbol ~unitname:name (Some "entry") in
+         Csequence(Cop(Capply typ_void,
+                          [cconst_symbol entry_sym], dbg ()),
++(*--
+                   Csequence(incr_global_inited (), next)))
++--*)
++(*++ *)
++                  (* the 6502 runtime does not use the counter *)
++                  (if Config.architecture = "6502" then next
++                   else Csequence(incr_global_inited (), next))))
++(* ++*)
+       namelist (cconst_int 1) in
+   let fun_name = "caml_program" in
+   let fun_dbg = placeholder_fun_dbg ~human_name:fun_name in
+diff -ruN a/asmcomp/cmm_helpers.mli b/asmcomp/cmm_helpers.mli
+--- a/asmcomp/cmm_helpers.mli
++++ b/asmcomp/cmm_helpers.mli
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -220,7 +243,9 @@
+ (** Arrays *)
+ 
+ val wordsize_shift : int
++(*--
+ val numfloat_shift : int
++--*)
+ 
+ (** Check whether the given array is an array of regular OCaml values
+     (as opposed to unboxed floats), from its header or pointer *)
+diff -ruN a/asmcomp/coloring.ml b/asmcomp/coloring.ml
+--- a/asmcomp/coloring.ml
++++ b/asmcomp/coloring.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -46,6 +69,17 @@
+   (* Reset the stack slot counts *)
+   let num_stack_slots = Array.make Proc.num_register_classes 0 in
+ 
++(*++ *)
++  (* 6502: a stack slot holds only Val's or only raw data (Int, Addr), so that
++     the two kinds can have different sizes and layouts in the frame *)
++  let slot_is_val : (int * int, bool) Hashtbl.t = Hashtbl.create 16 in
++  let kind_ok cl n reg =
++    match Hashtbl.find_opt slot_is_val (cl, n) with
++    | None -> true
++    | Some k -> k = (reg.typ = Cmm.Val) in
++  let set_kind cl n reg = Hashtbl.replace slot_is_val (cl, n) (reg.typ = Cmm.Val) in
++
++(* ++*)
+   (* Preallocate the spilled registers in the stack.
+      Split the remaining registers into constrained and unconstrained. *)
+   let remove_reg reg =
+@@ -62,8 +96,17 @@
+           | _ -> ())
+         reg.interf;
+       let slot = ref 0 in
++(*--
+       while !slot < nslots && conflict.(!slot) do incr slot done;
++--*)
++(*++ *)
++      while !slot < nslots && (conflict.(!slot) || not (kind_ok cl !slot reg))
++      do incr slot done;
++(* ++*)
+       reg.loc <- Stack(Local !slot);
++(*++ *)
++      set_kind cl !slot reg;
++(* ++*)
+       if !slot >= nslots then num_stack_slots.(cl) <- !slot + 1
+     end else if reg.degree < Proc.num_available_registers.(cl) then
+       unconstrained := reg :: !unconstrained
+@@ -193,17 +236,33 @@
+       (* Pick the location with the best score *)
+       let best_score = ref (-1000000) and best_slot = ref (-1) in
+       for n = 0 to nslots - 1 do
++(*--
+         if score.(n) > !best_score then begin
++--*)
++(*++ *)
++        if score.(n) > !best_score && kind_ok cl n reg then begin
++(* ++*)
+           best_score := score.(n);
+           best_slot := n
+         end
+       done;
+       (* Found one? *)
++(*--
+       if !best_slot >= 0 then
+         reg.loc <- Stack(Local !best_slot)
+       else begin
++--*)
++(*++ *)
++      if !best_slot >= 0 then begin
++        reg.loc <- Stack(Local !best_slot);
++        set_kind cl !best_slot reg
++      end else begin
++(* ++*)
+         (* Allocate a new stack slot *)
+         reg.loc <- Stack(Local nslots);
++(*++ *)
++        set_kind cl nslots reg;
++(* ++*)
+         num_stack_slots.(cl) <- nslots + 1
+       end
+     end;
+diff -ruN a/middle_end/closure/closure.ml b/middle_end/closure/closure.ml
+--- a/middle_end/closure/closure.ml
++++ b/middle_end/closure/closure.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -230,7 +253,13 @@
+ let make_const_ref c =
+   make_const(Uconst_ref(Compilenv.new_structured_constant ~shared:true c,
+     Some c))
++(*--
+ let make_const_int n = make_const (Uconst_int n)
++--*)
++(*++ *)
++(* the constant is reduced to the range of the [int] of the target *)
++let make_const_int n = make_const (Uconst_int (Config.wrap_int n))
++(* ++*)
+ let make_const_bool b = make_const_int(if b then 1 else 0)
+ 
+ let make_integer_comparison cmp x y =
+@@ -302,7 +331,12 @@
+       | Plslint when 0 <= n2 && n2 < 8 * B.size_int ->
+           make_const_int (n1 lsl n2)
+       | Plsrint when 0 <= n2 && n2 < 8 * B.size_int ->
++(*--
+           make_const_int (n1 lsr n2)
++--*)
++(*++ *)
++          make_const_int (Config.lsr_int n1 n2)
++(* ++*)
+       | Pasrint when 0 <= n2 && n2 < 8 * B.size_int ->
+           make_const_int (n1 asr n2)
+       | Pintcomp c -> make_integer_comparison c n1 n2
+@@ -919,7 +953,12 @@
+         Uconst_ref (name, Some cst)
+       in
+       let rec transl = function
++(*--
+         | Const_base(Const_int n) -> Uconst_int n
++--*)
++(*++ *)
++        | Const_base(Const_int n) -> Uconst_int (Config.wrap_int n)
++(* ++*)
+         | Const_base(Const_char c) -> Uconst_int (Char.code c)
+         | Const_block (tag, fields) ->
+             str (Uconst_block (tag, List.map transl fields))
+@@ -1100,7 +1139,16 @@
+         | Big_endian -> make_const_bool B.big_endian
+         | Word_size -> make_const_int (8*B.size_int)
+         | Int_size -> make_const_int (8*B.size_int - 1)
++(*--
+         | Max_wosize -> make_const_int ((1 lsl ((8*B.size_int) - 10)) - 1 )
++--*)
++(*++ *)
++        | Max_wosize ->
++            (* the header of the 6502 has 8 bits of size *)
++            make_const_int
++              (if Config.target_word_size = 16 then 255
++               else (1 lsl ((8*B.size_int) - 10)) - 1)
++(* ++*)
+         | Ostype_unix -> make_const_bool (Sys.os_type = "Unix")
+         | Ostype_win32 -> make_const_bool (Sys.os_type = "Win32")
+         | Ostype_cygwin -> make_const_bool (Sys.os_type = "Cygwin")
+diff -ruN a/middle_end/convert_primitives.ml b/middle_end/convert_primitives.ml
+--- a/middle_end/convert_primitives.ml
++++ b/middle_end/convert_primitives.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -22,7 +45,51 @@
+   else
+     Safe
+ 
++(*++ *)
++(* 6502: the 32 and 64 bit integers do not fit the registers: their
++   operations are calls to the runtime primitives, on the boxed values *)
++let boxed_int_call (prim : Lambda.primitive) : Clambda_primitives.primitive option =
++  if Config.architecture <> "6502" then None
++  else begin
++    let cc name arity =
++      Some (Clambda_primitives.Pccall (Primitive.simple ~name ~arity ~alloc:true)) in
++    let bn : Lambda.boxed_integer -> string option = function
++      | Pint32 -> Some "int32" | Pint64 -> Some "int64" | Pnativeint -> None in
++    let un bi f arity = match bn bi with
++      | Some n -> cc (Printf.sprintf "caml_%s_%s" n f) arity
++      | None -> None in
++    match prim with
++    | Pbintofint bi -> un bi "of_int" 1
++    | Pintofbint bi -> un bi "to_int" 1
++    | Pnegbint bi -> un bi "neg" 1
++    | Paddbint bi -> un bi "add" 2
++    | Psubbint bi -> un bi "sub" 2
++    | Pmulbint bi -> un bi "mul" 2
++    | Pdivbint { size; _ } -> un size "div" 2
++    | Pmodbint { size; _ } -> un size "mod" 2
++    | Pandbint bi -> un bi "and" 2
++    | Porbint bi -> un bi "or" 2
++    | Pxorbint bi -> un bi "xor" 2
++    | Plslbint bi -> un bi "shift_left" 2
++    | Plsrbint bi -> un bi "shift_right_unsigned" 2
++    | Pasrbint bi -> un bi "shift_right" 2
++    | Pbbswap bi -> un bi "bswap" 1
++    | Pcompare_bints bi -> un bi "compare" 2
++    | Pcvtbint (Pint32, Pint64) -> cc "caml_int64_of_int32" 1
++    | Pcvtbint (Pint64, Pint32) -> cc "caml_int64_to_int32" 1
++    | Pbintcomp (bi, c) when bn bi <> None ->
++        cc (match c with
++            | Ceq -> "caml_equal" | Cne -> "caml_notequal"
++            | Clt -> "caml_lessthan" | Cle -> "caml_lessequal"
++            | Cgt -> "caml_greaterthan" | Cge -> "caml_greaterequal") 2
++    | _ -> None
++  end
++
++(* ++*)
+ let convert (prim : Lambda.primitive) : Clambda_primitives.primitive =
++(*++ *)
++  match boxed_int_call prim with Some p -> p | None ->
++(* ++*)
+   match prim with
+   | Pmakeblock (tag, mutability, shape) ->
+       Pmakeblock (tag, mutability, shape)
+diff -ruN a/typing/btype.ml b/typing/btype.ml
+--- a/typing/btype.ml
++++ b/typing/btype.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -166,10 +189,21 @@
+   for i = 0 to String.length s - 1 do
+     accu := 223 * !accu + Char.code s.[i]
+   done;
++(*++ *)
++  if Config.architecture = "6502" then begin
++    (* the integers of the 6502 are 15 bits wide (signed): the hash is
++       reduced to 15 bits, so that no preprocessing of the labels is needed *)
++    accu := !accu land 0x7FFF;
++    if !accu > 0x3FFF then !accu - 0x8000 else !accu
++  end else begin
++(* ++*)
+   (* reduce to 31 bits *)
+   accu := !accu land (1 lsl 31 - 1);
+   (* make it signed for 64 bits architectures *)
+   if !accu > 0x3FFFFFFF then !accu - (1 lsl 31) else !accu
++(*++ *)
++  end
++(* ++*)
+ 
+ let proxy ty =
+   match get_desc ty with
+diff -ruN a/typing/typeopt.ml b/typing/typeopt.ml
+--- a/typing/typeopt.ml
++++ b/typing/typeopt.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -67,7 +90,12 @@
+   | Type_immediacy.Always_on_64bits ->
+       (* In bytecode, we don't know at compile time whether we are
+          targeting 32 or 64 bits. *)
++(*--
+       !Clflags.native_code && Sys.word_size = 64
++--*)
++(*++ *)
++      !Clflags.native_code && Config.target_word_size = 64
++(* ++*)
+ 
+ let maybe_pointer_type env ty =
+   let ty = scrape_ty env ty in
+diff -ruN a/utils/config.mli b/utils/config.mli
+--- a/utils/config.mli
++++ b/utils/config.mli
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -151,7 +174,25 @@
+     handler. *)
+ 
+ val architecture: string
++(*++ *)
++
++(* ++*)
+ (** Name of processor type for the native-code compiler *)
++(*++ *)
++val target_word_size: int
++(** Width in bits of a machine word of the target (16 for the 6502, the word
++    size of the host otherwise) *)
++
++val target_int_size: int
++(** Number of bits of an OCaml [int] of the target: [target_word_size - 1] *)
++
++val lsr_int: int -> int -> int
++(** [lsr_int n k] is [n lsr k] for the [int] of the target *)
++
++val wrap_int: int -> int
++(** [wrap_int n] reduces [n] to the range of the OCaml [int] of the target
++    (two's complement); the identity if the target has the host's word size *)
++(* ++*)
+ 
+ val model: string
+ (** Name of processor submodel for the native-code compiler *)
+diff -ruN a/utils/config.mlp b/utils/config.mlp
+--- a/utils/config.mlp
++++ b/utils/config.mlp
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ #2 "utils/config.mlp"
+ (**************************************************************************)
+ (*                                                                        *)
+@@ -119,11 +142,37 @@
+    bootstrapping phase. *)
+ let lazy_tag = 246
+ 
++(*--
+ let max_young_wosize = 256
++--*)
++(*++ *)
++(* the size of a block is an 8-bit field on the 6502 *)
++let max_young_wosize = if "%%ARCH%%" = "6502" then 254 else 256
++(* ++*)
+ let stack_threshold = 256 (* see runtime/caml/config.h *)
+ let stack_safety_margin = 60
+ 
+ let architecture = "%%ARCH%%"
++(*++ *)
++
++(* Width in bits of a machine word of the target (not of the host), and
++   the number of bits of an OCaml [int] of the target (the tag takes one). *)
++let target_word_size = if architecture = "6502" then 16 else Sys.word_size
++let target_int_size = target_word_size - 1
++
++(* [wrap_int n] is [n] reduced to the range of the OCaml [int] of the target
++   (two's complement); the identity for a target with the host's word size. *)
++let wrap_int n =
++  if target_word_size >= Sys.word_size then n
++  else
++    let k = Sys.int_size - target_int_size in
++    (n lsl k) asr k
++
++(* Logical shift right of an OCaml [int] of the target *)
++let lsr_int n k =
++  if target_word_size >= Sys.word_size then n lsr k
++  else wrap_int ((n land ((1 lsl target_int_size) - 1)) lsr k)
++(* ++*)
+ let model = "%%MODEL%%"
+ let system = "%%SYSTEM%%"
+ 
+diff -ruN a/utils/targetint.ml b/utils/targetint.ml
+--- a/utils/targetint.ml
++++ b/utils/targetint.ml
+@@ -1,3 +1,26 @@
++(* ——————————————————————————————————————————————————————————————————————
++   The BreadCaml Project / Progetto BreadCaml
++   Copyright (C) 21-Apr-2026 Piero Furiesi
++
++                  3RD PARTY SOFTWARE / SOFTWARE DI TERZI
++           OCaml Core System - (C) 1996 INRIA <https://ocaml.org>
++
++   Modifications / Modifiche: 21-Apr-2026 Piero Furiesi
++
++   This file  is distributed under  the terms  of the GNU  LESSER GENERAL
++   PUBLIC LICENSE  (LGPL) version 2.1,  with the exception stated  in the
++   LICENSE  file.
++   Modifications:  (*-- and  --*)  enclose original  code  that has  been
++   commented out; (*++  and ++*) delimit new code sections;  new notes in
++   OCamldoc comments are marked with: {i {b BreadCaml Note} text…}.
++
++   Questo file è distribuito nei  termini della GNU LESSER GENERAL PUBLIC
++   LICENSE (LGPL) versione 2.1, con l’eccezione indicata nel file LICENSE
++   (in inglese).
++   Modifiche: il codice originale escluso tramite commentatura è compreso
++   tra (*-- e  --*); (*++ e ++*)  delimitano il nuovo codice;  le note ai
++   commenti di OCamldoc sono marcate con {i {b BreadCaml Note} testo…}.
++   —————————————————————————————————————————————————————————————————————— *)
+ (**************************************************************************)
+ (*                                                                        *)
+ (*                                 OCaml                                  *)
+@@ -61,9 +84,68 @@
+   val print : Format.formatter -> t -> unit
+ end
+ 
++(*--
+ let size = Sys.word_size
+ (* Later, this will be set by the configure script
+    in order to support cross-compilation. *)
++--*)
++(*++ *)
++let size = Config.target_word_size
++
++(* A word of 16 bits, for targets like the 6502. The values are represented as
++   [int32] (so [repr] needs no new case), always kept as the sign extension of
++   their 16 low bits: every operation that can leave the range wraps. *)
++module Int16 = struct
++  type t = int32
++  let wrap x = Int32.shift_right (Int32.shift_left x 16) 16
++  let zero = 0l
++  let one = 1l
++  let minus_one = -1l
++  let neg x = wrap (Int32.neg x)
++  let add a b = wrap (Int32.add a b)
++  let sub a b = wrap (Int32.sub a b)
++  let mul a b = wrap (Int32.mul a b)
++  let div a b = wrap (Int32.div a b)
++  let rem a b = wrap (Int32.rem a b)
++  let unsigned_div a b =
++    let u x = Int32.logand x 0xFFFFl in wrap (Int32.div (u a) (u b))
++  let unsigned_rem a b =
++    let u x = Int32.logand x 0xFFFFl in wrap (Int32.rem (u a) (u b))
++  let succ x = add x 1l
++  let pred x = sub x 1l
++  let abs x = wrap (Int32.abs x)
++  let max_int = 0x7FFFl
++  let min_int = -0x8000l
++  let logand = Int32.logand
++  let logor = Int32.logor
++  let logxor = Int32.logxor
++  let lognot = Int32.lognot
++  let shift_left x n = wrap (Int32.shift_left x n)
++  let shift_right = Int32.shift_right
++  let shift_right_logical x n =
++    wrap (Int32.shift_right_logical (Int32.logand x 0xFFFFl) n)
++  let of_int n = wrap (Int32.of_int n)
++  let of_int_exn n =
++    if n < -0x8000 || n > 0x7FFF then
++      Misc.fatal_errorf "Targetint.of_int_exn: 0x%x out of range" n
++    else Int32.of_int n
++  let to_int = Int32.to_int
++  let of_float f = wrap (Int32.of_float f)
++  let to_float = Int32.to_float
++  let of_int32 x = wrap x
++  let to_int32 x = x
++  let of_int64 x = wrap (Int64.to_int32 x)
++  let to_int64 = Int64.of_int32
++  let of_string s = wrap (Int32.of_string s)
++  let to_string = Int32.to_string
++  let compare = Int32.compare
++  let unsigned_compare a b =
++    Int32.compare (Int32.logand a 0xFFFFl) (Int32.logand b 0xFFFFl)
++  let equal = Int32.equal
++  let repr x = Int32 x
++  let print ppf t = Format.fprintf ppf "%ld" t
++end
++(* ++*)
+ 
+ module Int32 = struct
+   include Int32
+@@ -98,6 +180,9 @@
+ 
+ include (val
+           (match size with
++(*++ *)
++           | 16 -> (module Int16)
++(* ++*)
+            | 32 -> (module Int32)
+            | 64 -> (module Int64)
+            | _ -> assert false

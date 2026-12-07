@@ -20,7 +20,7 @@
     :i(y)"]] is translated at compile time into the calls of this module
     (the program has no parser); [:i(e)], [:s(e)] and [:v(e)] insert an [int],
     a [string] or a {!Table.value} computed by the program. Syntax: see the
-    notes of the preprocessor (CAVEATS-LIMITATIONS-NOTES.md).
+    notes of the preprocessor (GUIDE.md, 7.5).
 
     A data base lives on a disk image mounted in a drive (D64 or D81); it is
     used by one program at a time, one transaction at a time. Each call of

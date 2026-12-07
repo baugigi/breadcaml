@@ -37,10 +37,10 @@ caml_obj_tag
         BNE +
         CMP # < caml_glob_data
         BCC @chkat
-+       CPX # > caml_stack_start        ; = heap end address + 1
++       CPX # > caml_heap_end           ; = heap end address + 1
         BCC @tag
         BNE @ooh
-        CMP # < caml_stack_start
+        CMP # < caml_heap_end
         BCS @ooh
         ;; Val_int(tag(ACCU))
 @tag    LDY # -2

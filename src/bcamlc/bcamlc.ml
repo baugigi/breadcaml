@@ -18,7 +18,7 @@ let show = function
   | Cmdline.Acme ->   print_endline Config.acme
   | Cmdline.Version ->
     let comp_desc = match Filename.basename Sys.argv.(0) with
-      | "bcamlopt" -> "native code"
+      | "bcamlnat" -> "native code"
       | "bcamlc"   -> "bytecode"
       | _ -> failwith "unknown compiler!" in
     Printf.printf

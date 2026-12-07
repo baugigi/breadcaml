@@ -14,8 +14,9 @@
 ;; -----------------------------------------------------------------------------
 ;;                 C64.Gfx - HIRES / MULTICOLOR BITMAP GRAPHICS
 ;; -----------------------------------------------------------------------------
-;; The bitmap lives in the VIC bank selected by Gfx.init (bank 0..2; bank 3 is
-;; not supported). Coordinates: hires 320 x 200, multicolor 160 x 200.
+;; The bitmap lives in the VIC bank selected by Gfx.init (bank 0..2; bank 3
+;; = $C000-$FFFF only with -kernal-off: bitmap $E000, screen/sprites in
+;; $C000-$CFFF, never in the I/O window $D000-$DFFF). Coordinates: hires 320 x 200, multicolor 160 x 200.
 ;; If the bitmap is in $A000-$BFFF (RAM under the BASIC ROM) the routines clear
 ;; LORAM in R6510 while they read/write it.
 ;; An optional "virtual window" maps user coordinates to the physical ones:
@@ -164,10 +165,12 @@ caml_gfx_rom_off
         ;; Save R6510; if the bitmap is under the BASIC ROM, switch it off.
         LDA C64_R6510
         STA caml_gfx_data__r6510
-        LDX caml_gfx_data__romoff
+  !ifndef caml_kernal_off {             ;(with the Kernal out the ROMs are
+        LDX caml_gfx_data__romoff       ; already out of the way)
         BEQ @x
         AND # $FE
         STA C64_R6510
+  }
 @x      RTS
 }
 
@@ -515,8 +518,12 @@ caml_nonstd_gfx_init
 @check  LDA caml_gfx_X1 + 1
         BNE @bad
         LDA caml_gfx_X1
+        CMP # 4
+        BCS @bad                        ;bank must be 0..3
+  !ifndef caml_kernal_off {
         CMP # 3
-        BCS @bad                        ;bank must be 0..2
+        BEQ @bad                        ;bank 3 needs -kernal-off
+  }
         LDA caml_gfx_X2
         BNE @bad
         LDA caml_gfx_X2 + 1
@@ -538,7 +545,12 @@ caml_nonstd_gfx_init
         LDX caml_gfx_X1
         CPX # 1
         BEQ @scrok                      ;bank 1 has no char ROM image
+        CPX # 3
+        BNE +
         CMP # $10
+        BCC @scrok                      ;bank 3: screen below the I/O window
+        BCS @bad
++       CMP # $10
         BCC @scrok
         CMP # $20
         BCC @bad                        ;screen in the char ROM image ($1000-$1FFF)

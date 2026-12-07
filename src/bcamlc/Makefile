@@ -46,7 +46,7 @@ $(PATCHED)/%.ml: ocamlclean/%.ml $(PATCHDIR)/ocamlclean-%.patch
 
 config.ml: config.ml.tpl $(CONF)
 	cp $@.tpl $@
-	{ echo 'let ocamlc  = "$(OCAMLC_UNSAFE)"'; \
+	{ echo 'let ocamlc  = "$(OCAMLC_FINAL)"'; \
 	  echo 'let libdir  = "$(LIBDIR)"'; \
 	  echo 'let bindir  = "$(BINDIR)"'; \
 	  echo 'let acme    = "$(ACME)"'; \

@@ -79,10 +79,17 @@ caml_loader
 ;; and the FLPT area, must be saved and restored upon exit.
         .zpbase = $2B		;start
         .zpend  = $4E		;end + 1
+  !ifdef caml_native {
+        ;; More ZP used by the code of ocamlopt (registers $03-$20, see
+        ;; asmcomp/6502/arch.ml) and by native.asm ($BE-$BF)
+        .zpbase2 = $02
+        .zpend2  = $2B
+        .zpacc2  = $BE
+  }
 }
       
 ;; -----------------------------------------------------------------------------
-;;      Address symbols set by bcamlc/bcamlopt
+;;      Address symbols set by bcamlc/bcamlnat
 ;; -----------------------------------------------------------------------------
 
 ;; caml_glob_table                      ;global table
@@ -93,6 +100,10 @@ caml_loader
 ;; caml_externals_hi                    ;external jumptable, hi bytes
 ;; caml_stack_start                     ;stack start address
 ;; caml_stack_end                       ;stack end address + 1
+
+!ifndef caml_heap_end {                 ;Heap end + 1: the bottom of the stack,
+        caml_heap_end = caml_stack_start; unless the stack is elsewhere
+}                                       ; (bcamlopt -stack-hi)
 
 !ifndef caml_basic_rom_overlap {
   !if caml_stack_end > C64_BASROM {
@@ -216,6 +227,11 @@ caml_loader
 
         ;; Statically allocate the standard exceptions and initialize the
         ;; caml_std_exn[] pointer array
+!ifdef caml_native {
+        ;; the exceptions are defined by the startup file of ocamlopt
+        caml_exn_no = 12
+        caml_std_exn = [caml_exn_Out_of_memory,caml_exn_Sys_error,caml_exn_Failure,caml_exn_Invalid_argument,caml_exn_End_of_file,caml_exn_Division_by_zero,caml_exn_Not_found,caml_exn_Match_failure,caml_exn_Stack_overflow,caml_exn_Sys_blocked_io,caml_exn_Assert_failure,caml_exn_Undefined_recursive_module]
+} else {
 !convtab raw {
         !align  $01, $00
         @ot = Object_tag
@@ -236,6 +252,7 @@ caml_loader
 }
         caml_exn_no = 12
         caml_std_exn = [@x0,@x1,@x2,@x3,@x4,@x5,@x6,@x7,@x8,@x9,@xa,@xb]
+}
 
         Out_of_memory   =  0 :  End_of_file     =  4 :  Stack_overflow  =  8
         Sys_error       =  1 :  Division_by_zero=  5 :  Sys_blocked_io  =  9
@@ -273,6 +290,17 @@ caml_init
         STA .zpsave - 1,X
         DEX
         BNE -
+!ifdef caml_native {
+        LDX # .zpend2 - .zpbase2        ;  the registers of the compiled
+-       LDA .zpbase2 - 1,X              ;  code,
+        STA .zpsave2 - 1,X
+        DEX
+        BNE -
+        LDA .zpacc2
+        STA .zpsave2acc
+        LDA .zpacc2 + 1
+        STA .zpsave2acc + 1
+}
         LDA C64_VIC_VMCB                ;  VIC memory control,
         STA .vicctl + 1
         LDA C64_VIC_EC                  ;  border color,
@@ -302,6 +330,9 @@ caml_init
         ;; assumes Y = 0 when invoked and ensures Y = 0 stands again upon exit.
         LDY # 0
         
+!ifdef  caml_kernal_off {
+        JSR caml_krn_init               ;Own IRQ/NMI handlers in RAM ($FFFA-F)
+}
 !ifdef  caml_basic_rom_overlap {
         JSR caml_BASROM_off             ;RAM under BASIC ROM must be visible
 }                                       ; from now on: caml_heap_init reads
@@ -323,7 +354,12 @@ caml_init
         STA ENV + 1
 
 !ifndef caml_INTERP {
+  !ifdef caml_native {
+        JSR caml_program                ;START COMPILED PROGRAM (ocamlopt)
+        JMP caml_end
+  } else {
         JMP caml_program                ;START COMPILED PROGRAM
+  }
 } else {
                 LDX # 15                ;Copy the fetch-exec routine to ZP
 -               LDA @fe_start - 1,X
@@ -351,6 +387,10 @@ caml_init
 ;; -----------------------------------------------------------------------------
 
 caml_end
+!ifdef caml_kernal_off {
+        JSR caml_BASROM_on              ;All ROMs on again (and the Kernal's
+        JSR caml_krn_exit               ; own interrupt vectors)
+}
         LDA # <C64_ERROR                ;Restore IERROR vector.
         STA C64_IERROR
         LDA # >C64_ERROR
@@ -360,6 +400,17 @@ caml_end
         STA .zpbase - 1,X
         DEX
         BNE -
+!ifdef caml_native {
+        LDX # .zpend2 - .zpbase2
+-       LDA .zpsave2 - 1,X
+        STA .zpbase2 - 1,X
+        DEX
+        BNE -
+        LDA .zpsave2acc
+        STA .zpacc2
+        LDA .zpsave2acc + 1
+        STA .zpacc2 + 1
+}
         JSR C64_RESTOR                  ;Restore system vectors.
         JSR C64_IOINIT                  ;Reset I/O devices.
         LDA C64_CIA2_ICR                ;Acknowledge a pending CIA2 NMI
@@ -411,6 +462,10 @@ caml_end
         LDX C64_SXREG                   ; A (low byte) and X (high byte); BASIC
         RTS                             ; stores them in PEEK(780), PEEK(781).
 .zpsave !fill .zpend - .zpbase
+!ifdef caml_native {
+.zpsave2 !fill .zpend2 - .zpbase2
+.zpsave2acc !word 0
+}
         
 
 ;; -----------------------------------------------------------------------------
@@ -440,11 +495,16 @@ caml_end
 
 !ifdef caml_basic_rom_overlap {
 caml_BASROM_wrapper                     ;Wrapper for 'Worst case' above
+!ifdef caml_kernal_off {
+        LDA # C64_R6510_ALLROM          ;BASIC+Kernal ROMs on (no SEI/CLI: an
+        STA C64_R6510                   ; IRQ is served by either handler)
+} else {
         SEI
         LDA C64_R6510
         ORA # %00000011
         STA C64_R6510
         CLI
+}
         PLA
         PLP
 caml_BASROM_wrapper__addr = * + 1
@@ -453,25 +513,68 @@ caml_BASROM_wrapper__addr = * + 1
 caml_BASROM_off                         ;Deactivate BASIC ROM
         PHP
         PHA
+!ifdef caml_kernal_off {
+        LDA # C64_R6510_NOROM           ;Kernal out too: all RAM (+ I/O)
+        STA C64_R6510
+} else {
         SEI
         LDA C64_R6510
         AND # %11111110
         STA C64_R6510
         CLI
+}
         PLA
         PLP
         RTS
 caml_BASROM_on                          ;Activate BASIC ROM
         PHP
         PHA
+!ifdef caml_kernal_off {
+        LDA # C64_R6510_ALLROM
+        STA C64_R6510
+} else {
         SEI
         LDA C64_R6510
         ORA # %00000011
         STA C64_R6510
         CLI
+}
         PLA
         PLP
         RTS
+}
+
+;; -----------------------------------------------------------------------------
+;;      KERNAL OUT (bcamlopt -kernal-off): calls to Kernal routines
+;; -----------------------------------------------------------------------------
+;; With the Kernal ROM banked out the program sees RAM in $A000-$BFFF and
+;; $E000-$FFFF. A Kernal routine is called with the Kernal switched in (CPU port
+;; = C64_R6510_KRN: BASIC out, so RAM in $A000-$BFFF stays visible) and the
+;; program switches it out again after the call. In that window only registers,
+;; the zero page, low RAM and the heap may be touched, never (SP),Y when the
+;; stack is in $E000-$FFFF. The routines are in kernalout.asm.
+!macro caml_CHROUT {
+  !ifdef caml_kernal_off {
+        JSR caml_krn_chrout
+  } else {
+        JSR C64_CHROUT
+  }
+}
+!macro caml_GETIN {
+  !ifdef caml_kernal_off {
+        JSR caml_krn_getin
+  } else {
+        JSR C64_GETIN
+  }
+}
+!macro caml_JSR_KRN .routine {          ;preserves A and the flags it returns
+  !ifdef caml_kernal_off {
+        JSR caml_krn_on
+        JSR .routine
+        JSR caml_krn_off
+  } else {
+        JSR .routine
+  }
 }
 
 
@@ -587,10 +690,13 @@ caml_uncaught_exn
         STA C64_SAREG                   ; uncaught exception)
         LDA # 0
         STA C64_SXREG
+!ifdef caml_no_exn_msg {
+        JMP caml_end                    ;no message (bcamlopt -no-exn-msg)
+} else {
         LDX # 0
 -       LDA @uncght,X                   ;Print "\rException: "
         BEQ +
-        JSR C64_CHROUT
+        +caml_CHROUT
         INX
         BNE -
 +       LDA ACCU + 1
@@ -624,7 +730,11 @@ caml_uncaught_exn
         JSR @get_tag_size
         BNE @norm                       ;    && tag(Field(ACCU,1)) = 0
         JSR @get_ACCU_field0            ;    && is_special_exn(Field(ACCU,0))
+!ifdef caml_native {
+        CMP # 1 + >caml_exn_Undefined_recursive_module
+} else {
         CMP # 1 + >caml_std_exn[caml_exn_no - 1]
+}
         BCS @norm
 @spec   LDA @fld1 + 1                   ;  then /* special exn */
         LDX @fld1                       ;    A:X := Field(ACCU,1)
@@ -643,7 +753,7 @@ caml_uncaught_exn
         STX @arg
         STY @count
         LDA # '('                       ;Print left paren
-        JSR C64_CHROUT
+        +caml_CHROUT
 @loop   LDY # 0                         ;Loop on all args:
         LDA (@arg),Y
         TAX
@@ -671,31 +781,31 @@ caml_uncaught_exn
         CMP # String_tag
         BNE @under
         LDA # $22                       ; String: print quote char;
-        JSR C64_CHROUT
+        +caml_CHROUT
         LDY # 0
 @pr_str LDA (@out),Y                    ;  Print the PETSCII string @out until a
         BEQ +                           ;  0 is encountered. Valid strings can
-        JSR C64_CHROUT                  ;  contain '\000' and non-printable
+        +caml_CHROUT                  ;  contain '\000' and non-printable
         INY                             ;  characters, which should be escaped;
         BNE @pr_str                     ;  here, however, we keep things short;
         INC @out + 1
         BNE @pr_str
 +       LDA # $22                       ;  Print quote char;
-        JSR C64_CHROUT
+        +caml_CHROUT
         JMP @next                       ;  Process next arg.
 @under  LDA # $A4                       ; Not string: print underscore
-        JSR C64_CHROUT                  ;  then process next arg.
+        +caml_CHROUT                  ;  then process next arg.
 @next   DEC @count
         BEQ @endl
         LDA # ','                       ; Print comma
-        JSR C64_CHROUT
+        +caml_CHROUT
         INC @arg
         INC @arg
         BNE @loop
         INC @arg + 1
         BNE @loop                       ;BNE=JMP, continue loop
 @endl   LDA # ')'                       ;Print right paren
-        JSR C64_CHROUT
+        +caml_CHROUT
         JMP caml_end                    ;Exit
 
         ;; A := tag(A:X), X := size(A:X), Y := $FE
@@ -732,12 +842,14 @@ caml_uncaught_exn
 -       LDA (@tmp),Y                    ;Loop on all chars, A := @tmp[Y]
         BEQ +                           ;Exit if null.
         JSR caml_ascii_to_petscii       ;Convert the character
-        JSR C64_CHROUT                  ; and print it.
+        +caml_CHROUT                  ; and print it.
         INY
         BNE -
         INC @tmp + 1
         BNE -                           ;Continue loop until A=0.
 +       RTS
+
+}
 
         ;; A := PETSCII code of the ASCII character A, for the characters
         ;; that can appear in identifiers (letters, '_'); X and Y unchanged.

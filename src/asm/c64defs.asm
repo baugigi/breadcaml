@@ -588,6 +588,9 @@ C64_CIA2_CRB    = $DD0F ;(R/W)  Control Register B
 
         ;; Processor port mask (not an address)
 C64_R6510_RAM     = %11111000   ;AND mask for C64_R6510: disable all ROMs
+C64_R6510_NOROM   = %00110101   ;CPU port: RAM everywhere, I/O on (Kernal out)
+C64_R6510_KRN     = %00110110   ;CPU port: Kernal ROM + I/O, BASIC out
+C64_R6510_ALLROM  = %00110111   ;CPU port: BASIC and Kernal ROMs + I/O (reset state)
         ;; CIA bit masks (same layout in CIA 1 and CIA 2)
         ;; ICR, written: bit 7 = 1 sets the bits given, bit 7 = 0 clears them
 C64_CIA_ICR_SET   = %10000000   ;ICR write: SET/CLR flg; ICR read: IR (any int.)

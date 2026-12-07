@@ -19,7 +19,7 @@
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
-   OPT for bcamlopt: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
+   OPT for bcamlnat: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
             inline-hw | inline-hwvar | inline-sm | fused-for | ccall-direct | fast-sort | small-sort | cmn-growstk | cmn-stk2blk |
             cmn-frame
    OPT for bcamlc: static-init | fast-sort | small-sort | cmn-stk2blk
@@ -64,7 +64,7 @@ let ml, mli, cmo, asm = ref false, ref false, ref false, ref false
 (* Set the compiler kind according to the compiler name *)
 type compiler_t = Native | Bytecode
 let compiler = match Filename.basename Sys.argv.(0) with
-  | "bcamlopt" -> Native
+  | "bcamlnat" -> Native
   | "bcamlc"   -> Bytecode
   | unknown    -> Printf.eprintf "Unknown compiler: %s\n%!" unknown; exit 1
 

@@ -1,0 +1,1495 @@
+# The BreadCaml Guide
+
+Reference guide of the BreadCaml Project (version 0.3.0-alpha): how the
+compilers `bcamlc`, `bcamlnat` and `bcamlopt` differ from standard OCaml, their
+options and optimizations, the libraries, the preprocessor, how to write
+primitives in 6502 assembly, and the development environment. Chapters 1 to 4 are
+for every user, chapters 5 to 7 for the users of the libraries and of the
+preprocessor, chapters 8 to 11 for the authors of primitives, chapter 12 for
+those who build BreadCaml or set up an editor.
+
+The guide has three levels of headings: chapters (`##`), sections (`###`), and
+the paragraphs inside them. A reference such as "see 3.9" is to the section
+with that number.
+
+## Index
+
+* **[1. Overview](#1-overview)**
+    * [1.1 Components](#11-components)
+    * [1.2 Choosing a compiler](#12-choosing-a-compiler)
+    * [1.3 Building a program](#13-building-a-program)
+* **[2. Differences from standard OCaml](#2-differences-from-standard-ocaml)**
+    * [2.1 Classes and objects](#21-classes-and-objects)
+    * [2.2 Integers](#22-integers)
+    * [2.3 Floats](#23-floats)
+    * [2.4 Chars and strings](#24-chars-and-strings)
+    * [2.5 Tuples, records and arrays](#25-tuples-records-and-arrays)
+    * [2.6 Variants and polymorphic variants](#26-variants-and-polymorphic-variants)
+    * [2.7 Functions and recursive definitions](#27-functions-and-recursive-definitions)
+    * [2.8 External primitives](#28-external-primitives)
+    * [2.9 Program termination](#29-program-termination)
+* **[3. Compilers and optimization](#3-compilers-and-optimization)**
+    * [3.1 Optimization flags (`-O`)](#31-optimization-flags--o)
+    * [3.2 Direct calls and the peephole optimizer](#32-direct-calls-and-the-peephole-optimizer)
+    * [3.3 Static initialization (`-O static-init`)](#33-static-initialization--o-static-init)
+    * [3.4 Sorting options and size options](#34-sorting-options-and-size-options)
+    * [3.5 Garbage collection and runtime facilities](#35-garbage-collection-and-runtime-facilities)
+    * [3.6 The `ocamlopt` back end: `bcamlopt`](#36-the-ocamlopt-back-end-bcamlopt)
+    * [3.7 Options of `bcamlopt`](#37-options-of-bcamlopt)
+    * [3.8 Limits of `bcamlopt`](#38-limits-of-bcamlopt)
+    * [3.9 Memory layout, the Kernal banked out, user primitives](#39-memory-layout-the-kernal-banked-out-user-primitives)
+* **[4. The standard library](#4-the-standard-library)**
+    * [4.1 Reference version and compatibility](#41-reference-version-and-compatibility)
+    * [4.2 Modules available](#42-modules-available)
+    * [4.3 `Printf`](#43-printf)
+    * [4.4 `Smallint`](#44-smallint)
+    * [4.5 Sorting](#45-sorting)
+    * [4.6 Hashing](#46-hashing)
+    * [4.7 Submodules and ASCII](#47-submodules-and-ascii)
+    * [4.8 `Int32` and `Int64`](#48-int32-and-int64)
+    * [4.9 `Array.fill` and other rewritten functions](#49-arrayfill-and-other-rewritten-functions)
+    * [4.10 `Sys`: arguments and configuration](#410-sys-arguments-and-configuration)
+* **[5. The `C64` hardware library](#5-the-c64-hardware-library)**
+    * [5.1 Organization](#51-organization)
+    * [5.2 Saturating arguments](#52-saturating-arguments)
+    * [5.3 Inline hardware access (`bcamlnat`)](#53-inline-hardware-access-bcamlnat)
+    * [5.4 Memory, screen and graphics layouts](#54-memory-screen-and-graphics-layouts)
+    * [5.5 Bytes without conversions (`Smallint`)](#55-bytes-without-conversions-smallint)
+    * [5.6 Known fixes to remember](#56-known-fixes-to-remember)
+* **[6. The SQL library `sqllib`](#6-the-sql-library-sqllib)**
+* **[7. The preprocessor `bcamlppx`](#7-the-preprocessor-bcamlppx)**
+    * [7.1 PETSCII and ASCII literals](#71-petscii-and-ascii-literals)
+    * [7.2 Patterns](#72-patterns)
+    * [7.3 Constant folding](#73-constant-folding)
+    * [7.4 Polymorphic variants](#74-polymorphic-variants)
+    * [7.5 SQL statements (`[%sql "..."]`)](#75-sql-statements-sql-)
+* **[8. Writing primitives: heap allocation and GC safety](#8-writing-primitives-heap-allocation-and-gc-safety)**
+    * [8.1 The root set](#81-the-root-set)
+    * [8.2 Rules, in short](#82-rules-in-short)
+    * [8.3 What `caml_alloc` does and returns](#83-what-caml_alloc-does-and-returns)
+    * [8.4 Why only the live stack counts](#84-why-only-the-live-stack-counts)
+    * [8.5 Examples](#85-examples)
+    * [8.6 Checklist before each `JSR caml_alloc`](#86-checklist-before-each-jsr-caml_alloc)
+    * [8.7 Checklist after `JSR caml_alloc`](#87-checklist-after-jsr-caml_alloc)
+* **[9. Calling BASIC ROM routines (floating point and others)](#9-calling-basic-rom-routines-floating-point-and-others)**
+    * [9.1 Always call them through `+caml_JSR_BASROM`](#91-always-call-them-through-caml_jsr_basrom)
+    * [9.2 Operands read by the ROM must not be in `$A000-$BFFF`](#92-operands-read-by-the-rom-must-not-be-in-a000-bfff)
+    * [9.3 Float operands: use `caml_float_unop` / `caml_float_binop`](#93-float-operands-use-caml_float_unop--caml_float_binop)
+    * [9.4 Zero page used by the ROM routines](#94-zero-page-used-by-the-rom-routines)
+    * [9.5 Errors raised by the ROM never come back](#95-errors-raised-by-the-rom-never-come-back)
+    * [9.6 Where to copy the data passed to ROM routines](#96-where-to-copy-the-data-passed-to-rom-routines)
+    * [9.7 Checklist for ROM calls](#97-checklist-for-rom-calls)
+* **[10. Other conventions](#10-other-conventions)**
+    * [10.1 Integers are 15 bits](#101-integers-are-15-bits)
+    * [10.2 At most 256 primitives per program](#102-at-most-256-primitives-per-program)
+    * [10.3 Purity and `ocamlclean`](#103-purity-and-ocamlclean)
+    * [10.4 Polymorphic comparison is expensive](#104-polymorphic-comparison-is-expensive)
+    * [10.5 Primitives that do not return](#105-primitives-that-do-not-return)
+* **[11. Symbol namespace](#11-symbol-namespace)**
+    * [11.1 Zero-page registers of the abstract machine (ZAM2)](#111-zero-page-registers-of-the-abstract-machine-zam2)
+    * [11.2 Other zero-page symbols](#112-other-zero-page-symbols)
+    * [11.3 Constants and macros of the runtime](#113-constants-and-macros-of-the-runtime)
+    * [11.4 Prefix `caml_`](#114-prefix-caml_)
+* **[12. Development environment](#12-development-environment)**
+    * [12.1 Building BreadCaml](#121-building-breadcaml)
+    * [12.2 Tools](#122-tools)
+    * [12.3 Editors and Merlin](#123-editors-and-merlin)
+
+## 1. Overview
+
+### 1.1 Components
+
+The BreadCaml Project provides cross-compilers that run on GNU/Linux and turn
+OCaml programs into Commodore 64 programs (`.prg` files starting with a BASIC
+loader, so that they are loaded and started with the usual `LOAD "NAME",8` and
+`RUN`):
+
+* **`bcamlc`** generates a standalone bytecode file together with its
+  interpreter: the smallest programs.
+* **`bcamlnat`** generates native 6502 code from the bytecode (a translator
+  from the OCaml virtual machine instructions): faster programs.
+* **`bcamlopt`** (experimental) is a driver, `tools/bcamlopt`, around a
+  6502 port of `ocamlopt` (OCaml 4.14.5): real 6502 code with register
+  allocation, tree shaking of the library and optional size optimizations.
+* **`bcamlppx`** is the preprocessor shared by the three compilers (PETSCII
+  literals, constant folding, polymorphic variants, SQL statements).
+
+They come with a modified distribution of the OCaml standard library, the
+`C64` hardware library (graphics, sound, disk, user port...) and the SQL
+library `sqllib`. The compilers, the preprocessor and the libraries have
+manual pages (`man bcamlc`, `man 3bc module-name`...).
+
+### 1.2 Choosing a compiler
+
+All three compile the same language and use the same library, with the
+differences in section 2 and the options in section 3. As a rule of thumb:
+`bcamlc` for the smallest program, `bcamlnat` for speed with a mature code
+generator, `bcamlopt` when the generated code must be as good as the back end
+allows and the program's own code size matters (the program's code is 3-4 times
+smaller with `-O size`, and the whole `.prg` 7-10% smaller than with the default
+mode on the benchmarks). `bcamlopt` does not yet have all the features of the
+others (see 3.8). The options of each compiler are listed by `-help`.
+
+### 1.3 Building a program
+
+`bcamlc` and `bcamlnat` take the source files and produce the `.prg` (with
+`-keep-asm` the assembly given to the ACME cross-assembler is kept). They also
+write a database of polymorphic variant tags, `<output>.db`, used by the
+preprocessor (see 7.4). `bcamlopt` compiles each unit with the 6502 `ocamlopt`,
+shakes the library units that the program does not use, and assembles
+the result. A program started with `RUN:REM arg1, "arg 2"` finds its arguments
+in `Sys.argv` (see 4.10); `Sys.executable_name` is the name of the output file.
+
+## 2. Differences from standard OCaml
+
+### 2.1 Classes and objects
+
+Not implemented: they would be excessively expensive in terms of memory.
+
+### 2.2 Integers
+
+`int` values are **15-bit** integers, limited to the interval `[-16384, 16383]`.
+Literals out of range are rejected at compile time. A raw 16-bit quantity (a
+cycle count, an address) that is shifted into an `int` silently wraps: the
+library functions return scaled values or split them in two (for instance
+`Sound.frame_cycles` returns half the cycles of a frame). Addresses of the
+upper half of the memory therefore cannot be written as `int` literals: see
+`Hw.Mem.peek_at` (page and offset) and the constant folding of 7.3.
+`string_of_int`, `Int.to_string` and the integers of `Printf` are as in OCaml,
+within the 15-bit range, with no leading space for positive numbers.
+
+### 2.3 Floats
+
+Floats use the _C64 "MFLP" representation_, with a 24-bit mantissa and an 8-bit
+exponent, and rely on the BASIC ROM routines for most operations. `nan`, `inf`
+and `-inf` exist; `erf`, `erfc`, `next_after`, `succ`, `pred` and `expm1` are
+written in assembly, as are the conversions from and to `Int32` and `Int64`;
+`Int64.div` and `rem` are primitives. A float overflow is raised as the OCaml
+exception it corresponds to.
+
+`string_of_float` and `Float.to_string` use the BASIC `FOUT` routine, so the
+result has at most 9 significant digits (OCaml: 12); it is then made to look
+like OCaml's: no leading space, a final `.` for integral values (`3.`), the
+exponent as in `1e+10`, `0.5` instead of `.5`, and `inf`, `-inf` and `nan` for
+the special values. `float_of_string` accepts only leading blanks (not blanks
+inside a number) and works also on strings in any part of the memory, as the
+text is first copied where the ROM can read it (see chapter 9).
+
+### 2.4 Chars and strings
+
+OCaml interprets `char` values with ASCII and ISO/IEC 8859-1, the Commodore 64
+uses the PETSCII character sets. The preprocessor converts every string and
+character literal of the source to PETSCII, and the library is based on PETSCII
+too; the original OCaml definitions are provided by the modules `Char.Ascii`,
+`Bytes.Ascii` and `String.Ascii` (useful for serial links with other systems).
+In format strings (`printf`, ...) the directives (`%d`, `%5.2f`, `@[<hov 2>`...)
+are *not* converted, so that the OCaml compiler can still parse the format;
+`[%petscii "..."]` and `[%ascii "..."]` change this (see 7.1). The names of the
+exceptions, which are ASCII in the object code, are converted by
+`Printexc.to_string`; a `\n` in a message of the library is a `\r`, so that a
+newline is shown on the screen.
+
+The maximum string length is `509` characters: the maximum block is 255 words,
+i.e. 509 characters plus the trailing null byte.
+
+### 2.5 Tuples, records and arrays
+
+Tuples, records and arrays are limited to `255` elements, the maximum block
+size; unboxed float arrays have at most `85` elements. The `Bigarray` module is
+not implemented: for larger arrays (up to `16320` elements) use `LargeArray`.
+A single block holds at most 255 words (the size is an 8-bit field of the
+header). The size of `Array.make` and similar is checked at run time.
+
+### 2.6 Variants and polymorphic variants
+
+A variant type may have at most `246` non-constant and `32768` constant
+constructors. Polymorphic variant tags are converted into 63-bit or 31-bit
+integers by the OCaml compiler's hash function, so the preprocessor remaps
+them to tags whose hash is a 15-bit integer; a global database keeps this
+transformation consistent across all the compilation units. At most `32768`
+distinct polymorphic variant tags can be used across all compilation units.
+`bcamlopt` hashes the labels to 15 bits itself, so it needs no database (see
+7.4).
+
+### 2.7 Functions and recursive definitions
+
+The number of arguments plus the size of the environment of a function cannot
+exceed `128`, and a `let rec ... and ...` admits no more than `127` values:
+both limits come from the block size.
+
+### 2.8 External primitives
+
+A program can call at most `256` external primitives (only the ones that it
+really calls: those whose calls the compiler replaces with inline code take no
+slot); if the program needs more, refactor them by parameterization. The
+`C_CALL` convention of BreadCaml is: the environment is not pushed on the stack;
+all the arguments but the first are pushed; the result is left in the
+accumulator by the primitive. The primitive must leave the pushed arguments on
+the stack: it is `C_CALL` itself that pops them after the primitive returns (so
+a primitive must never adjust `SP`). Chapters 8 to 11 explain how to write a
+primitive.
+
+### 2.9 Program termination
+
+`exit n` ends the program and returns to the BASIC prompt, leaving `n`
+(sign-extended to 16 bits) in the SYS register storage area, i.e. in
+`PEEK(780)` (low byte) and `PEEK(781)` (high byte); normal termination leaves
+`0`. Functions registered with `at_exit` are run by `exit` and at normal
+termination (via `Std_exit`), but _not_ when the program ends with an uncaught
+exception: in that case the exception is printed, the exit code is `2`, and open
+disk files (see `C64.Disk`) are not closed. Catch exceptions in the main
+program, or close files explicitly, if this matters.
+
+## 3. Compilers and optimization
+
+### 3.1 Optimization flags (`-O`)
+
+Each optimization has its own flag: `-O <flag>` enables it, `-O no-<flag>`
+disables it, and the options are processed in order; each enabled flag defines
+an ACME symbol `caml_O_*` in the generated assembly. `-O time` and `-O size` are
+two sets of flags, and only the flags that exist for the compiler are kept.
+
+* **`bcamlnat`** (default `-O time`): `static-init`, `fast-path`, `direct-call`,
+  `fused-instr`, `kdiv-smint`, `inline-hw`, `inline-hwvar`, `inline-sm`,
+  `fused-for`, `ccall-direct` and `fast-sort` in `-O time`; `static-init`,
+  `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk` and `cmn-frame` in
+  `-O size`.
+* **`bcamlc`** (default `-O size`): `static-init` and `fast-sort` in `-O time`;
+  `static-init`, `small-sort` and `cmn-stk2blk` in `-O size`.
+* **`bcamlopt`**: `-O size` (see 3.7).
+
+`bcamlc -help` and `bcamlnat -help` list the flags of each compiler.
+
+### 3.2 Direct calls and the peephole optimizer
+
+`-O direct-call`: calls to functions known at compile time skip the closure
+machinery. `-O fused-instr` enables a pass that works on the bytecode before
+code generation:
+
+* fusion of constant operands into the instructions that use them (`OFFSETINT`,
+  `EQI`/`NEQI`, `ANDI`/`ORI`/`XORI`, the `PUSHACC`/`PUSHENVACC` forms) and fused
+  compare-and-branch instructions;
+* removal of the useless `caml_ensure_stack_capacity` calls (the stack of a
+  BreadCaml program has a fixed size);
+* native instructions for the `Smallint` primitives `add`, `sub`, `neg`, `succ`,
+  `pred`, `msb`, `logand`, `logor`, `logxor` and `lognot`, faster than the `int`
+  ones (`of_int` of a literal is computed at compile time); the primitives whose
+  calls are all replaced are not linked.
+
+The multiplication, division and modulo of integers use the smaller operand as
+multiplier or divisor and have fast paths in `-O time`. With `-O kdiv-smint`
+(`bcamlnat -O time`), `Smallint.div` and `Smallint.rem` of a variable by a
+literal from `1` to `255` are done inline with the routines of `divide.asm`
+(several times faster than the generic division, a few bytes larger each).
+
+### 3.3 Static initialization (`-O static-init`)
+
+The code of a module builds, when the program starts, a closure for each
+function, pushes the constants and gathers them in a block. With
+`-O static-init` (`bcamlc` and `bcamlnat`, in `-O time` and `-O size`) what is
+known at compile time is stored in the global data instead: closures without
+free variables, integer constants and blocks whose fields are constants or such
+closures (the pass is `staticinit.ml`, it works on the code left by
+`ocamlclean`). The code keeps only what has to be computed. The program is
+smaller (6% for a program of 24 KB, `snake_sm`) and starts sooner; the direct
+calls are kept.
+
+A block is stored only if the global that holds it is set once and read only
+with field accesses (`GETGLOBAL g; GETFIELD i`, as a module is): a reference, a
+mutable record, an array, or a module that is passed as a value is built at run
+time, so that the garbage collector, that does not look into the blocks outside
+the heap, never needs to see a modification. Closures with free variables are
+built at run time. A function that reads a global before the code of its module
+has set it (that is not valid OCaml) finds the value anyway.
+
+### 3.4 Sorting options and size options
+
+* **`-O fast-sort`** (default of `bcamlnat`): `Array.sort_int`, `sort_string`,
+  `sort_float` and the `LargeArray` ones are specialized routines, about twice
+  as fast (for example `sort_int` on 255 elements: 244 against 522 jiffies);
+  descending order does not reverse the array, the routine patches its own
+  comparisons. **`-O small-sort`** lets the assembler choose, from a size model,
+  between specialized routines and the shared engine, whichever gives the
+  smaller program (specialized routines are used only if the program is smaller
+  that way: one or two types of sort).
+* **Size options of the runtime** (part of `-O size`): `cmn-growstk` is one
+  subroutine to grow the stack with the overflow check (−50 bytes);
+  `cmn-stk2blk` one subroutine to copy words from the stack into a new block
+  (−32 bytes); `cmn-frame` loops to move the return frame and the trap frame
+  (−20 bytes). The closure entry sequence (`APPLY`, `APPTRM1`, `RETURN`) is
+  always shared (−36 bytes).
+* **`-keep-asm`** (`-keep` in `bcamlopt`) keeps the temporary assembly file given
+  to `acme` (also if it fails) and prints its name.
+
+### 3.5 Garbage collection and runtime facilities
+
+* **Mark-and-compact** garbage collector (the default) or the Cheney
+  **stop-and-copy** one, selected with `-gc mark_and_compact|stop_and_copy`;
+  the globals stay out of the heap. Chapter 8 describes both from the point of
+  view of a primitive writer, and the header comment of `memory_mc.asm` the
+  phases of the first.
+* **Custom literals**: `Int32` and `Int64` constants are supported, and the
+  table of the custom operations is linked only when needed.
+* **Routine data in the low memory zone** (`stdlib_nooverlap.asm`), so that the
+  data needed while the BASIC ROM is banked in does not end up under it.
+* **`-showmem`** prints the memory map of the program: code, globals, heap,
+  stack, and the tables of the primitives (`Prim.jumptbl` is the table of the
+  external primitives, two bytes per entry).
+
+### 3.6 The `ocamlopt` back end: `bcamlopt`
+
+`bcamlopt` is driven by `tools/bcamlopt` and uses a 6502 port of `ocamlopt`,
+built by the BreadCaml build from the bundled OCaml 4.14.5 sources with the patch
+`src/ocaml/ocaml-4.14.5-6502.patch` (see 12.1). It compiles every unit to 6502
+assembly with proper register allocation, with the standard library compiled
+the same way (the library must be built for `-O size` with `OCAML6502_OSIZE=1`),
+runs the tree shaker (functions, data and module fields that the program does not
+use, also in the startup code), the optional size outliner and the register
+promotion, and assembles the result with ACME.
+
+Files on the command line: `.ml` sources, `.mli` interfaces, and `.asm` files
+with the primitives of the program (see 3.9); `.c` files, that the bytecode
+compilers need for the prototypes of the primitives, are accepted and ignored.
+The libraries are given with `-lib DIR` (the units of the `C64` library or of
+`sqllib`, compiled for the 6502) and `-asmlib DIR` (the directory with their
+assembly primitives); `-stdlib DIR` is the directory of the precompiled native
+standard library.
+
+### 3.7 Options of `bcamlopt`
+
+| Option | Effect |
+|---|---|
+| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging. The program's own code is 3-4 times smaller |
+| `-no-exn-msg` | do not print uncaught exceptions (about 290 bytes less; the exit code is still 2) |
+| `-no-xy` | disable the promotion of short-lived cells to the X/Y registers |
+| `-no-shake` | disable the tree shaker |
+| `-mem ADDR` | address of the last byte of the memory used by the program (the end of the stack), as in `bcamlc` |
+| `-stack-end ADDR`, `-stack-pages N` | memory layout: end of the stack and its size in pages (default 8) |
+| `-gc mark_and_compact` | the garbage collector (the only one for now) |
+| `-showmem` | print the memory map (see 3.5) |
+| `-kernal-off`, `-stack-hi` | banking out of the Kernal and stack in the high RAM (see 3.9) |
+| `-keep` | keep the temporary files (the assembly given to ACME) |
+| `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLNAT_FLAGS`), e.g. `-ppx 'bcamlppx -native'` |
+| `-db FILE` | accepted for compatibility with `bcamlc`, ignored |
+
+### 3.8 Limits of `bcamlopt`
+
+* A function whose stack frame is larger than **700 bytes** is rejected by the
+  compiler ("frame larger than 700 bytes is not implemented yet"). Frames of
+  256 to 700 bytes work, with slower addressing. Split such a function, or use
+  fewer simultaneously live values.
+* `nativeint` is not implemented (as in `bcamlc`): the module `Nativeint` does
+  not exist; use `int32`, `int64` or `int`.
+* `Int32` and `Int64` are boxed custom blocks with the arithmetic and the
+  conversions (`to_string`, `of_string`, `of_int`, `to_int`, `of_float`,
+  `to_float`, shifts, `compare`, `hash`); `format` is not implemented, as in
+  `bcamlc`.
+* A single block holds at most 255 words. `Format` is not available.
+
+### 3.9 Memory layout, the Kernal banked out, user primitives
+
+**Layouts.** By default the program, its heap and its stack lie in the RAM
+below the BASIC ROM, with the stack ending at `$A000`. The heap is the area
+between the end of the globals and the bottom of the stack. If the program reaches
+`$A000` (`-mem` above `$9FFF`) the BASIC ROM is kept banked out and switched on
+only around the calls to its routines.
+
+**`-kernal-off`** runs the program with the Kernal and BASIC ROMs both banked out
+(CPU port `$35`: RAM everywhere, I/O visible at `$D000`), so that the RAM
+`$A000-$BFFF` and `$E000-$FFFF` is available. Every call to a ROM routine of the
+runtime and of the `C64` library is wrapped (the ROM is switched on around it;
+the data passed to the ROM never live in the hidden RAM); the interrupt handlers
+of the program, in low RAM, run the Kernal ones with a fake interrupt frame
+and return to the program with the ROM off again (keyboard scanning, jiffy clock
+and cursor continue to work); the overhead is about 0.4% of the CPU time and
+negligible for the Kernal wrappers, while the BASIC wrapper adds about 6.5% on
+float-intensive code. The RAM is not contiguous because of the I/O area at
+`$D000-$DFFF`: the heap ends at `$D000` (or at `-mem`).
+
+**`-stack-hi`** (requires `-kernal-off`) puts the stack in `$E000-$FFF9`
+(`-stack-pages` pages from `$FFFA` down), leaving the heap everything below
+`$D000`. With `Sys.heap_start`, `Sys.heap_end`, `Sys.stack_start` and
+`Sys.stack_end` (see 4.10) a program knows where its memory is.
+
+**Semantics with `-kernal-off`.** `Hw.Mem.peek_view` reads what the CPU sees: with
+the ROMs off it returns the RAM, not the ROM, above `$A000`; `Sys.kernal_off`
+tells which case applies. The poke protection of `Hw.Mem.poke` covers the memory
+of the program.
+
+**Third graphics layout.** With `-kernal-off` the VIC bank 3 can be used:
+`Gfx.bank3` has the screen at `$C000`, the sprite pointers at `$C3F8`, the sprite
+data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
+(see 5.4); build with `-kernal-off -mem 0xBFFF`, not with `-stack-hi`.
+
+**User primitives and libraries.** The `.asm` files given on the command line
+are included as they are, with the same symbols as for `bcamlc` (chapters 8-11);
+`-lib` and `-asmlib` link the `C64` and SQL libraries. User interrupt handlers
+are not yet supported.
+
+## 4. The standard library
+
+### 4.1 Reference version and compatibility
+
+The reference version is **OCaml 4.14.5**; the changes to the original files are
+marked in the sources (`(*--` and `--*)` enclose the original code that has been
+commented out, `(*++` and `++*)` delimit new code, `{i {b BreadCaml Note} ...}`
+marks the notes added to the documentation), and the modules that exist only in
+BreadCaml live in `src/stdlib/added/`. The library is nearly compatible with
+the OCaml `Stdlib`, but some modules are unimplemented, only partially
+implemented, or exhibit significant differences: consult the `Stdlib`
+documentation (`man 3bc`).
+
+### 4.2 Modules available
+
+`Arg` (lean: no `Buffer`, brackets instead of braces in the usage text, because
+PETSCII has no braces; no argument files), `Fun`, `Printexc` (reduced: the
+backtrace is a stub and the printer is kept in a reference), `Stream` (the
+buffer reads one character at a time with `input_char`, as `input` does not
+exist, so a keyboard channel never waits for more than needed), `Genlex`,
+`Lazy`, `Printf` (4.3), `LargeArray` (arrays of up to 16320 elements),
+`Smallint` (4.4), `Int32` and `Int64` (4.8). `exit` and `at_exit` exist (see 2.9).
+
+### 4.3 `Printf`
+
+`Printf` is a compact reimplementation with the formatting routines in assembly
+(including `%f`, which uses the BASIC ROM routines where possible). It does not
+support the conversions of `int32`, `int64` and `nativeint`, `%#d`, `%e`, `%E`,
+`%h`, `%H`, `%(` and `%{`, which raise `Invalid_argument`. The precision of `%f`
+can be 100 at most. Messages and escapes use PETSCII (see 2.4).
+
+### 4.4 `Smallint`
+
+The `Smallint` module (a BreadCaml addition) has 8-bit unsigned integers, stored
+in the high byte of the word (the low byte is the tag of the immediate values),
+with an arithmetic modulo 256 written in assembly that works directly on that
+byte: `of_int`, `to_int`, `add`, `sub`, `mul`, `div`, `rem`, `neg`, `succ`,
+`pred`, the bit operations, the shifts, `msb`, the signed comparison and the
+`Smallint.(a + b)` operators.
+
+A smallint is not an `int` nor a `char`, and its conversions are not free:
+convert from and to `int` once, at the beginning and at the end. The comparison
+operators of the module are monomorphic and unsigned; those of the standard
+library are wrong for the ordering when a smallint is greater than 127, so do not
+use them (`open Smallint` is discouraged: write `Smallint.(a < b)` or
+`module S = Smallint`). The optimizations of 3.2 apply (`-O fused-instr`,
+`kdiv-smint`, `inline-sm`).
+
+### 4.5 Sorting
+
+`Array.sort` and `Array.stable_sort` (and the `LargeArray` ones) have a smaller
+implementation (binary heap sort, top-down merge sort): the order of equal
+elements after `sort` may differ from OCaml's (it is unspecified anyway).
+`Array.sort_int`, `sort_string` and `sort_float` (also in `LargeArray`; optional
+argument `~desc`) are BreadCaml additions written in assembly: use them to sort
+integers, strings and floats (3.4 describes the speed and size options).
+`Bytes.sort` (`BytesLabels.sort`, with `?desc` and `?signed`) is a counting sort
+in assembly.
+
+### 4.6 Hashing
+
+`Hashtbl.hash` and its variants use a hash function made for the 6502 (xor,
+additions and shifts, no multiplications) and return a value in `[0, 16383]`:
+they differ from those of the native OCaml compiler. As in OCaml, only a bounded
+part of a value is hashed (at most `meaningful` and `total` nodes, both limited
+to `255`); moreover the blocks still to be visited are kept in a queue of `16`,
+so a very wide and deep structure is hashed only partially. Hash tables are never
+randomized. `Int32` and `Int64` values hash correctly.
+
+### 4.7 Submodules and ASCII
+
+`Char.Ascii`, `Bytes.Ascii` and `String.Ascii` are aliases of the units
+`CamlinternalCharAscii`, `CamlinternalBytesAscii` and
+`CamlinternalStringAscii`, where their documentation is. The same is done for the
+other submodules: `Array.Floatarray`, `Char.Control`, `Char.Common`,
+`Char.ShiftedOnly`, `Char.UnshiftedOnly`, `Char.Shifted`, `Char.Unshifted`,
+`Float.Array`, `Random.State` and `Smallint.Vec` are aliases of the units
+`CamlinternalFloatarray`, `CamlinternalControl`, `CamlinternalCommon`,
+`CamlinternalShiftedOnly`, `CamlinternalUnshiftedOnly`, `CamlinternalShifted`,
+`CamlinternalUnshifted`, `CamlinternalArray`, `CamlinternalState` and
+`CamlinternalVec`. A program that does not use a submodule does not carry it in
+the bytecode (a program that uses only `Float.Array.create` and `length` is
+about 2.9 KB smaller). `Smallint.t` and `Random.State.t` are equal to the types
+of those units (`CamlinternalVec.elt`, `bytes ref`), but their representation
+must not be relied upon.
+
+### 4.8 `Int32` and `Int64`
+
+Boxed custom values with arithmetic and conversions; `to_string` and `of_string`
+are written in assembly, and so are the conversions from and to `float`.
+`Nativeint` does not exist.
+
+### 4.9 `Array.fill` and other rewritten functions
+
+`Array.fill` and the array primitives were rewritten in assembly; `Array.sort`
+and `stable_sort` are described in 4.5, `Printf` in 4.3, `Hashtbl.hash` in 4.6.
+
+### 4.10 `Sys`: arguments and configuration
+
+* `Sys.argv` is read from the start line `RUN:REM arg1, "arg 2", arg3` (the line
+  must be exactly `RUN`, `:`, `REM` followed by the arguments, separated by
+  commas; the unquoted ones are trimmed, a quoted one is taken verbatim);
+  otherwise there are no arguments. `Sys.executable_name` is the name of the output file.
+* `Sys.os_type` tells the Kernal release; `Sys.word_size` is 16 and
+  `Sys.int_size` 15 (`Sys.max_string_length` is 509, `Sys.max_array_length` 255).
+* **Configuration of the program** (non-standard, useful for `C64.Hw` and other
+  modules): `Sys.heap_start`, `Sys.heap_end`, `Sys.stack_start` and
+  `Sys.stack_end` are pairs `(page, offset)`, like the arguments of
+  `Hw.Mem.peek_at` (an `int` has only 15 bits): the first address of the heap, the
+  address that follows its last byte, the lowest address of the stack and the one
+  that follows its highest byte. `Sys.kernal_off` is `true` for a program built
+  with `-kernal-off` (3.9). They cost nothing in a program that does not use them.
+
+## 5. The `C64` hardware library
+
+### 5.1 Organization
+
+The hardware libraries live in the `C64.*` namespace (`c64lib.cma`), with the
+low-level API isolated in `C64.Hw.*`. There is **one compilation unit per
+submodule**, with `c64.ml` as a facade of aliases, so that `ocamlclean` and the
+tree shaker drop what a program does not use (also the submodules of `C64.Hw`
+and `C64.Mcu`: `C64_hw_mem`, `C64_mcu_gpio`, ...). The library covers the user
+port (the C64 as a microcontroller), the Kernal (`C64.Hw.Kernal`), `C64.Disk`
+and `C64.Sd2iec` for files and directories on disk images and SD2IEC, graphics,
+screen, sprites and sound. The register names and constants live in
+`c64defs.asm`, extended with every register that a library needs.
+
+### 5.2 Saturating arguments
+
+Out-of-range values are clamped to the nearest edge of the interval instead of
+raising an exception, so that the unsafe primitives become safe and the calls
+from OCaml stay direct, without argument checks. Direct screen primitives and a
+faster `locate` for the hires and multicolor modes follow from this.
+
+### 5.3 Inline hardware access (`bcamlnat`)
+
+* **`-O inline-hw`** (`-O time`): the calls of `Hw.Mem.peek_view`,
+  `unsafe_poke`, `poke`, `Hw.Vic`, `Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`
+  `peek` and `poke`, and of their `peek8`/`poke8` variants, whose address (or
+  register offset) is an integer literal become a single load or store, about
+  ten times faster than the call (a few bytes larger each). The value written can
+  be any expression. `Mem.poke` (that checks the address at run time) is inlined
+  only for the I/O area `$D000-$DFFF`: use `Mem.unsafe_poke` for other
+  addresses. `peek_ram`, `peek_at` and `poke_at` are never inlined. The address
+  must be a literal, or an expression on literals that the preprocessor folds
+  (7.3), like `0xD020 - 0x10000`.
+* **`-O inline-hwvar`** (`-O time`): the same when the address is computed at run
+  time, for `Hw.Mem.peek_view`, `peek8_view`, `unsafe_poke`, `unsafe_poke8` and
+  for `peek`, `peek8`, `poke`, `poke8` of `Hw.Vic`, `Hw.Sid`, `Hw.Cia1` and
+  `Hw.Cia2`: about 65 cycles saved per call, 6 to 20 bytes larger each.
+  `Mem.poke` and `Mem.poke8` (they check the address), `Color` and the other
+  primitives are not inlined.
+* **`-O inline-sm`** (`-O time`): `Smallint.to_int`, `of_int` and
+  `to_signed_int` are inline too (4 to 7 bytes larger each).
+
+### 5.4 Memory, screen and graphics layouts
+
+`Hw.Mem.peek_view` shows the memory as the CPU sees it, `peek_ram` the RAM only;
+with `-kernal-off` (3.9) the two agree above `$A000`, and `Sys.kernal_off` tells
+which case applies. Addresses are given as (page, offset) pairs where an `int`
+cannot hold them (2.2).
+
+The graphics module `Gfx` has the layouts of the VIC-II banks. The third one,
+**`Gfx.bank3`**, uses the VIC bank 3 (`$C000-$FFFF`): the screen at `$C000`, the
+sprite pointers at `$C3F8`, the sprite data in `$C400-$CFFF` (blocks 16 to 63)
+and the bitmap at `$E000-$FF3F`; the I/O area `$D000-$DFFF` is not touched.
+It is incompatible with `-stack-hi`, and the program must be built with
+`-kernal-off -mem 0xBFFF` (3.9). The other layouts are described in the
+documentation of `Gfx` (`man 3bc C64`).
+
+### 5.5 Bytes without conversions (`Smallint`)
+
+The functions of `C64` with `Smallint.t` and `Smallint.Vec.t` work on bytes with
+no conversion from and to `int`: `peek8` and `poke8` of `Hw.Mem`, `Hw.Vic`,
+`Hw.Sid`, `Hw.Cia1`, `Hw.Cia2` and `Hw.Color`, `Hw.Mem.fill8_at`, `Hw.Mem8`
+(`peek`, `fill`, `to_vec`, `of_vec`: a module of its own, so that it is linked
+only if used), `Sprite.define_vec` and `Disk.input_smallint`, `input_vec`,
+`output_smallint` and `output_vec`.
+
+### 5.6 Known fixes to remember
+
+`Sound.frame_cycles` returns half the cycles of a frame so that it fits in 15
+bits (PAL/NTSC detection); `clamp` does not link the polymorphic comparisons;
+`Pulse.out` rejects values that would wrap to a negative number. These are
+properties of the library, listed because the same pitfalls apply to your own
+primitives (10.1).
+
+## 6. The SQL library `sqllib`
+
+`sqllib.cma` (to be linked after `c64lib.cma`) is a small relational database on
+a D64/D81 disk image, made of `Pager` (pages with an undo journal), `Btree`,
+`Table` and `Sql`. `Sql` is the abstract syntax of SQL as an OCaml data type
+(`Sql.stmt`; `Sql.Q` has the operators for the conditions): the statements are
+OCaml data, so the program has no lexer and no parser. They can also be written
+in SQL with `[%sql "..."]`, translated at compile time by `bcamlppx` (7.5). The
+limits of the implementation are in the documentation of `Sql`.
+
+## 7. The preprocessor `bcamlppx`
+
+### 7.1 PETSCII and ASCII literals
+
+All string and character literals are converted to PETSCII (2.4). The
+directives of format strings are not converted; `[%petscii "..."]` and
+`[%ascii "..."]` force the conversion of the literal they enclose, in either
+direction. `man bcamlppx` has the details. A text such as `"100% done"` or
+`"50% sure"` is not taken for a format directive when the `%` is followed by a
+space.
+
+### 7.2 Patterns
+
+`[%ascii? ...]` and `[%petscii? ...]` can be used as patterns in a `match`, with
+character and string constants, intervals and or-patterns.
+
+### 7.3 Constant folding
+
+`ocamlc` does not compute the operations on constants, and its integer literals
+have 63 bits whereas BreadCaml integers have 15: `0xD020` does not fit, so
+`Hw.Mem.peek (0xD020 - 0x10000)` would be rejected by the assembler. The
+preprocessor computes, with exact arithmetic, the expressions whose operands are
+integer literals, and replaces them by the result if it is a valid BreadCaml
+integer: the operators `+ - * / mod land lor lxor lsl lsr asr`, `min`, `max`, and
+the functions `~- ~+ lnot succ pred abs` (also nested: `(1 lsl 3) lor 2`).
+
+Not folded: an operand or a result out of range (the expression keeps its
+run-time meaning), a division by 0, a shift amount outside 0..14, `lsr` of a
+negative number, literals with a suffix (`5l`, `5L`, `5n`), and everything inside
+a local open (`M.(...)`, `let open M in ...`), where the operators may be those
+of `M`. The operators must be the `Stdlib` ones: a global `open M` that redefines
+`+` on integers is not seen by the preprocessor. Since the address becomes a
+literal, `-O inline-hw` applies to it (5.3).
+
+### 7.4 Polymorphic variants
+
+The tags are remapped to 15-bit hashes (2.6). `bcamlc` and `bcamlnat` keep the
+tags already assigned in a database file (`-db FILE`, by default the output name
+with the `.db` suffix) that must be the same for every unit of the program and of
+the libraries it uses; `bcamlppx -native` (used with `bcamlopt`) computes the
+15-bit hashes directly and needs no database.
+
+### 7.5 SQL statements (`[%sql "..."]`)
+
+The preprocessor reads, at compile time on the host, the text of
+`[%sql "SELECT title FROM books WHERE year >= :i(y)"]` and replaces it with the
+expression that builds the statement with the functions of `Sql` (a value of
+type `Sql.stmt`).
+
+* **Statements**: `CREATE TABLE t (c INT, d CHAR(n), ...)`,
+  `CREATE [UNIQUE] INDEX ON t (c, ...)`, `DROP TABLE t`,
+  `INSERT INTO t VALUES (v, ...)`, `SELECT` (`*`, columns, `COUNT( * )`, `SUM`,
+  `MIN`, `MAX`; `FROM t [JOIN u ON a = b] [WHERE ...] [ORDER BY c [ASC|DESC]]
+  [LIMIT n]`), `UPDATE t SET c = e, ... [WHERE ...]`, `DELETE FROM t [WHERE ...]`,
+  `BEGIN`, `COMMIT`, `ROLLBACK`.
+* **Expressions**: integers, `'strings'` (a quote is written twice), columns (`c`
+  or `t.c`), `+` and `-`; **conditions**: `= <> < <= > >=`, `LIKE 'pattern'`,
+  `AND`, `OR`, `NOT` and parentheses. Keywords are not case sensitive, names are.
+* **Values of the program**: `:i(e)` (`e` is an `int`), `:s(e)` (a `string`) or
+  `:v(e)` (a `Table.value`); `:i` also works after `LIMIT` and `:s` after `LIKE`.
+* **Limits**: only the statements above (no `GROUP BY`, subqueries, ...); a text
+  that is not a string literal is not translated, so the statement must be written
+  in the source and cannot be built at run time; a syntax error is reported as a
+  compile-time error on the whole literal, with the position of the character in
+  the message. The generated code refers to the modules `Sql` and `Table` by name
+  (`Sql.select`, `Table.I`, ...): do not hide them with a local module of the same
+  name.
+
+## 8. Writing primitives: heap allocation and GC safety
+
+
+BreadCaml has two garbage collectors, chosen when the program is built with
+`-gc`: **mark-and-compact** (the default; `memory_mc.asm`) and **stop-and-copy**
+(Cheney[^1]; `memory_sc.asm`). Any call to `caml_alloc` may trigger a collection,
+and with either collector a collection **moves every live block**. A primitive is
+GC-safe if, at the moment of each `caml_alloc` call, it follows the rules below,
+which hold for both collectors: they have the same roots and the same view of the
+values in them, and differ only in how they work.
+
+The audience of chapters 8 to 11 is the author of custom primitives (6502
+assembly, ACME); they apply to all the compilers. Sections 8.1-8.7 are about heap
+allocation and GC safety, chapter 9 about calling BASIC ROM routines (including
+where to copy the data passed to them), chapter 10 collects the remaining
+conventions (integers, primitive table, purity, exit) and chapter 11 the reserved
+symbol namespace.
+
+| | mark-and-compact (default) | stop-and-copy |
+|---|---|---|
+| heap | one space, about 8/9 of the area between the globals and the stack holds data (the rest is the block map and a table)[^3] | two semi-spaces: only half of the area is usable |
+| moving | live blocks slide down, **keeping their order** in memory | live blocks are copied to the other half in the order they are reached |
+| zero page used by the collector | `GC`..`GC+8` (`$3E-$46`), `$47-$48`, `BLK`, `HEAP` (restored) | `GC`..`GC+7` (`$3E-$45`), `BLK`, `HEAP` |
+
+Do not rely on the order of blocks in memory after an allocation, even though
+mark-and-compact preserves it: the program may be built with the other
+collector. `TMP` is never touched by either of them.
+
+### 8.1 The root set
+
+The collector updates the following locations (the *roots*):
+
+| Root                                   | Notes                                       |
+|----------------------------------------|---------------------------------------------|
+| `ACCU`                                 | the accumulator                             |
+| `ENV`                                  | the current environment / closure           |
+| Caml stack, from `SP` up to `caml_stack_end` | the **live** part only (see 8.4)        |
+| Global table and global data           | scanned block by block                      |
+
+Everything else is **not** a root and is **not updated**: `TMP`, `BLK`, `HEAP`,
+the A/X/Y registers, other zero-page cells, the hardware stack (page 1), `PC`,
+`XARGS`, `TRAPSP`, and any pointer you copied somewhere.
+
+A 16-bit word in a root is interpreted by the collector as follows:
+
+* **lsb = 1**: tagged integer, ignored;
+* **lsb = 0** and **outside** the heap: ignored (code, static data, atoms, stack
+  addresses such as `TRAPSP` frames);
+* **lsb = 0** and **inside** the heap: pointer to **field 0** of a block (or to
+  an infix block[^2]), which will be moved and updated.
+
+So a root must never hold an arbitrary even value that happens to fall in the
+heap range.
+
+### 8.2 Rules, in short
+
+1. **Before `caml_alloc`, every heap value you will still need afterwards must
+   be reachable from a root**, and every root must hold a *valid value*: a
+   tagged integer, or a pointer to field 0 of a block, or `caml_atom0`.
+2. **Never keep, across a `caml_alloc`, a heap pointer in `TMP`, `BLK`, A/X/Y,
+   another zero-page cell, or on the hardware stack** (`PHA`...). After the call
+   it may be stale. `C = 1` on return means a GC happened. Reload such pointers
+   from `ACCU`, `ENV` or `SP[i]` after the call.  (Non-pointer data in `TMP`
+   survives: the collector does not use `TMP`.)
+3. **`ACCU` must hold a valid value at the call.** In particular it must not be
+   an *interior* pointer (e.g. to any *n*th field in a block, *n > 0*), nor a
+   pointer whose high byte you decremented to access the block header (`DEC
+   ACCU+1` `LDY #$FE` `LDA (ACCU),Y`...).  Restore it **before** `JSR
+   caml_alloc`.
+4. **Do not pop the primitive's arguments before allocating and then use them.**
+   Arguments stay on the Caml stack until the primitive returns (`CCALL` pops
+   them afterwards). A slot popped with `INC SP` lies *below* `SP`: it is dead,
+   not scanned, not updated. Read `SP[i]` again **after** the allocation if you
+   need the pointer. The same holds for any value you push: it is live only
+   while it is at an address >= `SP`.
+5. **The new block must be initialised with valid values before the next
+   `caml_alloc`** if its tag is `< No_scan_tag` (251): the collector scans its
+   fields. A tagged integer (e.g. `Val_zero`) is enough. Blocks with a
+   non-scanned tag (`String_tag`, `Double_tag`, `Custom_tag`, ...) need only a
+   correct size; their contents are not read.
+6. **The new block must be reachable from a root before the next `caml_alloc`**
+   *if you still need it*: `JSR caml_load_newblk` (ACCU := BLK) or store it into
+   a stack slot. `BLK` is **not** a root. A block that is not reachable is
+   simply collected.
+7. **Size**: `X = 1..255` words. For zero-size use the atom (`caml_mkatom0`);
+   never call `caml_alloc` with `X = 0`. Strings: at most 509 bytes.
+8. **Pointers kept in roots must point to field 0** of a block. The only allowed
+   exception is an *infix* pointer produced by `CLOSUREREC`
+
+### 8.3 What `caml_alloc` does and returns
+
+```asm
+        ;; in:  A = tag, X = size (words, > 0)
+        JSR caml_alloc
+        ;; out: BLK = &Field(new,0),  A = X = size,  Y = 0,
+        ;;      C = 1 iff a garbage collection took place,
+        ;;      the header (tag, size) is written; the fields are NOT initialised.
+```
+
+* It clobbers the zero-page bytes starting at `GC` ($3E-$45; mark-and-compact
+  also uses `$46-$48`, see the table in the introduction).
+* `Y` is **not** required to be 0 on entry (e.g. `CLOSURE` calls it with `Y` =
+  high byte of the code pointer): `caml_alloc` loads `Y = 0` before starting a
+  collection, because the collector's loops rely on it. Anything *you* call
+  that is not `caml_alloc` follows its own contract.
+* If there is no room even after a collection it raises `Out_of_memory` (it does
+  not return).
+* There is no write barrier: the collector is not generational, so storing into
+  a field of an old block needs no special action.
+
+### 8.4 Why only the live stack counts
+
+The collector scans the stack from `SP` to `caml_stack_end` (exclusive). The
+area below `SP` is **dead** and is neither scanned nor updated. Never rely on
+it, and never leave in the live area a word that is neither a tagged integer, a
+valid pointer, nor an out-of-heap value.
+
+### 8.5 Examples
+
+Each example is a small, self-contained primitive. In all of them the Caml
+arguments follow the usual convention: first argument in `ACCU`, the others on
+the Caml stack (`SP[0]`, `SP[1]`, ...), popped by `CCALL` **after** the
+primitive returns. `Y = 0` on entry.
+
+**8.5.1 — clone a block (header access via hi-byte decrement of `ACCU`)**
+
+`caml_clone`: `ACCU` = a block with at least one field (not an atom); returns a
+shallow copy. The size and tag live in the two bytes just before field 0, which
+the code reaches with `(ACCU),Y` and `Y = $FF/$FE` after decrementing `ACCU+1`.
+
+**Wrong**
+
+```
+caml_clone
+        LDY # -1                ;Y = $FF
+        DEC ACCU + 1            ;ACCU+1 decremented: (ACCU),Y with Y = $FF/$FE
+        LDA (ACCU),Y            ;  reaches the header (access to the size field)
+        TAX                     ;X := size
+        DEY
+        LDA (ACCU),Y            ;A := tag
+        LDY # 0
+        JSR caml_alloc          ;WRONG: ACCU still has its hi byte decremented,
+                                ;  so it is NOT a pointer to field 0 of a block.
+                                ;  If a GC runs, the collector follows a bogus
+                                ;  pointer (or misses the source block).
+        TXA
+        ASL
+        TAY
+        JSR caml_blkcpy         ;(Copies from ACCU: also wrong after the GC)
+        JMP caml_load_newblk
+```
+
+**Right**
+
+```
+caml_clone
+        LDY # -1
+        DEC ACCU + 1            ;Temporary hi-byte decrement, only to read the
+        LDA (ACCU),Y            ;  header: size...
+        TAX                     ;X := size
+        DEY
+        LDA (ACCU),Y            ;...and tag, A := tag
+        INC ACCU + 1            ;RESTORE ACCU before allocating (INC does not
+        LDY # 0                 ;  change A): ACCU = pointer to field 0 again
+        JSR caml_alloc          ;ACCU is a valid root: updated if a GC runs
+        TXA                     ;A := size (caml_alloc returns A = X = size)
+        ASL
+        TAY                     ;C:Y := 2 * size = no. of bytes to copy
+        JSR caml_blkcpy         ;Copy from ACCU (post-GC address) to BLK
+        JMP caml_load_newblk    ;ACCU := the copy
+```
+
+**8.5.2 — box element 1 of a float array (internal pointer to field n, n > 0)**
+
+`caml_second_float`: `ACCU` = float array (at least 2 elements); returns a new
+boxed float holding element 1. Element 1 starts at `Field(ACCU, 3)`, i.e. 6
+bytes (`2 * Double_wosize`) after the start of the block.
+
+**Wrong**
+
+```
+caml_second_float
+        LDA ACCU
+        CLC
+        ADC # 2 * Double_wosize ;ACCU := &Field(ACCU,3): the pointer is used as
+        STA ACCU                ;  an internal pointer to field n, n > 0
+        BCC +
+        INC ACCU + 1
++       LDX # Double_wosize
+        LDA # Double_tag
+        JSR caml_alloc          ;WRONG: ACCU does not point to field 0 of a
+                                ;  block. If a GC runs, it treats ACCU as the
+                                ;  start of a block (reads a bogus header) and
+                                ;  the array is not updated correctly.
+        +caml_move_float ACCU, BLK
+        JMP caml_load_newblk
+```
+
+**Right**
+
+```
+caml_second_float
+        LDX # Double_wosize
+        LDA # Double_tag
+        JSR caml_alloc          ;ACCU = start of the array: valid root,
+                                ;  updated by the GC if one runs
+        LDA ACCU                ;Only NOW build the internal pointer to
+        CLC                     ;  Field(ACCU,3): no allocation follows
+        ADC # 2 * Double_wosize
+        STA ACCU
+        BCC +
+        INC ACCU + 1
++       +caml_move_float ACCU, BLK  ;Float(BLK) := Float(&Field(ACCU,3))
+        JMP caml_load_newblk    ;ACCU := the new box (overwrites the internal
+                                ;  pointer)
+```
+
+**8.5.3 — build a pair (argument pointer cached in `TMP`, argument slot popped)**
+
+`caml_pair`: `ACCU` = `a`, `SP[0]` = `b`; returns the pair `(a, b)`.
+
+**Wrong**
+
+```
+caml_pair
+        LDA (SP),Y              ;1) b is copied into TMP before the
+        STA TMP                 ;   allocation: TMP is not a root, so it
+        INY                     ;   is stale if a GC runs
+        LDA (SP),Y
+        STA TMP + 1
+        LDA SP                  ;2) The primitive pops b's slot itself: the
+        CLC                     ;   slot is now below SP (dead, not scanned
+        ADC # 2                 ;   nor updated), and CCALL will pop it AGAIN
+        STA SP                  ;   after the return, corrupting the stack
+        BCC +
+        INC SP + 1
++       LDX # 2
+        LDA # 0
+        LDY # 0
+        JSR caml_alloc          ;WRONG: b may have moved; TMP keeps the old
+		                        ;  address.
+        ...                     ;Store ACCU and TMP in the new block
+```
+
+**Right**
+
+```
+caml_pair
+        LDX # 2
+        LDA # 0
+        JSR caml_alloc          ;a is in ACCU and b is in SP[0] (a live stack
+                                ;  slot): both are roots, both are updated
+        LDA ACCU                ;Field(new,0) := a  (read after the allocation)
+        STA (BLK),Y             ;Y = 0 after caml_alloc
+        INY
+        LDA ACCU + 1
+        STA (BLK),Y
+        LDY # 0
+        LDA (SP),Y              ;Field(new,1) := b, read from the stack AFTER
+        LDY # 2                 ;  the allocation (post-GC address)
+        STA (BLK),Y
+        LDY # 1
+        LDA (SP),Y
+        LDY # 3
+        STA (BLK),Y
+        LDY # 0
+        JMP caml_load_newblk    ;ACCU := (a, b); CCALL pops b's slot afterwards
+```
+
+**8.5.4 — build the list `[x; y]` (new block only in `TMP`, uninitialised field across a second allocation)**
+
+`caml_two_list`: `ACCU` = x, `SP[0]` = y; returns `[x; y]` (two cons cells,
+tag 0, size 2;`[]` is `Val_zero`).
+
+**Wrong**
+
+```
+caml_two_list
+        LDX # 2
+        LDA # 0
+        JSR caml_alloc          ;cell1
+        LDA BLK
+        STA TMP                 ;1) cell1 addr. kept only in TMP/BLK: not roots!
+        LDA BLK + 1
+        STA TMP + 1
+        LDA ACCU                ;Field(cell1,0) := x
+        STA (BLK),Y
+        INY
+        LDA ACCU + 1
+        STA (BLK),Y             ;2) Field(cell1,1) left uninitialised!
+        LDX # 2
+        LDA # 0
+        LDY # 0
+        JSR caml_alloc          ;WRONG: 1) cell1 is not reachable from any root,
+                                ;  so a GC discards it and TMP becomes stale;
+                                ;  2) even if it were reachable, the collector
+                                ;  would scan its uninitialised Field(1) as if
+                                ;  it were a pointer.
+```
+
+**Right**
+
+```
+caml_two_list
+        LDX # 2
+        LDA # 0
+        JSR caml_alloc          ;cell1 (fields not yet valid, but no allocation
+                                ;  happens before they are filled)
+        LDA ACCU                ;Field(cell1,0) := x
+        STA (BLK),Y
+        INY
+        LDA ACCU + 1
+        STA (BLK),Y
+        INY
+        LDA # <Val_zero         ;Field(cell1,1) := [] : a valid placeholder
+        STA (BLK),Y             ;  (tagged integer) until the real tail exists
+        INY
+        LDA # >Val_zero
+        STA (BLK),Y
+        LDY # 0
+        JSR caml_load_newblk    ;ACCU := cell1: now a root (and fully valid)
+        LDX # 2
+        LDA # 0
+        JSR caml_alloc          ;cell2. A GC may run: ACCU (cell1) is updated
+        LDY # 0
+        LDA (SP),Y              ;Field(cell2,0) := y, read from SP[0] after
+        STA (BLK),Y             ;  the allocation
+        INY
+        LDA (SP),Y
+        STA (BLK),Y
+        INY
+        LDA # <Val_zero         ;Field(cell2,1) := []
+        STA (BLK),Y
+        INY
+        LDA # >Val_zero
+        STA (BLK),Y
+        LDY # 2                 ;Field(cell1,1) := cell2, with cell1 reloaded
+        LDA BLK                 ;  from ACCU (updated by the GC)
+        STA (ACCU),Y
+        INY
+        LDA BLK + 1
+        STA (ACCU),Y
+        LDY # 0
+        RTS                     ;ACCU = cell1 = [x;y]
+```
+
+**8.5.5 — wrap a value (pointer saved on the 6502 hardware stack)**
+
+`caml_wrap`: `ACCU` = v;returns a new 1-field block (tag 0) containing v.
+
+**Wrong**
+
+```
+caml_wrap
+        LDA ACCU
+        PHA                     ;v saved on the hardware stack (page 1):
+        LDA ACCU + 1            ;  not a root, never updated by the GC
+        PHA
+        LDX # 1
+        LDA # 0
+        JSR caml_alloc          ;WRONG: if a GC runs, the saved copy of v
+        PLA                     ;  is stale (old address)
+        STA (BLK),Y             ;(Y = 0: this stores the hi byte first: also a
+        ...                     ;  bug, kept here only for brevity)
+```
+
+**Right**
+
+```
+caml_wrap
+        LDX # 1
+        LDA # 0
+        JSR caml_alloc          ;ACCU = v is a root: updated if a GC runs
+        LDA ACCU                ;Read v AFTER the allocation
+        STA (BLK),Y             ;Field(new,0) := v   (Y = 0)
+        INY
+        LDA ACCU + 1
+        STA (BLK),Y
+        LDY # 0
+        JMP caml_load_newblk    ;ACCU := the new block
+```
+
+### 8.6 Checklist before each `JSR caml_alloc`
+
+- [ ] `ACCU` and `ENV` hold valid values (integers or pointers to field 0).
+- [ ] No `DEC ACCU+1`-style shifted or interior pointer is in any root.
+- [ ] Every argument I still need is still on the stack at an address >= `SP`.
+- [ ] No heap pointer is cached in `TMP`, `BLK`, A/X/Y, other zero-page cells or
+      on the hardware stack.
+- [ ] If a block I allocated earlier is still needed, it is in `ACCU` or on the
+      stack, and its fields (tag < 251) already hold valid values.
+- [ ] `X` is in `1..255`.
+
+### 8.7 Checklist after `JSR caml_alloc`
+
+- [ ] Reload every needed heap pointer from `ACCU`, `ENV` or `SP[i]` (the cached
+      copies may be stale; `C = 1` tells you a GC ran).
+- [ ] Initialise the new block's fields before any further allocation.
+- [ ] Put the new block in `ACCU` (`caml_load_newblk`) or on the stack as soon
+      as it must survive another allocation.
+
+## 9. Calling BASIC ROM routines (floating point and others)
+
+The floating point primitives rely on the routines of the C64 BASIC ROM
+(`C64_FADDT`, `C64_FMULT`, `C64_EXP`, `C64_FCOMP`, `C64_GIVAYF`, `C64_FOUT`...,
+see `c64defs.asm`). A custom primitive may call them too, but the following
+rules must be observed. (KERNAL routines, e.g. `C64_CHROUT`, are always visible
+and are called with a plain `JSR`: the rules below concern the BASIC ROM only.)
+
+### 9.1 Always call them through `+caml_JSR_BASROM`
+
+```
+        +caml_JSR_BASROM C64_EXP        ;never: JSR C64_EXP
+```
+
+If the program, stack included, reaches `$A000` (`caml_stack_end > C64_BASROM`,
+flag `caml_basic_rom_overlap` set by the loader), the BASIC ROM is kept
+*switched off* and the RAM under it is visible. The macro switches the ROM on
+around the call, using a wrapper in safe memory if the calling code itself
+lies in `$A000-$BFFF`. If there is no overlap it expands to a plain `JSR`.
+In every case `A` and the status flags returned by the ROM routine reach the
+caller unchanged, and `X`, `Y` are not touched by the wrapper. The expansion
+has a size which depends on the address where it is assembled (3, 9 or 15
+bytes): do not assume it in branch distances.
+
+### 9.2 Operands read by the ROM must not be in `$A000-$BFFF`
+
+With the ROM switched on, a ROM routine that *reads* an address in
+`$A000-$BFFF` reads the ROM, not the RAM under it. A float block, or a string,
+passed by address (`MOVFM`, `FADD`/`FSUB`/`FMUL`/`FDIV`/`FCOMP`/`FPWRT` with
+`A`/`Y` = address, `FIN`, `STROUT`...) may be there. Under
+`!ifdef caml_basic_rom_overlap`, copy the operand to the zero page first and
+pass the address of the copy (as `caml_compare_val_double_tag` does for
+`FCOMP`):
+
+```
+!ifdef caml_basic_rom_overlap {
+        LDY # 4                         ;copy the 5 bytes of the float
+-       LDA (.V2),Y                     ; to TMP + 8 .. TMP + 12
+        STA TMP + 8,Y
+        DEY
+        BPL -
+        LDA # TMP + 8                   ;A/Y = address of the copy
+        LDY # 0
+} else {
+        LDY .V2 + 1                     ;A/Y = address of the float
+        LDA .V2
+}
+        +caml_JSR_BASROM C64_FCOMP
+```
+
+Writing is not a problem: stores always go to the RAM (`MOVMF` into a heap block
+is fine). Remember that the GC may move the block: the copy must be made from
+a pointer reloaded from `ACCU`/`SP[i]` (see sections 8.2-8.7). Where to put the
+copy is the subject of 9.6.
+
+### 9.3 Float operands: use `caml_float_unop` / `caml_float_binop`
+
+A float block is 6 bytes: the 5 bytes of the C64 MFLPT number and a *flag byte*
+(`Float_flag`): 0 finite, `Fl_pinf`, `Fl_ninf`, `Fl_nan` (see `loader.asm`).
+The ROM knows nothing of infinity and nan, so `caml_float_unop` (copy `ACCU` to
+FAC) and `caml_float_binop` (copy `SP[0]` to FAC and `ACCU` to ARG) return
+`C = 1` if an operand is special: the primitive must then handle that case
+without calling the ROM (`JMP caml_float_special1` / `caml_float_special2` for
+the standard operations, or its own code). Skeleton of a unary primitive:
+
+```
+!ifdef caml_PRIM__my_exp {
+my_exp
+        JSR caml_float_unop             ;FAC := ACCU; C=1 if inf or nan
+        BCC @fin
+        LDX # Fu_EXP                    ;special value: standard behaviour of exp
+        JMP caml_float_special1         ; (or write your own code and RTS)
+@fin    LDX # Fo_EXP                    ;if the ROM overflows: return +infinity
+        STX caml_float_overflow__op
+        +caml_JSR_BASROM C64_EXP
+        JMP caml_float_alloc_result     ;new float := FAC, ACCU := new float
+}
+```
+
+`caml_float_alloc_result` allocates the result and copies FAC into it; the GC
+does not touch FAC/ARG, so allocating between the ROM operation and `MOVMF` is
+safe. Both `unop` and `binop` must be called **directly** from the primitive
+(one `JSR` level): they save the CPU stack pointer that the overflow handler
+will restore (see 9.5), so nothing may be left on the hardware stack between
+that call and the ROM call.
+
+### 9.4 Zero page used by the ROM routines
+
+The FP routines of the ROM clobber, besides FAC/ARG: `$12`, `$22-$2A`, `$47`
+(`FOUT` overwrites it, and `$48`), and the whole area from `TMP + 9` (`$56`)
+to `TMP + 37` (`$72`): `FAC` is at `TMP + 20 .. TMP + 26`, `ARG` at
+`TMP + 28 .. TMP + 34`. The table at the top of `stdlib_floats.asm` lists every
+location. Consequently:
+
+- do not keep anything across a ROM call in `TMP + 9 ... TMP + 37`: `TMP + 0 .. 8`
+  and `TMP + 10 .. 14` are not touched by the arithmetic routines (the
+  PETSCII conversion routines, `FIN`/`FOUT`, use `TMP + 15 .. 19`);
+- the runtime registers (`ACCU`, `SP`, `ENV`, `TRAPSP`, `XARGS`, `GC`, `HEAP`,
+  `BLK`) are not used by the ROM FP routines, with the sole exception of
+  `FOUT`, which overwrites `$47-$48`.
+
+### 9.5 Errors raised by the ROM never come back
+
+The loader redirects the BASIC error vector (`C64_IERROR`) to `caml_syserr`.
+If a ROM routine fails, control goes to `caml_syserr` with the error number in
+`X`, and **does not return to the primitive**:
+
+| BASIC error | Result |
+|---|---|
+| DIVISION BY ZERO | `Division_by_zero` |
+| ILLEGAL QUANTITY | `Invalid_argument "ILLEGAL QUANTITY"` |
+| OUT OF MEMORY | `Out_of_memory` |
+| OVERFLOW | see below |
+| any other | `Sys_error` with the BASIC message |
+
+The exception is raised with the CPU stack reset to its value at program start
+(`caml_hw_stack_ptr`): so, before a ROM call, do not leave anything that must be
+undone on the hardware stack or in memory (e.g. an `SEI`, a modified vector, a
+bank switch...).
+
+**OVERFLOW.** If `caml_float_overflow__op` holds a known operation (`Fo_ADD`,
+`Fo_MUL`, `Fo_POW`, `Fo_EXP`, `Fo_STR`), `caml_float_overflow` computes the
+infinity with the right sign, restores the CPU stack pointer saved by
+`caml_float_unop`/`binop` and returns +-infinity *to the caller of the
+primitive*. With `Fo_NONE` it returns to `caml_syserr`, which raises
+`Sys_error "OVERFLOW"`. The contract is:
+
+- `caml_float_unop` and `caml_float_binop` set `caml_float_overflow__op` to
+  `Fo_NONE` and save the stack pointer: a primitive whose operation has no
+  rule for the sign of infinity just calls the ROM (the error is raised);
+- a primitive whose operation matches one of the `Fo_*` rules sets
+  `caml_float_overflow__op` after `unop`/`binop`, as in the skeleton above;
+- a primitive that calls a ROM routine which may overflow **without** going
+  through `unop`/`binop` (nor `float_of_string`) MUST set both
+  `caml_float_overflow__op` (to `Fo_NONE`, normally) and `caml_float_overflow__sp`
+  (`TSX : STX caml_float_overflow__sp`, executed in the primitive itself: the
+  `INX : INX` in `unop`/`binop` account for their own return address).
+  `caml_float_overflow__op` is reset only after an overflow has been handled,
+  not after a normal return: a stale value would make the handler use a stale
+  stack pointer.
+
+### 9.6 Where to copy the data passed to ROM routines
+
+Never leave a ROM operand, or the buffer a ROM routine writes to, in the
+primitive's own code or data area (`!fill`, `!byte`...: if the program reaches
+`$A000` they may lie under the ROM, and the ROM would read itself), nor in the
+heap or the global data (same problem, and the GC moves them). Use a scratch
+area in RAM that is always visible and that satisfies all of the following:
+
+1. it is **below `$A000`** and outside the program: zero page and pages 1-3
+   qualify, the program starts at `$0801`;
+2. it is **not written by the ROM routine** you are about to call (8.4);
+3. it is **not in use** by the runtime, the standard library or data that must
+   survive the call.
+
+The areas, from the smallest:
+
+| Area | Size | Use and caveats |
+|---|---|---|
+| zero page cells of `TMP` that the FP routines leave alone (8.4) | a few bytes | enough for one 5-byte float operand. |
+| low page 1, above the ROM's own output | 10-16 bytes | the ROM builds the `FOUT` result at `$0100` and uses the area above it for conversions: use it only when no `FOUT` result is needed (`stdlib_format.asm` keeps two 5-byte floats at `$0110` and `$0115`). This relies on the CPU stack, which grows down from the top of the page, not reaching it: keep `JSR` nesting shallow. |
+| BASIC input buffer, `C64_BUF` (`$0200-$0258`) | 89 bytes | the natural place for strings passed to `FIN`/`STROUT`-like routines (up to 88 characters + the terminating 0). It holds the command line read by `Sys.argv` until module `Sys` is initialised (`caml_nonstd_sys_argv`), so do not overwrite it before that; the float conversions in `stdlib_floats.asm` already use it. |
+| cassette buffer, `C64_TBUFFR` (`$033C-$03FB`) | 192 bytes | not used by the runtime, the standard library or c64lib; free unless the program does tape I/O. The best choice for large or long-lived scratch data. |
+
+Procedure: reload the source pointer from a root (`ACCU`, `SP[i]`) *after* any
+`caml_alloc`, copy to the scratch area, pass its address (`A`/`Y`, or `$7A/$7B`
+for `FIN`), call the ROM routine with `+caml_JSR_BASROM`. If the routine writes
+a result into the area, allocate the heap block **first**, then copy the result
+into it with the pointer reloaded again.
+
+### 9.7 Checklist for ROM calls
+
+- [ ] `+caml_JSR_BASROM`, never a bare `JSR`, for BASIC ROM routines.
+- [ ] Memory operands copied to a scratch area (8.6) under
+      `caml_basic_rom_overlap`, from pointers reloaded after any `caml_alloc`;
+      never to the primitive's own code/data area, the heap or the globals.
+- [ ] Float arguments loaded with `caml_float_unop`/`caml_float_binop`, called
+      directly from the primitive; special values handled when `C = 1`.
+- [ ] `caml_float_overflow__op` set for the operation (or left `Fo_NONE`).
+- [ ] Nothing kept in `TMP + 9 .. TMP + 37`, `$12`, `$22-$2A`, `$47-$48` across
+      the call; nothing on the hardware stack to be undone after it.
+
+## 10. Other conventions
+
+### 10.1 Integers are 15 bits
+
+`Val_int` values range from -16384 to 16383. A raw
+16-bit quantity (a cycle count, an address, a word read from the hardware) that
+is shifted into `Val_int` silently wraps if it exceeds that range: return a
+scaled value (e.g. `Sound.frame_cycles` returns half of the cycles of a frame,
+at most 10140) or split it into two results. In OCaml code the assembler
+rejects literals out of range (`BGTINT n p: n out of range`).
+
+### 10.2 At most 256 primitives per program
+
+`CCALL` receives the primitive's index
+in a single byte and uses it to read the low/high address tables. The primitives
+declared with `external` in the linked modules count, plus those that the
+compiler generates itself (string and array accessors, polymorphic comparison,
+...). The primitives that the program never calls (because `bcamlnat`
+replaced every call with inline code, see `-O inline-hw`, `inline-hwvar`,
+`inline-sm`, `kdiv-smint`) have no entry in the table and are not counted: the
+others are numbered consecutively. The `Prim.jumptbl` line of `-showmem` is the
+table (two bytes per entry).
+
+### 10.3 Purity and `ocamlclean`
+
+`ocamlclean` may delete a call whose result is not
+used, only for the primitives listed as free of side effects
+(`Prim.no_side_effect`, see `ocamlclean-prim.patch`). Add a new primitive there
+only if it neither changes memory or hardware state nor *consumes* anything
+(keyboard, input stream, collision registers that clear when read), and does not
+raise exceptions the program could depend on.
+
+### 10.4 Polymorphic comparison is expensive
+
+`<`, `=`, `compare`... on a type the
+compiler does not know to be `int`/`char` call `caml_compare_val`, about 1 KB of
+code. Annotate the types (`(x : int)`) in library code; `tools/polycmp` lists the
+places where the compiler generates a generic comparison.
+
+### 10.5 Primitives that do not return
+
+`caml_sys_exit` shows the pattern: put the
+exit code in `C64_SAREG/C64_SXREG`, restore the CPU stack pointer
+(`LDX caml_hw_stack_ptr : TXS`) and `JMP caml_end`. Do the same for a primitive
+that must abandon the current computation; anything left on the hardware stack
+is discarded.
+
+## 11. Symbol namespace
+
+The runtime, the libraries and the compiler-generated code are assembled
+together with your primitive in a single ACME symbol space. A symbol of yours
+that has the same name as one of the following is either a hard "Symbol already
+defined" error or, worse, a silent redefinition (`!set`, `=` in another pass).
+Keep your symbols out of these names.
+
+### 11.1 Zero-page registers of the abstract machine (ZAM2)
+
+The *Use* column says what a primitive may do with the location: **RW** =
+read and write; **RO** = read only (never modify it); **N/A** = not for
+primitives (the runtime owns it: do not read it, do not write it, and do not
+expect it to keep a value of yours).
+
+| Symbol | Address | Use | Meaning |
+|---|---|---|---|
+| `ACCU` `ACCU+1` | `C64_FREKZP` (`$FB-$FC`) | RW | accumulator: on entry the first argument (a value), on exit the result (a value); a GC root (updated if a GC runs) |
+| `SP` `SP+1` | `C64_FREKZP + 2` (`$FD-$FE`) | RO | Caml stack pointer: `(SP),Y` reads the following arguments (`SP[0]` = second argument, at `Y = 0` and `1`, `SP[1]` at `Y = 2` and `3`, ...); the call glue pops them, the primitive must not change `SP` |
+| `ENV` `ENV+1` | `$2B-$2C` | RO | environment / current closure; a GC root, must be left as found |
+| `XARGS` | `C64_UNUSZP` (`$02`) | N/A | number of extra arguments of an application in progress |
+| `TRAPSP` `TRAPSP+1` | `$2D-$2E` | N/A | trap pointer (exception handlers) |
+| `PC` `PC+1` | `$30-$31` | N/A | program counter (bytecode build only, `-Dcaml_INTERP`) |
+| `caml_interp_fetch` | `$2F-$3D` | N/A | fetch-execute loop, copied into zero page (bytecode build only) |
+
+### 11.2 Other zero-page symbols
+
+| Symbol | Address | Use | Meaning |
+|---|---|---|---|
+| `GC` .. `GC+8` | `$3E-$46` | N/A | collector workspace (also used by `caml_alloc`, which clobbers it: nothing of yours may live there) |
+| | `$47-$48` | N/A | used by `C64_FOUT` |
+| `HEAP` `HEAP+1` | `$49-$4A` | N/A | heap pointer |
+| `BLK` `BLK+1` | `$4B-$4C` | RO | address of field 0 of the block just allocated by `caml_alloc`: write the fields through `(BLK),Y`, but do not modify `BLK` and do not trust it after another allocation (it is not a root; reload it with `JSR caml_load_newblk`) |
+| `TMP` `TMP+1`... | `$4D` and up | RW | scratch area towards the BASIC floating-point zone (see `stdlib_floats.asm`); the collector never touches it, but it is **not** a root: a heap pointer kept there is stale after a GC. BASIC ROM floating-point routines do clobber it |
+
+Every other zero-page name is a `C64_*` symbol of `c64defs.asm`. The whole
+`C64_*` namespace is reserved: if you need a hardware address that is missing,
+add it to `c64defs.asm` instead of defining it in your file.
+
+### 11.3 Constants and macros of the runtime
+
+* Integers: `Val_zero`, `Val_one`, `Val_false`, `Val_true`, `Val_unit`, and the
+  macro `Val_Int`.
+* Block tags and layout: `Abstract_tag`, `Closure_tag`, `Custom_tag`,
+  `Double_array_tag`, `Double_tag`, `Forward_tag`, `Infix_tag`, `Lazy_tag`,
+  `No_scan_tag`, `Object_tag`, `String_tag`, `Double_wosize`, `Float_flag`,
+  `Fl_nan`, `Fl_ninf`, `Fl_pinf`.
+* Standard exceptions, as the index to give to `+caml_raise`: `Out_of_memory`,
+  `Sys_error`, `Failure`, `Invalid_argument`, `End_of_file`, `Division_by_zero`,
+  `Not_found`, `Match_failure`, `Stack_overflow`, `Sys_blocked_io`,
+  `Assert_failure`, `Undef_rec_module`. Do not use these names for your own
+  symbols.
+* Float tables of `stdlib_floats.asm`: every symbol that starts with `Fb_`,
+  `Fo_`, `Ft_` or `Fu_` (e.g. `Ft_ZERO`, `Fu_NEG`).
+* The opcode macros of the native back-end: **every name made of `i` plus two
+  lower-case hexadecimal digits** (`i00` ... `iff`, e.g. `i0a`, `ide`, `iad`) is a
+  macro that `bcamlnat` calls as `+i4a`. A label or a variable `ide` is not
+  allowed; `Ide` or `idx` are.
+
+### 11.4 Prefix `caml_`
+
+All the names starting with `caml_` are reserved to the runtime, the libraries
+and the compiler: routines, macros (`+caml_NEXT`, `+caml_raise`,
+`+caml_grow_stack`, `+caml_JSR_BASROM`...), data, the flags `caml_PRIM__<name>`
+and `caml_AUX__<name>` (set by the compiler and by `depends.asm`), the labels
+`caml_XXXX` (4 hexadecimal digits) generated for every bytecode address, and the
+symbols `caml_glob_*`, `caml_stack_*`, `caml_program`, `caml_externals_*`,
+`caml_std_exn`, `caml_exn_no`, `caml_atom0`.
+
+The whole `caml_*` prefix is reserved, also to avoid clashes with names that
+future versions of BreadCaml may introduce. No name with this prefix is
+available for custom primitives, not even `caml_nonstd_*`: it is reserved to
+the `external`s of the standard library and of c64lib that are not in the
+original OCaml, and `tools/mkproto -p caml_nonstd_` relies on it to generate the C file with the prototypes that the
+linker needs. Give your primitives names with a prefix of your own (for
+instance `mylib_`), and generate the prototypes for your files with
+`tools/mkproto` and the appropriate arguments: `-p TAG FILE` selects the global
+labels that start with `TAG`, `-c TAG FILE` those followed by a comment `;TAG`.
+Everything else in your file should be local:
+
+* inside a `!zone` of your own (the name must not start with `caml_`), use
+  `.name` for the symbols and `@name` for labels;
+* use anonymous labels (`+`, `-`) for short jumps.
+
+A prefix of your choice (for instance a short abbreviation of your library) is
+safe, as long as the names are not among the reserved ones above.
+
+
+[^1]: See the [Cheney's algorithm](https://en.wikipedia.org/wiki/Cheney%27s_algorithm)
+page on Wikipedia.
+
+[^3]: Mark-and-compact marks the live blocks by pointer reversal
+(Deutsch-Schorr-Waite, no stack), builds a bit map with one bit per 2-byte
+word of data, and slides the live blocks down, updating every pointer. Its
+header comment in `memory_mc.asm` describes the phases and the heap layout.
+
+[^2]: `CLOSUREREC` creates a single block containing several functions; a
+pointer to the *k*-th function is an *infix pointer*, i.e., a pointer to an
+*infix block* (tag `Infix_tag`, whose size field is the offset in words from the
+start of the closure block). Such pointers may appear in `ENV`, `ACCU` and on
+the stack. The collector moves the main block and recomputes the infix pointer.
+
+## 12. Development environment
+
+### 12.1 Building BreadCaml
+
+`./configure` checks the prerequisites and `make` builds everything (do not use
+`make -j`: the library directories are built in order). The build is
+self-sufficient: it unpacks and builds the OCaml 4.14.5 release bundled in
+`src/ocaml/` (the tarball `ocaml-4.14.5.tar.gz`, checked against
+`ocaml-4.14.5.tar.gz.sha256`) and the bundled OByteLib and ocamlclean, so no
+`opam` switch is needed, and later installations of OCaml packages cannot break
+the compilers. The same OCaml release is the reference of the standard library
+(4.1). The patch `src/ocaml/ocaml-4.14.5-6502.patch` adds the 6502 back end to
+that source; it only changes code guarded by `Config.architecture = "6502"`, and
+the modified files carry the markers of 4.1 and the library header. See
+`INSTALL.md` for the details, the options and the installation.
+
+### 12.2 Tools
+
+* `tools/polycmp file.ml...` lists the polymorphic comparisons that the compiler
+  generates, so that they can be avoided with type annotations (each one links
+  `caml_compare_val`, about 1 KB).
+* `tools/mkproto` generates the C file with the prototypes of the primitives
+  that the bytecode linker needs (see 11).
+* `tools/mkdepends` computes the dependencies among the assembly files.
+* `tools/sync_stdlib_docs` brings the documentation of the standard library in
+  line with the reference OCaml release.
+* `-keep-asm` (`-keep`) and `-showmem` (3.4, 3.5) show the generated assembly and the
+  memory map; they are the first tools for reducing the size of a program.
+
+### 12.3 Editors and Merlin
+
+Any editor will do, but completion, type info and error checking as you type are
+provided by [Merlin](https://ocaml.github.io/merlin/) (or by `ocaml-lsp-server`,
+which is built on it) once it knows where the BreadCaml standard library is.
+Merlin can be installed with `opam` (`opam install merlin`, plus
+`ocaml-lsp-server` for the LSP clients) and must be built for the same OCaml
+release as BreadCaml (4.14.x), otherwise it cannot read the `.cmi` files of the
+library.
+
+Put a `.merlin` file in the project folder. An example, with the paths of your
+installation (the one printed by `bcamlc -where` is the library directory, and
+`bcamlppx` is the preprocessor installed with the compilers):
+
+```
+STDLIB /usr/local/lib/breadcaml
+S .
+B .
+FLG -ppx "/usr/local/bin/bcamlppx -native"
+```
+
+`STDLIB` points to the BreadCaml library (the sources of the standard library are
+there too, so "jump to definition" works), `S .` is the folder of the sources and
+`B .` the one of the compiled files. The `FLG -ppx` line is the one that
+`bcamlopt` uses: it makes Merlin run the preprocessor in its `-native` mode, which
+needs no database of polymorphic variants. It also does for sources that are
+compiled with `bcamlc` or `bcamlnat`, because Merlin runs the preprocessor only
+to handle the extension nodes correctly.
+
+The `[%petscii ...]` and `[%ascii ...]` extension nodes, the renamed polymorphic
+variants and the folded integer constants are the work of `bcamlppx`. Without the
+`FLG -ppx` line Merlin does not run it: it flags the extension nodes as
+"Uninterpreted extension" and does not see the PETSCII strings and the folded
+constants; it is harmless.
+
+Suggestions for other tools:
+
+* **Emacs**: `tuareg` + `merlin`.
+* **VS Code**: the "OCaml Platform" extension (it runs `ocamllsp`).
+* **Vim/Neovim**: the `merlin` plugin, or an LSP client with `ocamllsp`.
+* `ocamllsp` reads `.merlin` through the `dot-merlin-reader` package.

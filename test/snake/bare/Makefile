@@ -17,7 +17,7 @@ SHELL := /bin/bash
 TARGET := snake.prg
 SOURCE := iOtools snake
 EXTLIB := iOtools
-COMP = bcamlopt #bcamlc
+COMP = bcamlnat #bcamlc
 FLAGS = -O time -db snake.db -showmem
 ASMFLAGS = #-r snake.rep
 

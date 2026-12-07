@@ -18,9 +18,13 @@
 ;;  - short form  (peek, poke):         the tagged int, sign-extended, IS the
 ;;      address: 0..$3FFF -> $0000-$3FFF, -16384..-1 -> $C000-$FFFF.
 ;;  - page form   (peek_at, poke_at):   address = page * 256 + off, both 0..255.
-;; poke/poke_at refuse addresses in [$0000, caml_stack_end) (Invalid_argument);
+;; poke/poke_at refuse addresses in [$0000, caml_prot_end) (Invalid_argument);
 ;; unsafe_poke/unsafe_poke_at do not check anything. The value is masked to 8 bits.
 ;; peek_ram/peek_at_ram read the RAM under the ROMs/I/O (interrupts disabled).
+
+!ifndef caml_prot_end {                 ;End of the memory the program owns: pokes
+        caml_prot_end = caml_stack_end  ; below it are refused. (With the stack in
+}                                       ; $E000+, bcamlopt -stack-hi: heap end.)
 
 !zone caml_C64_HW {
 
@@ -45,12 +49,12 @@
         STA ACCU
         STX ACCU + 1
 }
-;; C := 1 iff ACCU (address) >= caml_stack_end (unsigned 16 bit compare)
+;; C := 1 iff ACCU (address) >= caml_prot_end (unsigned 16 bit compare)
 !macro caml_hw_check {
         LDA ACCU
-        CMP # <caml_stack_end
+        CMP # <caml_prot_end
         LDA ACCU + 1
-        SBC # >caml_stack_end
+        SBC # >caml_prot_end
 }
 ;; A := low 8 bits of Int_val(SP[.n])   {leaves Y = 0}
 !macro caml_hw_value .n {
@@ -190,7 +194,7 @@ caml_nonstd_hw_poke_at
 ;; ---- block operations --------------------------------------------------------
 ;; fill_at page off len v / blit_at spage soff dpage doff len
 ;; len is 0..16383. The checked versions raise Invalid_argument if the (first)
-;; destination address is below caml_stack_end, if len is negative, or if the
+;; destination address is below caml_prot_end, if len is negative, or if the
 ;; destination range wraps around $FFFF. A range ending exactly at $FFFF is ok.
 ;; blit_at works also if source and destination overlap.
 
@@ -290,10 +294,10 @@ caml_nonstd_hw_fill_at
         +caml_hw_addr_page
         +caml_hw_int16 1
         LDA ACCU
-        CMP # <caml_stack_end
+        CMP # <caml_prot_end
         LDA ACCU + 1
-        SBC # >caml_stack_end
-        BCC @err                        ;destination below caml_stack_end
+        SBC # >caml_prot_end
+        BCC @err                        ;destination below caml_prot_end
         LDA TMP + 1
         CMP # $40
         BCS @err                        ;negative length
@@ -404,10 +408,10 @@ caml_nonstd_hw_fill_at8
         +caml_hw_addr_page
         +caml_hw_int16 1
         LDA ACCU
-        CMP # <caml_stack_end
+        CMP # <caml_prot_end
         LDA ACCU + 1
-        SBC # >caml_stack_end
-        BCC @err                        ;destination below caml_stack_end
+        SBC # >caml_prot_end
+        BCC @err                        ;destination below caml_prot_end
         LDA TMP + 1
         CMP # $40
         BCS @err                        ;negative length
@@ -445,10 +449,10 @@ caml_nonstd_hw_blit_at
         STA TMP + 4
         +caml_hw_int16 3
         LDA TMP + 4
-        CMP # <caml_stack_end
+        CMP # <caml_prot_end
         LDA TMP + 5
-        SBC # >caml_stack_end
-        BCC @err                        ;destination below caml_stack_end
+        SBC # >caml_prot_end
+        BCC @err                        ;destination below caml_prot_end
         LDA TMP + 1
         CMP # $40
         BCS @err                        ;negative length

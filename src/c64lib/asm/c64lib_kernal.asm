@@ -82,7 +82,7 @@
 +       TYA                             ;A := length
         LDX ACCU
         LDY ACCU + 1
-        JSR C64_KSETNAM
+        +caml_JSR_KRN C64_KSETNAM
 }
 
 ;; open_file lfn dev sa name -> error code
@@ -94,11 +94,11 @@ caml_nonstd_kn_open
         TAX
         +caml_kn_a8                     ;logical file number
         LDY TMP
-        JSR C64_KSETLFS
+        +caml_JSR_KRN C64_KSETLFS
         +caml_kn_nameptr 2
         JSR caml_string_length_yx
         +caml_kn_setnam
-        JSR C64_KOPEN
+        +caml_JSR_KRN C64_KOPEN
         +caml_kn_ret_err
         RTS
 }
@@ -106,7 +106,7 @@ caml_nonstd_kn_open
 !ifdef caml_PRIM__caml_nonstd_kn_close {
 caml_nonstd_kn_close
         +caml_kn_a8
-        JSR C64_KCLOSE
+        +caml_JSR_KRN C64_KCLOSE
         +caml_kn_ret_unit
         RTS
 }
@@ -115,7 +115,7 @@ caml_nonstd_kn_close
 caml_nonstd_kn_chkin
         +caml_kn_a8
         TAX
-        JSR C64_KCHKIN
+        +caml_JSR_KRN C64_KCHKIN
         +caml_kn_ret_err
         RTS
 }
@@ -123,40 +123,40 @@ caml_nonstd_kn_chkin
 caml_nonstd_kn_chkout
         +caml_kn_a8
         TAX
-        JSR C64_KCHKOUT
+        +caml_JSR_KRN C64_KCHKOUT
         +caml_kn_ret_err
         RTS
 }
 ;; clrchn () / clall () -> unit
 !ifdef caml_PRIM__caml_nonstd_kn_clrchn {
 caml_nonstd_kn_clrchn
-        JSR C64_KCLRCHN
+        +caml_JSR_KRN C64_KCLRCHN
         +caml_kn_ret_unit
         RTS
 }
 !ifdef caml_PRIM__caml_nonstd_kn_clall {
 caml_nonstd_kn_clall
-        JSR C64_KCLALL
+        +caml_JSR_KRN C64_KCLALL
         +caml_kn_ret_unit
         RTS
 }
 ;; chrin () -> byte (0..255); chrout byte -> unit; readst () -> status byte
 !ifdef caml_PRIM__caml_nonstd_kn_chrin {
 caml_nonstd_kn_chrin
-        JSR C64_KCHRIN
+        +caml_JSR_KRN C64_KCHRIN
         +caml_kn_ret8
         RTS
 }
 !ifdef caml_PRIM__caml_nonstd_kn_chrout {
 caml_nonstd_kn_chrout
         +caml_kn_a8
-        JSR C64_KCHROUT
+        +caml_JSR_KRN C64_KCHROUT
         +caml_kn_ret_unit
         RTS
 }
 !ifdef caml_PRIM__caml_nonstd_kn_readst {
 caml_nonstd_kn_readst
-        JSR C64_KREADST
+        +caml_JSR_KRN C64_KREADST
         +caml_kn_ret8
         RTS
 }
@@ -166,13 +166,13 @@ caml_nonstd_kn_readst
 !ifdef caml_PRIM__caml_nonstd_kn_load {
 caml_nonstd_kn_load
         LDA # 0
-        JSR C64_KSETMSG                 ;no Kernal messages
+        +caml_JSR_KRN C64_KSETMSG                 ;no Kernal messages
         +caml_kn_s8 0                   ;secondary address
         TAY
         +caml_kn_a8                     ;device
         TAX
         LDA # 1                         ;logical file number (not used)
-        JSR C64_KSETLFS
+        +caml_JSR_KRN C64_KSETLFS
         +caml_kn_s8 3                   ;off
         STA TMP
         +caml_kn_s8 2                   ;page
@@ -183,7 +183,7 @@ caml_nonstd_kn_load
         LDX TMP
         LDY TMP + 1
         LDA # 0                         ;0 = load
-        JSR C64_KLOAD
+        +caml_JSR_KRN C64_KLOAD
         BCS +
         STX C64_EAL                     ;whichever the Kernal version,
         STY C64_EAL + 1                 ; the end address is in EAL/EAH
@@ -209,19 +209,19 @@ caml_nonstd_kn_range
 !ifdef caml_PRIM__caml_nonstd_kn_save {
 caml_nonstd_kn_save
         LDA # 0
-        JSR C64_KSETMSG                 ;no Kernal messages
+        +caml_JSR_KRN C64_KSETMSG                 ;no Kernal messages
         +caml_kn_a8                     ;device
         TAX
         LDA # 1                         ;logical file number (not used)
         LDY # 1                         ;secondary address (forced by Kernal)
-        JSR C64_KSETLFS
+        +caml_JSR_KRN C64_KSETLFS
         +caml_kn_nameptr 0
         JSR caml_string_length_yx
         +caml_kn_setnam
         LDA # C64_STAL                  ;zero page address of the start pointer
         LDX C64_EAL
         LDY C64_EAL + 1
-        JSR C64_KSAVE
+        +caml_JSR_KRN C64_KSAVE
         +caml_kn_ret_err
         RTS
 }

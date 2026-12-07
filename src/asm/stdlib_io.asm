@@ -26,7 +26,11 @@ caml_nonstd_print_char
         STY ACCU + 1
         LDX # <Val_unit
         STX ACCU
+  !ifdef caml_kernal_off {
+        JMP caml_krn_chrout             ;JMP = JSR+RTS
+  } else {
         JMP C64_CHROUT                  ;JMP = JSR+RTS
+  }
 }
 
 !ifdef caml_PRIM__caml_nonstd_read_line {
@@ -44,7 +48,7 @@ caml_nonstd_read_line
         STY @CNT                        ;reset char counter
         STY @CNT + 1
         STY C64_BLNSW                   ;enable cursor blink
--       JSR C64_GETIN                   ;A:=char from keyboard; X,Y:=?
+-       +caml_GETIN                   ;A:=char from keyboard; X,Y:=?
         BEQ -                           ;no char entered
         TAX                             ;save char in X
         CMP # $14
@@ -68,7 +72,7 @@ caml_nonstd_read_line
 +       INC @CNT                        ;increment the counter
         BNE +
         INC @CNT + 1
-+       JSR C64_CHROUT                  ;print char
++       +caml_CHROUT                  ;print char
         JMP -                           ;process next char
 @delete LDA @CNT                        ;if counter_lo = 0
         BNE +
@@ -81,10 +85,10 @@ caml_nonstd_read_line
         DEC @PTR + 1                    ;then decr pointer_hi
 +       DEC @PTR                        ;decr pointer_lo
         TXA                             ;reload char in A
-        JSR C64_CHROUT                  ;print char
+        +caml_CHROUT                  ;print char
         JMP -                           ;process next char
 @return DEC C64_BLNSW                   ;disable cursor blink
-        JSR C64_CHROUT                  ;print newline
+        +caml_CHROUT                  ;print newline
         LSR @CNT + 1
         ROR @CNT                        ;counter := counter / 2
         LDY # 0
@@ -113,10 +117,10 @@ caml_nonstd_print_string
 -       DEX                             ;X := X - 1
         BEQ +                           ;Exit loop when X=0
         LDA (ACCU),Y                    ;Loop: print 2 chars a time
-        JSR C64_CHROUT                  ; first char
+        +caml_CHROUT                  ; first char
         INY
         LDA (ACCU),Y
-        JSR C64_CHROUT                  ; second one
+        +caml_CHROUT                  ; second one
         INY
         BNE -                           ;Continue loop
         INC ACCU + 1
@@ -126,7 +130,7 @@ caml_nonstd_print_string
         BNE +                           ;If last byte = 0
         DEY
         LDA (ACCU),Y                    ;then load previous one
-        JSR C64_CHROUT                  ; and print it.
+        +caml_CHROUT                  ; and print it.
 +       LDA # Val_unit
         STA ACCU
         LDY # 0
@@ -137,7 +141,7 @@ caml_nonstd_print_string
 !ifdef caml_PRIM__caml_nonstd_get_key {
 caml_nonstd_get_key
         ;; C64.Key.get : unit -> char; '\000' if no key is waiting
-        JSR C64_GETIN                   ;A := PETSCII code or 0
+        +caml_GETIN                   ;A := PETSCII code or 0
         LDY # 0
         STY ACCU + 1
         SEC
@@ -150,7 +154,7 @@ caml_nonstd_get_key
 !ifdef caml_PRIM__caml_nonstd_wait_key {
 caml_nonstd_wait_key
         ;; Stdlib.stdin, C64.Key.wait : unit -> char; waits for a key
--       JSR C64_GETIN
+-       +caml_GETIN
         BEQ -
         LDY # 0
         STY ACCU + 1

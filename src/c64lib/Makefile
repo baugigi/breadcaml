@@ -19,7 +19,7 @@ include $(if $(wildcard $(CONF)),$(CONF),$(error \
 
 # C64.* : the Commodore 64 specific library (NOT part of the OCaml standard
 # library, hence not in src/stdlib). Programs link it explicitly:
-#       bcamlopt c64lib.cma prog.ml        (or bcamlc ...)
+#       bcamlnat c64lib.cma prog.ml        (or bcamlc ...)
 # The Assembly primitives are in asm/c64lib_*.asm; src/asm/Makefile merges
 # them into stdlib.asm, so that the dependency resolution works across files.
 

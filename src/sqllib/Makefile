@@ -21,7 +21,7 @@ include $(if $(wildcard $(CONF)),$(CONF),$(error \
 # (NOT part of the OCaml standard library, hence not in src/stdlib). It keeps
 # its data on a D64/D81 disk image, through C64.Disk, so it needs c64lib.cma.
 # Programs link it explicitly:
-#       bcamlopt c64lib.cma sqllib.cma prog.ml       (or bcamlc ...)
+#       bcamlnat c64lib.cma sqllib.cma prog.ml       (or bcamlc ...)
 # The Assembly primitives are in asm/sqllib_*.asm; src/asm/Makefile merges
 # them into stdlib.asm, so that the dependency resolution works across files.
 

@@ -16,7 +16,7 @@ SHELL := /bin/bash
 
 TARGET := snake.prg
 SOURCE := snake
-COMP = bcamlopt
+COMP = bcamlnat
 FLAGS = -showmem -O time -gc stop_and_copy -mem 0xCFFF
 ASMFLAGS = -r snake.rep
 

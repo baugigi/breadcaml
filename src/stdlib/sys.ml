@@ -94,6 +94,13 @@ let max_floatarray_length = 85
 let max_string_length = 509
 let runtime_variant () = ""
 let runtime_parameters () = ""
+external conf : int -> int = "caml_nonstd_sys_conf"
+let addr i = (conf (i + 1), conf i)
+let heap_start = addr 0
+let heap_end = addr 2
+let stack_start = addr 4
+let stack_end = addr 6
+let kernal_off = conf 8 <> 0
 (* ++*)
 
 (*--

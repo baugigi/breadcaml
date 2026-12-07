@@ -15,7 +15,7 @@
 ;; -----------------------------------------------------------------------------
 ;;                  DATA OF THE STANDARD LIBRARY ROUTINES
 ;; -----------------------------------------------------------------------------
-;; This file is included by bcamlc/bcamlopt right after loader.asm, before the
+;; This file is included by bcamlc/bcamlnat right after loader.asm, before the
 ;; program code: the data below (tables, constants, buffers and variables of
 ;; the routines of the stdlib_*.asm files) lie in the lowest part of the memory,
 ;; which never overlaps the BASIC ROM. So the BASIC ROM routines can read them
@@ -119,5 +119,15 @@ caml_i_custom__int64
 
 caml_OOID
         !word Val_zero                  ; init value for OOID
+
+;; ------------------------------ native code (ocamlopt) -----------------------
+
+;; Float registers of the code of ocamlopt: 4 cells of 6 bytes (BASIC format
+;; and flag byte), and 2 scratch cells (operands in the stack). Low in memory
+;; so that the BASIC ROM can read them (FCOMP).
+!ifdef caml_native {
+caml_nfr
+        !fill 36, 0
+}
 
 } ;zone caml_NOOVERLAP

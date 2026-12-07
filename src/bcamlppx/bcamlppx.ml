@@ -22,6 +22,7 @@ let usage () =
   Printf.printf
     "%s - The BreadCaml preprocessor.\n\
      Usage:\t%s <db_file> <in_file> <out_file>\n\
+     \t%s -native <in_file> <out_file>\n\
      \t%s -d|--dump <db_file>\n\
      \t%s -h|-help|--help\n\
      Read the AST from <in_file>, pre-process it using the <db_file> database\n\
@@ -34,15 +35,21 @@ let usage () =
      Options:\n\
      \  -d, --dump <db_file>\n\
      \tshow the list of polymorphic variant renamings saved in <db_file>\n\
+     \  -native\n\
+     \tfor bcamlopt: no renaming of the polymorphic variants (its compiler\n\
+     \thashes the labels to 15 bits) and no database\n\
      \  -h, -help, --help\n\
      \tprint this message\n"
-    bn_self bn_self bn_self bn_self
+    bn_self bn_self bn_self bn_self bn_self
 
-let ppx _argv =
+(* [native]: the compiler hashes the labels of the polymorphic variants to 15
+   bits itself (bcamlopt), so they are not renamed *)
+let ppx ~native _argv =
   let m0 = SqlPPX.mapper in
   let m1 = PolyvarPPX.mapper in
   let m2 = PetsciiPPX.mapper in
   let m3 = ConstFoldPPX.mapper in
+  let m1 = if native then default_mapper else m1 in
   { default_mapper with
     expr = (fun mapper expr' ->
         m3.expr m3 (m2.expr m2 (m1.expr m1 (m0.expr m0 expr'))));
@@ -51,13 +58,16 @@ let ppx _argv =
 
 let () =
   match Sys.argv with
+  | [| self; "-native"; infile; outfile |] ->
+    (* no database: the labels are not renamed *)
+    run_main (fun _ -> ppx ~native:true [| self; infile; outfile |])
   | [| self; dbfile; infile; outfile |] ->
     let fd = Unix.(openfile dbfile [O_RDWR; O_CREAT] 0o666) in
     Unix.(lockf fd F_LOCK 0);
     begin (* critical section *)
       if Unix.((fstat fd).st_size) > 0 then
         PolyvarPPX.db_load (Unix.in_channel_of_descr fd);
-      run_main (fun _ -> ppx [| self; infile; outfile |]);
+      run_main (fun _ -> ppx ~native:false [| self; infile; outfile |]);
       ignore Unix.(lseek fd 0 SEEK_SET);
       Unix.ftruncate fd 0;
       PolyvarPPX.db_save (Unix.out_channel_of_descr fd);

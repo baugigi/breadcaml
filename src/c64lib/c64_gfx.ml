@@ -18,6 +18,7 @@ type mode = Hires | Multicolor
 type layout = { bank : int; screen : int; bitmap : int; sprites : int }
 
 let bank2 = { bank = 2; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
+let bank3 = { bank = 3; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
 let bank1 = { bank = 1; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
 
 external prim_init : int -> int -> int -> int -> unit = "caml_nonstd_gfx_init"

@@ -93,6 +93,32 @@ val format : ?dev:int -> ?id:string -> string -> unit
     quick format of an already formatted disk). {b Destroys all data.} On
     an SD2IEC it works on a mounted image only. *)
 
+(** {2 Direct access to the blocks}
+
+    Reads and writes the 256-byte blocks of a disk (track, sector) with the
+    [U1] and [U2] commands, without the file system and the block
+    allocation map: the data base of a program keeps its own. On an SD2IEC it
+    works on a mounted image ({!Sd2iec.mount}): D64 (tracks 1..35, 17..21
+    sectors per track), D81 (tracks 1..80, 40 sectors). Blocks that belong to
+    files or to the directory must not be written. *)
+
+type block_dev
+
+val block_open : ?dev:int -> unit -> block_dev
+(** Opens a buffer channel of the drive (only one at a time per drive is
+    needed). *)
+
+val block_close : block_dev -> unit
+
+val block_read : block_dev -> track:int -> sector:int -> bytes -> int -> unit
+(** [block_read d ~track ~sector b pos]: reads the 256 bytes of the block
+    into [b] at [pos]. Raises {!Dos_error} (e.g. [66], illegal track or
+    sector) on a drive error. *)
+
+val block_write : block_dev -> track:int -> sector:int -> bytes -> int -> unit
+(** [block_write d ~track ~sector b pos]: writes the 256 bytes of [b] at
+    [pos] into the block. *)
+
 (** {2 Files} *)
 
 type kind = Seq | Prg | Usr
