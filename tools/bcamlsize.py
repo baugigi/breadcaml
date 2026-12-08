@@ -757,3 +757,109 @@ def gc_retry(texts, verbose=False):
     if verbose:
         sys.stderr.write('gc retry stubs: %d\n' % n)
     return out
+
+
+# ---------------------------------------------------------------------------
+# identical constant data
+# ---------------------------------------------------------------------------
+def data_dedup(texts, verbose=False):
+    """Immutable constants of the data section (labels camlUnit__N whose lines
+    are all `!word`): two labels with the same words share one copy.  The last
+    word of a chunk is kept, since it can be the header of the next block (the
+    header sits before its label); the first words are removed, the label is
+    renamed to the surviving one in every unit."""
+    LAB = re.compile(r'^(caml\w+__\d+)\s*$')
+    alias = {}
+    total = 0
+    while True:
+        seen = {}
+        new = {}
+        for ti, t in enumerate(texts):
+            L = t.split('\n')
+            inside = False
+            i = 0
+            while i < len(L):
+                l = L[i]
+                if re.match(r'^caml\w+__data_begin\s*$', l): inside = True
+                elif re.match(r'^caml\w+__data_end\s*$', l): inside = False
+                m = LAB.match(l) if inside else None
+                if m:
+                    j = i + 1
+                    while j < len(L) and re.match(r'^\t!word [\w+\-<>]+\s*$', L[j]): j += 1
+                    body = tuple(x.strip() for x in L[i + 1:j])
+                    if len(body) >= 2 and (j >= len(L) or not L[j].startswith('\t')):
+                        key = tuple(alias.get(w.split(' ', 1)[1], w.split(' ', 1)[1]) for w in body[:-1]) + (body[-1],)
+                        if key in seen: new[m.group(1)] = seen[key]
+                        else: seen[key] = m.group(1)
+                    i = j; continue
+                i += 1
+        new = {k: v for k, v in new.items() if k not in alias}
+        if not new: break
+        alias.update(new)
+    if not alias:
+        return texts
+    for k in list(alias):
+        while alias[k] in alias: alias[k] = alias[alias[k]]
+    out = []
+    pat = re.compile(r'\b(' + '|'.join(sorted(map(re.escape, alias), key=len, reverse=True)) + r')\b')
+    for t in texts:
+        L = t.split('\n')
+        res = []
+        i = 0
+        inside = False
+        while i < len(L):
+            l = L[i]
+            if re.match(r'^caml\w+__data_begin\s*$', l): inside = True
+            elif re.match(r'^caml\w+__data_end\s*$', l): inside = False
+            m = LAB.match(l) if inside else None
+            if m and m.group(1) in alias:
+                j = i + 1
+                while j < len(L) and re.match(r'^\t!word [\w+\-<>]+\s*$', L[j]): j += 1
+                total += 2 * (j - i - 2)
+                res.append(L[j - 1]); i = j; continue
+            res.append(pat.sub(lambda mm: alias[mm.group(1)], l)); i += 1
+        out.append('\n'.join(res))
+    # the aliases may chain
+    if verbose:
+        sys.stderr.write('data dedup: %d labels, %d bytes\n' % (len(alias), total))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# caml_data_segments: only the segments that can hold GC roots
+# ---------------------------------------------------------------------------
+def data_segments(texts, verbose=False):
+    """A unit whose data section is empty, or holds only immutable constants
+    (labels caml..__N, which never point into the heap), is not a root area:
+    its pair of addresses is removed from caml_data_segments.  The units that
+    have a module block or any other label stay."""
+    droppable = set()
+    for t in texts:
+        L = t.split('\n')
+        inside = None
+        info = {}
+        for l in L:
+            m = re.match(r'^(caml\w+?)__data_begin\s*$', l)
+            if m: inside = m.group(1); info[inside] = True; continue
+            if re.match(r'^caml\w+__data_end\s*$', l): inside = None; continue
+            if inside and not l.startswith('\t') and l.strip() and not re.match(r'^%s__\d+\s*$' % re.escape(inside), l):
+                info[inside] = False
+        droppable |= {k for k, v in info.items() if v and k != 'caml_startup'}
+    if not droppable: return texts
+    out = []
+    n = 0
+    for t in texts:
+        if 'caml_data_segments' not in t or not re.search(r'^caml_data_segments\s*$', t, re.M):
+            out.append(t); continue
+        L = t.split('\n')
+        res = []
+        i = 0
+        while i < len(L):
+            m = re.match(r'^\t!word (caml\w+?)__data_begin\s*$', L[i])
+            if m and m.group(1) in droppable and i + 1 < len(L) and L[i + 1].strip() == '!word %s__data_end' % m.group(1):
+                i += 2; n += 1; continue
+            res.append(L[i]); i += 1
+        out.append('\n'.join(res))
+    if verbose:
+        sys.stderr.write('data segments dropped: %d\n' % n)
+    return out

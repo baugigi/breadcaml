@@ -150,6 +150,8 @@ if not a.no_xy:
 if OSIZE:
     if 'alias' not in _off: texts = bcamlsize.alias_trampolines(texts, _v)
     if 'bit' not in _off: texts = bcamlsize.bit_stubs(texts, _v)
+    if 'data' not in _off: texts = bcamlsize.data_dedup(texts, _v)
+    if 'seg' not in _off: texts = bcamlsize.data_segments(texts, _v)
     if 'gcr' not in _off: texts = bcamlsize.gc_retry(texts, _v)
 
 if OLAX:
