@@ -482,6 +482,30 @@ def _c_dead(L, i, limit=12):
     return False
 
 
+def _x_dead(L, i, limit=24):
+    """X is not read before being written, in the code that follows line i
+    (control flow ignored: the compiler uses X only between an ldx and the call
+    that consumes it; the OCaml functions never take X as an argument)"""
+    for k in range(i, min(len(L), i + limit)):
+        x = ins(L[k])
+        if not x: continue
+        op, a = x
+        if op in ('ldx', 'tax', 'tsx'): return True
+        if re.search(r',x\b', a) or op in ('stx', 'txa', 'inx', 'dex', 'cpx', 'txs'): return False
+        if op == 'jsr': return bool(re.match(r'caml[A-Z]', a))
+        if op == 'rts': return True
+        if op == 'jmp': return False
+    return False
+
+
+def _v_free(L, i, limit=4):
+    """no bvc/bvs soon after line i (the removed adc/sbc #0 also cleared V)"""
+    for k in range(i, min(len(L), i + limit)):
+        x = ins(L[k])
+        if x and x[0] in ('bvc', 'bvs'): return False
+    return True
+
+
 def _peep_func(L, st):
     i = 0
     changed = True
@@ -535,6 +559,7 @@ def _peep_func(L, st):
                             full = (b[0], h)
                     cread = False
                     j = (i + 7) if full else (i + 4 if n3 and n3[0] == 'sta' else i + 3)
+                    if not _v_free(L, j): i += 1; continue
                     cread = not _c_dead(L, j)
                     # the label of the full form may be referenced elsewhere: keep it
                     if full:
@@ -573,6 +598,43 @@ def _peep_func(L, st):
                         new = ['\tlda ' + a, '\tsta ' + hi, '\tlda #0', '\tsta ' + a]
                         L[i:i + 16] = new
                     st['shl16'] += 1; changed = True; continue
+            # G: (asl P / rol P+1) x k, k >= 4 -> loop on X, when X is free
+            if 'G' not in POFF and op == 'asl' and _zpnum(a) is not None and n1 and n1[0] == 'rol' and _zpnum(n1[1]) == _zpnum(a) + 1:
+                k = 0
+                while i + 2 * k + 1 < len(L) and ins(L[i + 2 * k]) == ('asl', a) and ins(L[i + 2 * k + 1]) == ('rol', n1[1]):
+                    k += 1
+                if k >= 4 and _x_dead(L, i + 2 * k) and _flags_dead(L, i + 2 * k):
+                    lab = fresh('SL')
+                    L[i:i + 2 * k] = ['\tldx #%d' % k, lab, '\tasl ' + a, '\trol ' + n1[1], '\tdex', '\tbne ' + lab]
+                    st['shlloop'] += 1; changed = True; i += 6; continue
+            # H: sec / lda X / sbc #0 [/ sta B [/ bcs|bcc L / dec|inc H / L]]
+            if 'H' not in POFF and op == 'sec' and n1 and n1[0] == 'lda' and not n1[1].startswith('#'):
+                n2 = ins(L[i + 2]) if i + 2 < len(L) else None
+                if n2 == ('sbc', '#0'):
+                    X = n1[1]
+                    n3 = ins(L[i + 3]) if i + 3 < len(L) else None
+                    full = None
+                    if n3 and n3[0] == 'sta' and n3[1] == X and _zpnum(X) is not None:
+                        b = ins(L[i + 4]) if i + 4 < len(L) else None
+                        h = ins(L[i + 5]) if i + 5 < len(L) else None
+                        lab = L[i + 6].strip() if i + 6 < len(L) else ''
+                        if b and h and b[0] in ('bcs', 'bcc') and b[1] == lab and lab.startswith('.') and \
+                                ((b[0] == 'bcs' and h[0] == 'dec') or (b[0] == 'bcc' and h[0] == 'inc')) and _zpnum(h[1]) is not None:
+                            full = (b[0], h)
+                    j = (i + 7) if full else (i + 4 if n3 and n3[0] == 'sta' else i + 3)
+                    if not _v_free(L, j): i += 1; continue
+                    cl = not _c_dead(L, j)
+                    if full:
+                        new = (['\tinc ' + full[1][1]] if full[0] == 'bcc' else []) + (['\tsec'] if cl else [])
+                        L[i:i + 6] = new; st['sbc0'] += 1; changed = True; continue
+                    keep = ['\tsec'] if cl else []
+                    if n3 and n3[0] == 'sta':
+                        L[i:i + 4] = keep + [L[i + 1], L[i + 3]]
+                    else:
+                        # A is read afterwards unless the next instruction overwrites it
+                        nx = ins(L[i + 3]) if i + 3 < len(L) else None
+                        L[i:i + 3] = keep + ([] if (nx and nx[0] in A_WRITERS) else [L[i + 1]])
+                    st['sbc0'] += 1; changed = True; continue
             i += 1
 
 
@@ -612,4 +674,86 @@ def lax(texts, verbose=False):
         out.append('\n'.join(res))
     if verbose:
         sys.stderr.write('lax: %d\n' % n)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# GC retry stubs
+# ---------------------------------------------------------------------------
+GCR_ROUTINE = """caml_gcr
+\tpla
+\tsta $BE
+\tpla
+\tsta $BF
+\tldy #1
+\tlda ($BE),y
+\tsta .gd
+\tiny
+\tlda ($BE),y
+\tsta .gd+1
+\tiny
+\tlda ($BE),y
+\tsta .t
+\tsec
+\tlda $BE
+\tsbc .t
+\tsta .tg
+\tlda $BF
+\tsbc #0
+\tsta .tg+1
+\tclc
+\tlda .tg
+\tadc #2
+\tsta .tg
+\tbcc .gk
+\tinc .tg+1
+.gk
+\tjsr caml_gcm
+.gd
+\t!byte 0,0,0,0,0
+\tlda .tg+1
+\tpha
+\tlda .tg
+\tpha
+\trts
+.tg
+\t!word 0
+.t
+\t!byte 0
+"""
+
+
+def gc_retry(texts, verbose=False):
+    r"""
+        .Ak  <straight-line allocation>      .Ak  <the same>
+             bcc .Sk                              bcc .Sk
+             jsr caml_gcm                         jsr caml_gcr
+             !byte K,m,0,0,0                      !byte K,m
+             jmp .Ak                              !byte * - .Ak
+        .Sk                                  .Sk
+    caml_gcr calls caml_gcm with that descriptor, then jumps back to .Ak."""
+    n = 0
+    out = []
+    for t in texts:
+        L = t.split('\n')
+        i = 0
+        res = []
+        while i < len(L):
+            if re.match(r'^\.A\w+\s*$', L[i]):
+                lab = L[i].strip()
+                j = i + 1
+                while j < len(L) and ins(L[j]) and not ins(L[j])[0].startswith('b') and ins(L[j])[0] not in ('jmp', 'rts') and j - i < 12:
+                    j += 1
+                m = re.match(r'^\t!byte (\d+),(\d+),0,0,0\s*$', L[j + 2]) if j + 3 < len(L) else None
+                if j > i + 1 and ins(L[j]) and ins(L[j])[0] == 'bcc' and L[j + 1].strip() == 'jsr caml_gcm' and m \
+                        and L[j + 3].strip() == 'jmp ' + lab:
+                    res += L[i:j + 1]
+                    res += ['\tjsr caml_gcr', '\t!byte %s,%s' % (m.group(1), m.group(2)), '\t!byte * - ' + lab]
+                    n += 1; i = j + 4; continue
+            res.append(L[i]); i += 1
+        out.append('\n'.join(res))
+    if n:
+        out.append(GCR_ROUTINE)
+    if verbose:
+        sys.stderr.write('gc retry stubs: %d\n' % n)
     return out
