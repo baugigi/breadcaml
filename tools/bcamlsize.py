@@ -409,3 +409,207 @@ def bit_stubs(texts, verbose=False):
     if verbose:
         sys.stderr.write('bit stubs: %s\n' % {k: sorted(v) for k, v in chosen.items()})
     return out
+
+
+# ---------------------------------------------------------------------------
+# peephole: redundancies of the code generator
+# ---------------------------------------------------------------------------
+ZP = re.compile(r'^\$([0-9A-Fa-f]{2})(?:\+(\d+))?$')
+SAFE_LOAD = re.compile(r'^(#.*|\$[0-9A-Fa-f]{2}(\+\d+)?|\(SP\),y|\(\$[0-9A-Fa-f]{2}(\+\d+)?\),y)$')
+A_WRITERS = ('lda', 'pla', 'txa', 'tya')
+NZ_OVERWRITE = ('lda', 'and', 'ora', 'eor', 'cmp', 'adc', 'sbc', 'pla', 'txa', 'tya', 'tax', 'tay', 'ldx', 'ldy', 'cpx', 'cpy')
+FLAG_READERS = ('bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs', 'adc', 'sbc', 'rol', 'ror', 'php', 'jmp', 'rts')
+SKIP_OK = ('iny', 'dey', 'clc', 'sec', 'ldy', 'ldx')
+
+
+def _zpnum(a):
+    m = ZP.match(a)
+    return int(m.group(1), 16) + int(m.group(2) or 0) if m else None
+
+
+def _next_ins(L, i):
+    """the instruction on line i (no label in between), or None"""
+    return ins(L[i]) if 0 <= i < len(L) else None
+
+
+def _a_dead(L, i, limit=6):
+    """A is overwritten before being read, in the straight line from line i"""
+    for k in range(i, min(len(L), i + limit)):
+        x = ins(L[k])
+        if not x: return False
+        op, a = x
+        if op in A_WRITERS: return a == '' or not a.startswith('(') or True
+        if op in ('clc', 'sec', 'ldy', 'iny', 'dey', 'ldx', 'inx', 'dex'): continue
+        return False
+    return False
+
+
+def _flags_dead(L, i, limit=6):
+    """N, Z, C are overwritten (or not read) before any reader, from line i"""
+    cset = False
+    for k in range(i, min(len(L), i + limit)):
+        x = ins(L[k])
+        if not x: return False
+        op, a = x
+        if op == 'jsr': return True
+        if op in ('clc', 'sec'): cset = True; continue
+        if op in ('adc', 'sbc'): return cset
+        if op in ('rol', 'ror'): return False if not cset else False
+        if op in ('lda', 'ldy', 'ldx', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy', 'pla', 'tax', 'tay', 'txa', 'tya',
+                  'iny', 'dey', 'inx', 'dex', 'asl', 'lsr'):
+            return cset or _c_dead(L, k)
+        if op in ('sta', 'stx', 'sty', 'pha'): continue
+        return False
+    return False
+
+
+import os
+POFF = os.environ.get('BCAMLPEEP_OFF', '')
+
+
+def _c_dead(L, i, limit=12):
+    """the carry flag is not read before being rewritten, from line i"""
+    for k in range(i, min(len(L), i + limit)):
+        x = ins(L[k])
+        if not x:
+            if L[k].strip().startswith('.') or not L[k].strip(): continue    # a label: transparent
+            return False
+        op, a = x
+        if op in ('clc', 'sec', 'cmp', 'cpx', 'cpy', 'asl', 'lsr', 'jsr', 'rts'): return True
+        if op in ('lda', 'ldx', 'ldy', 'sta', 'stx', 'sty', 'iny', 'dey', 'inx', 'dex', 'tax', 'tay', 'txa', 'tya', 'pha',
+                  'and', 'ora', 'eor', 'inc', 'dec'): continue
+        return False
+    return False
+
+
+def _peep_func(L, st):
+    i = 0
+    changed = True
+    while changed:
+        changed = False
+        i = 0
+        while i < len(L):
+            x = ins(L[i])
+            if not x: i += 1; continue
+            op, a = x
+            n1 = ins(L[i + 1]) if i + 1 < len(L) else None
+            # A: ldy #N followed by iny / dey
+            if 'A' not in POFF and op == 'ldy' and re.fullmatch(r'#\d+', a):
+                v = int(a[1:]); k = i + 1
+                while k < len(L) and ins(L[k]) and ins(L[k])[0] in ('iny', 'dey') and ins(L[k])[1] == '':
+                    v += 1 if ins(L[k])[0] == 'iny' else -1; k += 1
+                if k > i + 1 and 0 <= v <= 255:
+                    L[i:k] = ['\tldy #%d' % v]; st['ldy'] += 1; changed = True; continue
+            # B: dead load of A
+            if 'B' not in POFF and op == 'lda' and SAFE_LOAD.match(a) and n1 and n1[0] in A_WRITERS:
+                del L[i]; st['deadlda'] += 1; changed = True; continue
+            # C: sta M ... lda M
+            if 'C' not in POFF and op == 'sta' and _zpnum(a) is not None:
+                m = _zpnum(a); k = i + 1
+                while k < len(L):
+                    y = ins(L[k])
+                    if not y: break
+                    if y[0] in SKIP_OK or (y[0] in ('stx', 'sty') and _zpnum(y[1]) is not None and _zpnum(y[1]) != m):
+                        k += 1; continue
+                    break
+                y = ins(L[k]) if k < len(L) else None
+                if y and y[0] == 'lda' and _zpnum(y[1]) == m:
+                    z = ins(L[k + 1]) if k + 1 < len(L) else None
+                    if z and z[0] in NZ_OVERWRITE and not (z[0] in ('tax', 'tay') and False):
+                        del L[k]; st['reload'] += 1; changed = True; continue
+            # D: clc / lda X / adc #0 [/ sta B [/ bcs|bcc L / dec|inc H / L]]
+            if 'D' not in POFF and op == 'clc' and n1 and n1[0] == 'lda':
+                n2 = ins(L[i + 2]) if i + 2 < len(L) else None
+                if n2 and n2 == ('adc', '#0'):
+                    X = n1[1]
+                    n3 = ins(L[i + 3]) if i + 3 < len(L) else None
+                    tail = i + 4
+                    full = None
+                    if n3 and n3[0] == 'sta' and n3[1] == X and _zpnum(X) is not None:
+                        b = ins(L[i + 4]) if i + 4 < len(L) else None
+                        h = ins(L[i + 5]) if i + 5 < len(L) else None
+                        lab = L[i + 6].strip() if i + 6 < len(L) else ''
+                        if b and h and b[0] in ('bcs', 'bcc') and b[1] == lab and lab.startswith('.') and \
+                                ((b[0] == 'bcs' and h[0] == 'dec') or (b[0] == 'bcc' and h[0] == 'inc')) and \
+                                _zpnum(h[1]) is not None:
+                            full = (b[0], h)
+                    cread = False
+                    j = (i + 7) if full else (i + 4 if n3 and n3[0] == 'sta' else i + 3)
+                    cread = not _c_dead(L, j)
+                    # the label of the full form may be referenced elsewhere: keep it
+                    if full:
+                        new = (['\tdec ' + full[1][1]] if full[0] == 'bcs' else []) + (['\tclc'] if cread else [])
+                        # the label line L[i+6] stays (harmless)
+                        L[i:i + 6] = new; st['add0'] += 1; changed = True; continue
+                    if n3 and n3[0] == 'sta':
+                        L[i:i + 4] = [L[i + 1], L[i + 3]] + (['\tclc'] if cread else [])
+                    else:
+                        L[i:i + 3] = [L[i + 1]] + (['\tclc'] if cread else [])
+                    st['add0'] += 1; changed = True; continue
+            # E: lda S / sta D / lsr D x k  (k = 5..7)
+            if 'E' not in POFF and op == 'lda' and _zpnum(a) is not None and n1 and n1[0] == 'sta' and _zpnum(n1[1]) is not None:
+                D = n1[1]; k = 0
+                while i + 2 + k < len(L) and ins(L[i + 2 + k]) == ('lsr', D): k += 1
+                if 5 <= k <= 7 and _zpnum(D) != _zpnum(a):
+                    nx = ins(L[i + 2 + k]) if i + 2 + k < len(L) else None
+                    if nx and _flags_dead(L, i + 2 + k):
+                        m = 8 - k
+                        new = ['\tlda ' + a, '\tasl']
+                        new += (['\tlda #0', '\trol'] if m == 1 else ['\trol'] * m + ['\tand #%d' % ((1 << m) - 1)])
+                        new += ['\tsta ' + D]
+                        if nx[0] not in A_WRITERS: new += ['\tlda ' + a]
+                        L[i:i + 2 + k] = new; st['lsr'] += 1; changed = True; continue
+            # F: (asl P / rol P+1) x 7 or 8 -> byte moves
+            if 'F' not in POFF and op == 'asl' and _zpnum(a) is not None and n1 and n1[0] == 'rol' and _zpnum(n1[1]) == _zpnum(a) + 1:
+                k = 0
+                while i + 2 * k + 1 < len(L) and ins(L[i + 2 * k]) == ('asl', a) and ins(L[i + 2 * k + 1]) == ('rol', n1[1]):
+                    k += 1
+                if k >= 7 and _a_dead(L, i + 2 * k) and _flags_dead(L, i + 2 * k):
+                    hi = n1[1]; k8 = k >= 8
+                    if k == 7:
+                        new = ['\tlsr ' + hi, '\tlda ' + a, '\tror', '\tsta ' + hi, '\tlda #0', '\tror', '\tsta ' + a]
+                        L[i:i + 14] = new
+                    else:
+                        new = ['\tlda ' + a, '\tsta ' + hi, '\tlda #0', '\tsta ' + a]
+                        L[i:i + 16] = new
+                    st['shl16'] += 1; changed = True; continue
+            i += 1
+
+
+def peephole(texts, verbose=False):
+    st = collections.Counter()
+    out = []
+    for t in texts:
+        L = t.split('\n')
+        _peep_func(L, st)
+        out.append('\n'.join(L))
+    if verbose:
+        sys.stderr.write('peephole: %s\n' % dict(st))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# -O lax: stable illegal opcodes of the 6510
+# ---------------------------------------------------------------------------
+LAX_ARG = re.compile(r'^(\(.+\),y|[^#(,]+(,y)?)$')
+
+
+def lax(texts, verbose=False):
+    """lda M / tax  ->  lax M   (M: zp, abs, zp,y, abs,y, (zp),y; not the
+    immediate form, which is unstable)"""
+    n = 0
+    out = []
+    for t in texts:
+        L = t.split('\n')
+        i = 0
+        res = []
+        while i < len(L):
+            x = ins(L[i])
+            y = ins(L[i + 1]) if i + 1 < len(L) else None
+            if x and y and x[0] == 'lda' and y == ('tax', '') and LAX_ARG.match(x[1]) and ',x' not in x[1]:
+                res.append('\tlax ' + x[1]); n += 1; i += 2; continue
+            res.append(L[i]); i += 1
+        out.append('\n'.join(res))
+    if verbose:
+        sys.stderr.write('lax: %d\n' % n)
+    return out
