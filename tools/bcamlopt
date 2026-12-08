@@ -129,11 +129,20 @@ if a.O == 'size':
     import bcamlout
     if os.environ.get('BCAMLNAT_DUMPPRE'):
         for i, t in enumerate(texts): open('%s_%d.s' % (os.environ['BCAMLNAT_DUMPPRE'], i), 'w').write(t)
-    texts = bcamlout.outline(texts, verbose=bool(os.environ.get('BCAMLNAT_VERBOSE')))
+    import bcamlsize
+    _v = bool(os.environ.get('BCAMLNAT_VERBOSE'))
+    _off = os.environ.get('BCAMLSIZE_OFF', '').split(',')
+    if 'copy' not in _off: texts = bcamlsize.copy_loops(texts, _v)
+    if 'chain' not in _off: texts = bcamlsize.compare_chains(texts, _v)
+    texts = bcamlout.outline(texts, verbose=_v)
 
 if not a.no_xy:
     import bcamlxy
     texts = bcamlxy.promote(texts, verbose=bool(os.environ.get('BCAMLNAT_VERBOSE')))
+
+if a.O == 'size':
+    if 'alias' not in _off: texts = bcamlsize.alias_trampolines(texts, _v)
+    if 'bit' not in _off: texts = bcamlsize.bit_stubs(texts, _v)
 
 # primitives: every name called by the code that has a caml_PRIM__name guard
 guards = set()

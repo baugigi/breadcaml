@@ -359,7 +359,7 @@ standard library.
 
 | Option | Effect |
 |---|---|
-| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging. The program's own code is 3-4 times smaller |
+| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging, and the passes of `tools/bcamlsize.py`: copy loops for runs of 6-byte float-cell copies, table search loops for chains of `cmp #K / beq` comparisons, removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`); constant integer fields of a module are also stored statically in its data block. The program's own code is 3-4 times smaller |
 | `-no-exn-msg` | do not print uncaught exceptions (about 290 bytes less; the exit code is still 2) |
 | `-no-xy` | disable the promotion of short-lived cells to the X/Y registers |
 | `-no-shake` | disable the tree shaker |

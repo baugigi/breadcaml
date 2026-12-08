@@ -185,7 +185,7 @@ def _imm(a):
     return ('?',)
 
 
-def dce_entry(lines, prefix, field_live, modsyms):
+def dce_entry(lines, prefix, field_live, modsyms, intfold=None):
     """lines of the entry function; field_live(off) says if the field of the
     own module block at byte offset off // 2 * 2 is live"""
     # leading labels / comments are copied
@@ -260,6 +260,7 @@ def dce_entry(lines, prefix, field_live, modsyms):
         if lo[0] == 'lo' and hi[0] == 'hi' and lo[1] == hi[1] and y[0] == 'n':
             return (lo[1], y[1])
         return None
+    mwrites = {}
     for (j, op, arg) in ins:
         R = set(); W = set(); eff = False
         if op in ('lda', 'ldx', 'ldy'):
@@ -282,6 +283,7 @@ def dce_entry(lines, prefix, field_live, modsyms):
                 L = loc(arg)
                 if L is not None and L[0] == prefix:
                     W.add(('m', L[1]))
+                    mwrites.setdefault(L[1], []).append((len(info), reg[s]))
                 else:
                     eff = True
             else:
@@ -320,6 +322,19 @@ def dce_entry(lines, prefix, field_live, modsyms):
             reg = {'A': ('?',), 'X': ('?',), 'Y': ('?',)}
             cellv.clear()
         info.append((R, W, eff))
+    # static integers: a word of the own module block written once with a
+    # constant, never read before in the straight code, becomes the initial
+    # value of the field in the data and the stores go away
+    forced_dead = set()
+    if intfold is not None and not any('ALLMEM' in R for R, W, e in info):
+        for off in sorted(mwrites):
+            if off % 2: continue
+            lo, hi = mwrites.get(off, []), mwrites.get(off + 1, [])
+            if len(lo) != 1 or len(hi) != 1: continue
+            if lo[0][1][0] != 'n' or hi[0][1][0] != 'n': continue
+            if any(('m', off) in R or ('m', off + 1) in R for R, W, e in info): continue
+            intfold[(prefix, off)] = lo[0][1][1] | (hi[0][1][1] << 8)
+            forced_dead.add(lo[0][0]); forced_dead.add(hi[0][0])
     # backward liveness
     live = {'A', 'X', 'Y', 'C'} | {('c', c) for c in range(256)}
     if end < n and lines[end].split(';')[0].strip() == 'rts':
@@ -334,6 +349,7 @@ def dce_entry(lines, prefix, field_live, modsyms):
         return allmem or ('m', off) in live or field_live(off)
     for k in range(len(ins) - 1, -1, -1):
         R, W, eff = info[k]
+        if k in forced_dead: continue
         need = eff
         for w in W:
             if isinstance(w, tuple) and w[0] == 'm':
@@ -542,6 +558,7 @@ def shake(texts, names, verbose=False, prunable=None, icf=False):
             fold[(p, off)] = sym
         # entry code: final text of each live entry
     final_entry = {}
+    intfold = {}
     for u in units:
         if not u.prefix: continue
         sym = u.prefix + '__entry'
@@ -553,7 +570,7 @@ def shake(texts, names, verbose=False, prunable=None, icf=False):
         if not os.environ.get('BCAMLSHAKE_NODCE'):
             fl = lambda off, p=p: p in keep_all_fields or (p, off & ~1) in live_fields
             try:
-                lines = dce_entry(lines, p, fl, modsym)
+                lines = dce_entry(lines, p, fl, modsym, intfold)
             except Exception:
                 if os.environ.get('BCAMLSHAKE_DBG'): raise
         final_entry[p] = lines
@@ -571,7 +588,7 @@ def shake(texts, names, verbose=False, prunable=None, icf=False):
             if li < 1 or nf < 1 or any(not l.startswith('\t!word') for l in L[li + 1:]): continue
             mh = re.match(r'^\t!word (\d+)$', L[li - 1])
             if not mh or (int(mh.group(1)) >> 8) != nf: continue
-            offs = [o for (q, o) in live_fields if q == p] + [o for (q, o) in fold if q == p]
+            offs = [o for (q, o) in live_fields if q == p] + [o for (q, o) in fold if q == p] + [o for (q, o) in intfold if q == p]
             if (p + '__entry') in live and p in final_entry:
                 mo = _entry_max_off(final_entry[p])
                 if mo is None: continue
@@ -644,12 +661,16 @@ def shake(texts, names, verbose=False, prunable=None, icf=False):
                     L = list(n[2])
                     for (p, off), sym in fold.items():
                         if p == n[1] and off // 2 < need: L[li + 1 + off // 2] = '\t!word %s' % sym
+                    for (p, off), v in intfold.items():
+                        if p == n[1] and off // 2 < need: L[li + 1 + off // 2] = '\t!word %d' % v
                     L[li - 1] = '\t!word %d' % ((need << 8) | (hv & 255))
                     o.extend(L[:li + 1 + need])
-                elif n[0] == 'd' and any(k[0] == n[1] for k in fold):
+                elif n[0] == 'd' and (any(k[0] == n[1] for k in fold) or any(k[0] == n[1] for k in intfold)):
                     L = list(n[2]); li = L.index(n[1])
                     for (p, off), sym in fold.items():
                         if p == n[1]: L[li + 1 + off // 2] = '\t!word %s' % sym
+                    for (p, off), v in intfold.items():
+                        if p == n[1]: L[li + 1 + off // 2] = '\t!word %d' % v
                     o.extend(L)
                 else:
                     o.extend(n[2])
