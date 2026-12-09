@@ -249,13 +249,13 @@ disables it, and the options are processed in order; each enabled flag defines
 an ACME symbol `caml_O_*` in the generated assembly. `-O time` and `-O size` are
 two sets of flags, and only the flags that exist for the compiler are kept.
 
+* **`bcamlc`** (default `-O size`): `static-init` and `fast-sort` in `-O time`;
+  `static-init`, `small-sort` and `cmn-stk2blk` in `-O size`.
 * **`bcamlnat`** (default `-O time`): `static-init`, `fast-path`, `direct-call`,
   `fused-instr`, `kdiv-smint`, `inline-hw`, `inline-hwvar`, `inline-sm`,
   `fused-for`, `ccall-direct` and `fast-sort` in `-O time`; `static-init`,
   `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk` and `cmn-frame` in
   `-O size`.
-* **`bcamlc`** (default `-O size`): `static-init` and `fast-sort` in `-O time`;
-  `static-init`, `small-sort` and `cmn-stk2blk` in `-O size`.
 * **`bcamlopt`**: `-O size` (see 3.7).
 
 `bcamlc -help` and `bcamlnat -help` list the flags of each compiler.
