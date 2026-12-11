@@ -36,7 +36,7 @@ $(TARGET): $(EXTLIB:=.asm) $(EXTLIB:=.c) $(SOURCE:=.cmo)
 
 .INTERMEDIATE: $(SOURCE:=.c)
 %.c: %.asm
-	../../tools/mkproto -p IOtools_ $< > $@
+	../../../tools/mkproto -p IOtools_ $< > $@
 
 .PHONY: clean
 clean:
