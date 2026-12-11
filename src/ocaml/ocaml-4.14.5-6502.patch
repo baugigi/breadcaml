@@ -191,7 +191,7 @@ diff -ruN a/asmcomp/6502/arch.ml b/asmcomp/6502/arch.ml
 diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 --- a/asmcomp/6502/emit.mlp
 +++ b/asmcomp/6502/emit.mlp
-@@ -0,0 +1,1572 @@
+@@ -0,0 +1,1629 @@
 +(* ——————————————————————————————————————————————————————————————————————
 +   The BreadCaml Project / Progetto BreadCaml
 +   Copyright (C) 21-Apr-2026 Piero Furiesi
@@ -273,6 +273,17 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +
 +let ext_pushed = ref 0
 +
++(* Frames with at least two raw slots (Int/Addr) or a float keep their raw data
++   plain (Int/Addr 2 bytes, float 6 bytes), all together at the bottom of the
++   frame, behind a marker: a word, even and below $0800, that holds the number
++   of raw bytes that follow it. The GC, which scans the stack upwards from SP
++   by words, skips the raw bytes after reading the marker (a heap pointer is
++   always >= $0800 and an integer is odd). Other frames use the format with a
++   $01 byte after every raw byte. *)
++let marker_frame = ref false
++let marker_bytes = ref 0
++let needfill = ref false
++
 +(* Layout of the locals of a frame, from the lowest address: the raw slots
 +   (Int, Addr: 4 bytes [01 lo 01 hi]), the float slots, the Val slots (2
 +   bytes), the return address. The kinds of slots are told by the register
@@ -281,6 +292,7 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +
 +let layout_slots nfloat =
 +  Hashtbl.reset slot_off;
++  marker_frame := false;
 +  let raw = ref [] and vals = ref [] in
 +  List.iter (fun r ->
 +    match r.loc with
@@ -289,10 +301,14 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +        if not (List.mem n !l) then l := n :: !l
 +    | _ -> ()) (Reg.all_registers ());
 +  let raw = List.sort compare !raw and vals = List.sort compare !vals in
-+  let o = ref 0 in
-+  List.iter (fun n -> Hashtbl.replace slot_off n !o; o := !o + 4) raw;
++  marker_frame := (List.length raw >= 2 || nfloat > 0);
++  let o = ref (if !marker_frame then 2 else 0) in
++  let rs = if !marker_frame then 2 else 4 in
++  List.iter (fun n -> Hashtbl.replace slot_off n !o; o := !o + rs) raw;
 +  let float_base = !o in
-+  o := !o + nfloat * Arch.size_float_slot;
++  o := !o + nfloat * (if !marker_frame then 6 else Arch.size_float_slot);
++  marker_bytes := !o - 2;
++  needfill := vals <> [] || (not !marker_frame && raw <> []);
 +  List.iter (fun n -> Hashtbl.replace slot_off n !o; o := !o + 2) vals;
 +  (float_base, !o)
 +
@@ -302,7 +318,7 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +  match loc.loc with
 +  | Stack (Local n) ->
 +      if loc.typ = Cmm.Float
-+      then !stack_offset + !float_base + n * Arch.size_float_slot
++      then !stack_offset + !float_base + n * (if !marker_frame then 6 else Arch.size_float_slot)
 +      else !stack_offset + (try Hashtbl.find slot_off n with Not_found -> 0)
 +  | Stack (Incoming n) -> !stack_offset + !frame_size + n
 +  | Stack (Outgoing n) -> n + !ext_pushed
@@ -320,8 +336,12 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +
 +(* A stack word holds a Val in its first 2 bytes, an Int/Addr in bytes 1 and 3
 +   (bytes 0 and 2 = $01): see Arch.size_stack_word *)
++(* a raw slot (or a float) in a frame with a marker: no $01 bytes *)
++let plain_slot r = !marker_frame && (match r.loc with Stack (Local _) -> true | _ -> false)
++
 +let stack_byte_pos r k =
 +  if val_format r then k
++  else if plain_slot r then k
 +  else if r.typ = Cmm.Float then 2 * k        (* followed by $01 *)
 +  else 2 * k + 1
 +
@@ -367,6 +387,7 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +let copy src dst =
 +  if not (src.loc = dst.loc && src.typ = dst.typ) then begin
 +    (match dst.loc, dst.typ with
++     | Stack (Local _), _ when !marker_frame -> ()   (* plain slot *)
 +     | Stack _, Cmm.Float ->
 +         (* each byte followed by $01 *)
 +         ins "lda #1";
@@ -528,10 +549,12 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +        ins "lda caml_nfr+%d" (off + k); sta res k
 +      done;
 +      (* the padding *)
-+      ins "lda #1";
-+      for k = 0 to 5 do
-+        let p = yptr (stack_byte_offset res + 2 * k + 1) in ins "sta %s" p
-+      done
++      if not (plain_slot res) then begin
++        ins "lda #1";
++        for k = 0 to 5 do
++          let p = yptr (stack_byte_offset res + 2 * k + 1) in ins "sta %s" p
++        done
++      end
 +
 +let float_binop name i =
 +  let a = fcell i.arg.(0) 0 in
@@ -903,7 +926,8 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +(* frame pop before a tail call *)
 +let tail_leave () =
 +  if !shared_fr then begin
-+    ins "lda #%d" !frame_size; ins "jsr caml_tleave"
++    ins "lda #%d" !frame_size;
++    ins "jsr caml_tleave"
 +  end else begin
 +    reload_retaddr (); sp_add !frame_size
 +  end
@@ -993,20 +1017,43 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +    end
 +  end
 +
++(* The marker of the frame: the number of raw bytes behind it *)
++(* Allocation of the frame. The GC scans the slots of the frames, also those
++   that have not been written yet: so the frame is filled with $01 (all the
++   words are odd, i.e. integers) when it has slots that the GC scans, that is Val
++   slots or, with no marker, raw slots. Nothing is assumed about the dead part of
++   the stack. *)
++let frame_alloc n =
++  if not !needfill then sp_sub n
++  else if n > 0 && n < 256 then (ins "lda #%d" n; ins "jsr caml_sp_subz")
++  else begin
++    sp_sub n;
++    ins "lda #%d" (n land 255); ins "ldx #%d" (n lsr 8); ins "jsr caml_fillz"
++  end
++
++let emit_marker () =
++  if !marker_frame then begin
++    ins "ldy #0"; ins "lda #%d" !marker_bytes; ins "sta (SP),y";
++    ins "iny"; ins "lda #0"; ins "sta (SP),y"
++  end
++
 +let emit_instr i =
 +  match i.desc with
 +  | Lend -> ()
 +  | Lprologue when !shared_fr ->
-+      ins "lda #%d" !frame_size; ins "jsr caml_enter"
++      ins "lda #%d" !frame_size; ins "jsr caml_enter";
++      emit_marker ()
 +  | Lprologue ->
-+      sp_sub !frame_size;
++      frame_alloc !frame_size;
++      emit_marker ();
 +      if !has_ret then begin
 +        ins "pla"; let p = yptr !ret_ofs in ins "sta %s" p;
 +        ins "pla"; ins "iny"; ins "sta %s" p
 +      end
 +  | Lreloadretaddr -> if not !shared_fr then reload_retaddr ()
 +  | Lreturn when !shared_fr ->
-+      ins "lda #%d" !frame_size; ins "jmp caml_leave"
++      ins "lda #%d" !frame_size;
++      ins "jmp caml_leave"
 +  | Lreturn -> sp_add !frame_size; ins "rts"
 +  | Llabel l -> place (lbl l)
 +  | Lbranch l -> ins "jmp %s" (lbl l)
@@ -1680,6 +1727,7 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +  tailrec_label := f.fun_tailrec_entry_point_label;
 +  fun_name := f.fun_name;
 +  if !frame_size > 700 then unsupported "frame larger than 700 bytes";
++  if !marker_bytes > 2046 then unsupported "too many raw bytes in a frame";
 +  shared_fr := osize && !has_ret && !frame_size < 256;
 +  out_buf := Some (Buffer.create 4096);
 +  pr (Printf.sprintf "%s\n" (sym f.fun_name));
@@ -1704,6 +1752,15 @@ diff -ruN a/asmcomp/6502/emit.mlp b/asmcomp/6502/emit.mlp
 +
 +let data_now items =
 +  let open Cmm in
++  (* a marker line starts each item, for the tools that work on the text:
++       ;;D  the item starts with its header word (a block)
++       ;;T  no header: a plain table, labelled by its first word *)
++  (let rec has_hdr = function
++     | (Cint _ | Cint16 _ | Cint32 _) :: _ -> true
++     | Cglobal_symbol _ :: r -> has_hdr r
++     | _ -> false in
++   if List.exists (function Cdefine_symbol _ -> true | _ -> false) items then
++     pr (if has_hdr items then ";;D\n" else ";;T\n"));
 +  List.iter (function
 +    | Cdefine_symbol s -> pr (sym s ^ "\n")
 +    | Cglobal_symbol _ -> ()
@@ -2153,6 +2210,20 @@ diff -ruN a/asmcomp/6502/selection.ml b/asmcomp/6502/selection.ml
 +let fundecl ~future_funcnames f =
 +  (new selector)#emit_fundecl ~future_funcnames f
 +(* ++*)
+diff -ruN a/asmcomp/asmgen.ml b/asmcomp/asmgen.ml
+--- a/asmcomp/asmgen.ml
++++ b/asmcomp/asmgen.ml
+@@ -143,7 +143,9 @@
+   ++ Profile.record ~accumulate:true "polling"
+                     (Polling.instrument_fundecl ~future_funcnames:funcnames)
+   ++ pass_dump_if ppf_dump dump_selection "After instruction selection"
+-  ++ Profile.record ~accumulate:true "comballoc" Comballoc.fundecl
++  ++ Profile.record ~accumulate:true "comballoc"
++                    (if Sys.getenv_opt "OCAML6502_OSIZE" <> None && Sys.getenv_opt "OCAML6502_COMB" = None
++                     then (fun f -> f) else Comballoc.fundecl)
+   ++ pass_dump_if ppf_dump dump_combine "After allocation combining"
+   ++ Profile.record ~accumulate:true "cse" CSE.fundecl
+   ++ pass_dump_if ppf_dump dump_cse "After CSE"
 diff -ruN a/asmcomp/asmlink.ml b/asmcomp/asmlink.ml
 --- a/asmcomp/asmlink.ml
 +++ b/asmcomp/asmlink.ml

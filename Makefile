@@ -39,6 +39,7 @@ all:
 	$(MAKE) -C src/obytelib
 	$(MAKE) -C src/bcamlc
 	$(MAKE) -C src/bcamlppx
+	$(MAKE) -C src/bcamlopt
 	$(MAKE) -C src/stdlib
 	$(MAKE) -C src/c64lib
 	$(MAKE) -C src/sqllib
@@ -69,11 +70,13 @@ install: all
 	@$(call message,INSTALL: ,Binaries)
 	$(call inst_and_rec,bin/bcamlc,$(BINDIR),755)
 	$(call inst_and_rec,bin/bcamlppx,$(BINDIR),755)
+	$(call inst_and_rec,bin/bcamlopt,$(BINDIR),755)
 	#strip bin/bcaml{c,ppx}
 	ln -fsT $(BINDIR)/bcamlc $(BINDIR)/bcamlnat
 	echo "FILE:$(BINDIR)/bcamlnat" >> "$(UNINST)"
 	@$(call message,INSTALL: ,Assembly routines)
 	$(call inst_and_rec,src/asm/*.asm,$(LIBDIR),755)
+	$(call inst_and_rec,tools/mkdepends,$(LIBDIR),755)
 	$(call inst_and_rec,src/c64lib/asm/*.asm,$(LIBDIR),755)
 	$(call inst_and_rec,src/sqllib/asm/*.asm,$(LIBDIR),755)
 	@$(call message,INSTALL: ,Standard Library)
@@ -122,6 +125,7 @@ clean:
 	$(MAKE) -C src/obytelib $@
 	$(MAKE) -C src/bcamlc $@
 	$(MAKE) -C src/bcamlppx $@
+	$(MAKE) -C src/bcamlopt $@
 	$(MAKE) -C src/stdlib $@
 	$(MAKE) -C src/c64lib $@
 	$(MAKE) -C src/sqllib $@

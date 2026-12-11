@@ -338,6 +338,41 @@ caml_sp_add
 +       RTS
 .spt    !byte 0
 
+        ;; Allocation of the frame of a function (A = size, 1..255): as caml_sp_sub,
+        ;; then the frame is filled with $01. The GC scans the slots that the
+        ;; function has not written yet: they must be integers (odd words).
+        ;; Clobbers A, X, Y and TMP.
+caml_sp_subz
+        PHA
+        JSR caml_sp_sub
+        PLA
+        LDX # 0
+        ;; caml_fillz: fill with $01 the A + 256 * X bytes at SP (clobbers A, X, Y, TMP)
+caml_fillz
+        PHA
+        LDA SP
+        STA TMP
+        LDA SP + 1
+        STA TMP + 1
+        LDA # 1
+        CPX # 0
+        BEQ ++
+        LDY # 0
+-       STA (TMP),Y
+        INY
+        BNE -
+        INC TMP + 1
+        DEX
+        BNE -
+++      PLA
+        TAY
+        BEQ +
+        LDA # 1
+-       DEY
+        STA (TMP),Y
+        BNE -
++       RTS
+
         ;; Garbage collection from an allocation point of the compiled code:
         ;;   JSR caml_gcm / !byte words, m0, m1, m2, m3
         ;; words = the size wanted (see caml_gc); the 25-bit mask says which
@@ -490,7 +525,7 @@ caml_enter
         PLA
         STA .rh
         LDA .fs
-        JSR caml_sp_sub
+        JSR caml_sp_subz
         LDY .fs
         DEY
         DEY

@@ -447,7 +447,15 @@ caml_alloc
         STA .AREAHI
         LDA # >caml_stack_end
         STA .AREAHI + 1
+!ifdef caml_native {
+        LDA # $80                       ;only the stack has markers
+        STA .rawf
+}
         JSR .rootarea
+!ifdef caml_native {
+        LDA # 0
+        STA .rawf
+}
         ;; global table: [caml_glob_table, caml_glob_data)
         LDA # <caml_glob_table
         STA .RP
@@ -545,6 +553,38 @@ caml_alloc
         RTS
 }
 
+!ifdef caml_native {
+        ;; Bit 7 of .rawf: the area that is scanned is the stack (the only one
+        ;; that has markers; the global table and data are scanned as always).
+.rawf   !byte 0
+        ;; The word at (RP) may be the marker of a frame of the compiled code:
+        ;; an even word below $0800 that holds the number of raw bytes (not
+        ;; values: they must not be scanned) that follow it. If so, RP is
+        ;; increased by that number (the caller adds the 2 bytes of the marker
+        ;; itself, so that the scan goes on after the raw bytes) and C = 0;
+        ;; otherwise (a value: pointer, integer or code address, all >= $0800
+        ;; or odd) nothing is changed and C = 1. Changes A, Y and WP + 1.
+.rawskip
+        LDY # 1
+        LDA (.RP),Y
+        CMP # 8
+        BCS @ret_rawskip                ;high byte >= 8: not a marker (C = 1)
+        STA .WP + 1
+        DEY
+        LDA (.RP),Y
+        LSR
+        BCS @ret_rawskip                ;odd: an integer (C = 1)
+        ASL
+        ADC .RP                         ;(C = 0 after ASL: LSR left bit 7 clear)
+        STA .RP
+        LDA .RP + 1
+        ADC .WP + 1
+        STA .RP + 1
+        CLC
+@ret_rawskip
+        RTS
+}
+
         ;; Scan the words from RP to AREAHI - 1; on return RP = AREAHI.
 .rootarea
 -       LDA .RP
@@ -552,8 +592,15 @@ caml_alloc
         LDA .RP + 1
         SBC .AREAHI + 1
         BCS @end_rootarea
+!ifdef caml_native {
+        BIT .rawf
+        BPL ++
+        JSR .rawskip
+        BCC +                           ;marker: the raw bytes are skipped
+++
+}
         JSR .rootwd
-        INC .RP
++       INC .RP
         INC .RP
         BNE -
         INC .RP + 1
@@ -1104,7 +1151,15 @@ caml_alloc
         STA .AREAHI
         LDA # >caml_stack_end
         STA .AREAHI + 1
+!ifdef caml_native {
+        LDA # $80
+        STA .rawf
+}
         JSR .updarea
+!ifdef caml_native {
+        LDA # 0
+        STA .rawf
+}
         ;; global table
         LDA # <caml_glob_table
         STA .RP
@@ -1183,8 +1238,15 @@ caml_alloc
         LDA .RP + 1
         SBC .AREAHI + 1
         BCS @end_updarea
+!ifdef caml_native {
+        BIT .rawf
+        BPL ++
+        JSR .rawskip
+        BCC +
+++
+}
         JSR .updwd
-        INC .RP
++       INC .RP
         INC .RP
         BNE -
         INC .RP + 1
@@ -1535,8 +1597,18 @@ caml_alloc
 ;; hold, at the time of the collection, also the live registers saved by the
 ;; allocation stub -- and the global data. The stack is scanned by parity, so it must
 ;; never contain a word that is even and points into the heap unless it is a
-;; valid pointer: the compiled code stores raw integers as [01 lo][01 hi] and
-;; at the end of every collection the dead part of the stack is filled with $01.
+;; valid pointer. Raw data (integers, floats) in the frames are of two kinds:
+;;  - a frame with a single raw integer stores it as [01 lo][01 hi] (odd words);
+;;  - a frame with two or more raw slots, or with a float, begins (lowest address)
+;;    with a MARKER word: the number of raw bytes that follow it, always even and
+;;    <= 2046, so its high byte is < 8 (heap pointers and code addresses are
+;;    >= $0800, integers are odd); the raw bytes are plain, 2 per integer and 6 per
+;;    float. The scan (.rawskip) jumps over them.
+;; Nothing is assumed about the dead part of the stack: the GC also scans the slots
+;; of a frame that the function has not written yet, so the prologue fills the
+;; frame with $01 (caml_sp_subz, caml_enter in native.asm) when it has slots that
+;; the GC scans (Val slots, or raw slots without a marker). The GC itself also
+;; fills the dead part of the stack with $01 at the end of every collection.
 
         ;; Scratch cells of the allocation: ACC2 (free, since the compiled code
         ;; uses it only inside a single operation) and TMP (the same).
