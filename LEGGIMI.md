@@ -31,7 +31,7 @@ compilazione da `bcamlppx`).
 Da non confondere con `bcamlnat` (il generatore di codice nativo originale,
 vedi sopra), `bcamlopt` si basa su un porting 6502 di `ocamlopt` (OCaml 4.14.5)
 e compila OCaml in vero codice 6502, con una vera allocazione dei registri. È
-pilotato da `tools/bcamlopt`, che esegue il tree shaking, l'outlining opzionale per
+pilotato da `bcamlopt` (un programma OCaml, `src/bcamlopt/`), che esegue il tree shaking, l'outlining opzionale per
 la dimensione e la promozione dei registri prima di assemblare con ACME:
 
 * `-O size`: prologhi/epiloghi condivisi, outlining delle sequenze ripetute,

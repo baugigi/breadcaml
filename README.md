@@ -32,7 +32,7 @@ compile time by `bcamlppx`).
 Not to be confused with `bcamlnat` (the original native code generator, see
 above), `bcamlopt` is based on a 6502 port of `ocamlopt` (OCaml 4.14.5) and
 compiles OCaml to real 6502 code, with proper register allocation. It is
-driven by `tools/bcamlopt`, which runs the tree shaker, the optional size outliner and the
+driven by `bcamlopt` (an OCaml program, `src/bcamlopt/`), which runs the tree shaker, the optional size outliner and the
 register promotion before assembling with ACME:
 
 * `-O size`: shared prologues/epilogues, outlining of repeated sequences, tail

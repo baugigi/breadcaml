@@ -1,0 +1,22 @@
+# Examples
+
+Programs that show what BreadCaml can do. Each one is a single source file
+(`snake` and `snake_bare` have a `Makefile`); the first lines of every file
+say how to compile it.
+
+| Folder | Program | What it shows | Compilers |
+|--------|---------|---------------|-----------|
+| `games/snake` | Snake | text-mode game on the video matrix, records, variants, `Random`, joystick and keyboard | `bcamlnat`, `bcamlopt` |
+| `games/snake_bare` | Snake | the same game with its own screen routines written in assembly (`iOtools.asm`), to show how to link user primitives | `bcamlnat` |
+| `games/briscola.ml` | Briscola | cards in PETSCII, Monte Carlo and minimax for the computer player | `bcamlopt`, `bcamlnat` |
+| `games/spaceinv.ml` | Space Invaders | multicolor bitmap, hardware sprites, SID effects | `bcamlnat` |
+| `math/derive.ml` | symbolic derivative | parser (recursive descent), simplifier, printer, evaluation with floats | all |
+| `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
+| `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |
+| `sql/books.ml` | home library | `Sqllib` (tables, indexes, transactions, joins) on a D64 disk image | `bcamlc` (too big for `bcamlnat`) |
+
+Examples with the C64 library need `c64lib.cma` on the command line of
+`bcamlc` and `bcamlnat` (`bcamlopt` finds it by itself); the SQL one also
+needs `sqllib.cma`. To measure the size of a program compile it twice, with
+`-O size` and without it, and compare the `.prg` files. See the Guide,
+section 3.10, to write code that does not allocate in vain.

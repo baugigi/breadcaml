@@ -38,6 +38,7 @@ with that number.
     * [3.7 Options of `bcamlopt`](#37-options-of-bcamlopt)
     * [3.8 Limits of `bcamlopt`](#38-limits-of-bcamlopt)
     * [3.9 Memory layout, the Kernal banked out, user primitives](#39-memory-layout-the-kernal-banked-out-user-primitives)
+    * [3.10 Writing code that compiles small: avoiding throw-away allocations](#310-writing-code-that-compiles-small-avoiding-throw-away-allocations)
 * **[4. The standard library](#4-the-standard-library)**
     * [4.1 Reference version and compatibility](#41-reference-version-and-compatibility)
     * [4.2 Modules available](#42-modules-available)
@@ -108,7 +109,7 @@ loader, so that they are loaded and started with the usual `LOAD "NAME",8` and
   interpreter: the smallest programs.
 * **`bcamlnat`** generates native 6502 code from the bytecode (a translator
   from the OCaml virtual machine instructions): faster programs.
-* **`bcamlopt`** (experimental) is a driver, `tools/bcamlopt`, around a
+* **`bcamlopt`** (experimental) is a driver (`bcamlopt`, written in OCaml, source in `src/bcamlopt/`) around a
   6502 port of `ocamlopt` (OCaml 4.14.5): real 6502 code with register
   allocation, tree shaking of the library and optional size optimizations.
 * **`bcamlppx`** is the preprocessor shared by the three compilers (PETSCII
@@ -338,7 +339,7 @@ has set it (that is not valid OCaml) finds the value anyway.
 
 ### 3.6 The `ocamlopt` back end: `bcamlopt`
 
-`bcamlopt` is driven by `tools/bcamlopt` and uses a 6502 port of `ocamlopt`,
+`bcamlopt` is a driver written in OCaml (`src/bcamlopt/`, built by the main Makefile) and uses a 6502 port of `ocamlopt`,
 built by the BreadCaml build from the bundled OCaml 4.14.5 sources with the patch
 `src/ocaml/ocaml-4.14.5-6502.patch` (see 12.1). It compiles every unit to 6502
 assembly with proper register allocation, with the standard library compiled
@@ -359,7 +360,7 @@ standard library.
 
 | Option | Effect |
 |---|---|
-| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging, and the passes of `tools/bcamlsize.py`: copy loops for runs of 6-byte float-cell copies, table search loops for chains of `cmp #K / beq` comparisons, removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`); a peephole pass (`ldy #N` + `iny`s merged, dead or repeated `lda`, `clc / lda / adc #0`, runs of `lsr` and of 16-bit `asl`/`rol` shifts; `BCAMLPEEP_OFF=A..H` disables single rules; 4+ repeated 16-bit shifts become a loop on X when X is free), a shared `caml_gcr` stub for the `bcc / jsr caml_gcm / !byte ... / jmp retry` allocation sequences (`BCAMLSIZE_OFF=gcr`), removal from `caml_data_segments` of the units that cannot hold GC roots (`seg`), and sharing of identical constant `!word` tables (`data`); constant integer fields of a module are also stored statically in its data block. `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M / tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX. The program's own code is 3-4 times smaller |
+| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging, and the passes of `src/bcamlopt/size.ml`: copy loops for runs of 6-byte float-cell copies, table search loops for chains of `cmp #K / beq` comparisons, removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`); a peephole pass (`ldy #N` + `iny`s merged, dead or repeated `lda`, `clc / lda / adc #0`, runs of `lsr` and of 16-bit `asl`/`rol` shifts; `BCAMLPEEP_OFF=A..H` disables single rules; 4+ repeated 16-bit shifts become a loop on X when X is free), a shared `caml_gcr` stub for the `bcc / jsr caml_gcm / !byte ... / jmp retry` allocation sequences (`BCAMLSIZE_OFF=gcr`), removal from `caml_data_segments` of the units that cannot hold GC roots (`seg`), and sharing of identical constant `!word` tables (`data`); constant integer fields of a module are also stored statically in its data block. `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M / tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX. The program's own code is 3-4 times smaller |
 | `-no-exn-msg` | do not print uncaught exceptions (about 290 bytes less; the exit code is still 2) |
 | `-no-xy` | disable the promotion of short-lived cells to the X/Y registers |
 | `-no-shake` | disable the tree shaker |
@@ -425,6 +426,49 @@ data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
 are included as they are, with the same symbols as for `bcamlc` (chapters 8-11);
 `-lib` and `-asmlib` link the `C64` and SQL libraries. User interrupt handlers
 are not yet supported.
+
+### 3.10 Writing code that compiles small: avoiding throw-away allocations
+
+On a 6502 an allocation is not only a runtime cost: every allocation site in the code costs bytes. Each one is a bump of the heap pointer, a test, a call to the GC stub (`jsr caml_gcrN` followed by a two-byte descriptor of the live registers) and the stores that fill the new block, one `ldy #n / sta (z),y` group per word. A tuple, a cons cell, a closure, a `Some`, a boxed float or a partial application costs a few tens of bytes of code each time it is written in the source, not once. The compiler cannot undo this: it never turns a data structure built at run time into a loop. So, when size or speed matters, write the code so that the intermediate data never exists.
+
+**Example: `near_wall` of the `snake` program.** The first version checks the eight neighbours of a cell by building a list of eight pairs and walking it:
+
+```ocaml
+let near_wall x y =
+  let px = pred x and sx = succ x and py = pred y and sy = succ y in
+  let rec f_aux = function
+    | (x',y') :: cells -> is_wall x' y' || f_aux cells
+    | [] -> false in
+  f_aux [(px, sy);   (x, sy);   (sx, sy);
+         (px,  y);              (sx,  y);
+         (px, py);   (x, py);   (sx, py);]
+```
+
+It allocates 16 blocks (8 pairs and 8 cons cells) on every call, and the generated function is about 250 bytes of straight-line code. The same test with two nested counters (written as one tail-recursive function, so no closure, no `ref` and no tuple is needed) allocates nothing:
+
+```ocaml
+let near_wall x y =
+  let rec go dx dy =
+    if dy > 1 then false
+    else if dx > 1 then go (-1) (dy + 1)
+    else ((dx <> 0 || dy <> 0) && is_wall (x + dx) (y + dy)) || go (dx + 1) dy in
+  go (-1) (-1)
+```
+
+The program shrinks from 17525 to 17193 bytes with `-O size` (332 bytes, with the same results on all the cells of a test grid). The result is also faster, because the garbage collector is no longer invoked for blocks that live for a few microseconds.
+
+**Rules of thumb:**
+
+* **Look at where the allocations are.** In the `.asm` file (option `-keep` of `bcamlopt`) every allocation site has a `.A<n>` label followed by `jsr caml_gcr<N>`: counting them per function shows where the code is spent.
+* **Do not build a list or an array only to iterate over it.** Use `for` loops or a tail-recursive function with integer counters, as above. A list or tuple whose elements are all constants is different: it is emitted once as static data and costs nothing at run time (arrays are mutable, so they are always allocated).
+* **Do not return tuples or records from small functions.** The caller allocates, the callee fills it and the caller takes it apart again. Return one integer (two small values can be packed with shifts), split the function in two, or write the results in a mutable record or in global `ref`s that already exist.  A tuple that is built and immediately taken apart in the same function may be optimized away by `ocamlopt`, but one that crosses a function call is not.
+* **Avoid closures and partial applications in the hot paths.** A local function that uses variables of the enclosing function, `List.iter (fun ...)`, `Array.iter`, `List.map` and the like allocate a closure at each call, and a partial application (`f x` when `f` takes two arguments) allocates one too. A top-level function with the free variables as extra parameters, or a loop, does not. Passing the needed values as arguments of a local `let rec` that never escapes (as `dx` and `dy` above) is the cheapest form.
+* **Do not capture a `ref` in a closure.** A `ref` that stays inside a function is kept in a register; if a closure uses it, it becomes a heap block. Pass the value and return the new one, or use a mutable field of a record that exists anyway.
+* **Optional arguments allocate.** `?color` receives a `Some c` that the caller builds at each call: in a hot path use a plain argument.
+* **Strings are allocated by `^`, `string_of_int`, `String.sub`, `Printf`, `Bytes.to_string`.** Print the pieces with several `print_string` calls instead of concatenating them, and use `Bytes` in place of repeated `^` when building a text.
+* **Constant constructors and small integers do not allocate.** An enumeration (`type dir = Up | Down | ...`), a `bool`, a `char` or an `int` is a single tagged word. Representing a pair of small values as two arguments or as one integer (`x + 40 * y`) is almost always smaller than a pair.
+* **Annotate the types of integers in comparisons** (`(x : int) = y`): `compare` and `=` on a type the compiler does not know go through the polymorphic functions, which are far larger than a `cmp`.
+* **Check the effect.** The compiler is deterministic, so a change can be measured directly: compile with `-O size` before and after and compare the size of the `.prg`.
 
 ## 4. The standard library
 

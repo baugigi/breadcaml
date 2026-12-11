@@ -1,0 +1,216 @@
+# Ottimizzazioni di `bcamlopt`
+
+Riepilogo di tutte le ottimizzazioni del back end nativo `bcamlopt` (ocamlopt 4.14.5
+con back end 6502 + driver e ottimizzatori scritti in OCaml in `src/bcamlopt/`). I numeri sono misurati su
+`examples/games/snake/snake.ml` (programma di 24 KB di sorgente) con le opzioni indicate;
+ogni passo si può spegnere singolarmente per verificarlo o per cercare un difetto.
+
+## 1. Come si attivano
+
+| Opzione | Effetto |
+|---|---|
+| (nessuna) | modalità "tempo": shake dell'albero, promozione a X/Y; `comballoc` attivo |
+| `-O size` | tutti i passi di dimensione descritti qui sotto; libreria standard e c64lib vanno compilate con `OCAML6502_OSIZE=1` |
+| `-O lax` | in più, gli opcode illegali stabili del 6510 (`lax`); il programma non gira più su 65C02/65816. Combinabile: `-O size,lax` |
+
+Variabili d'ambiente per la diagnosi (non per l'uso normale):
+
+* `BCAMLSIZE_OFF=copy,chain,alias,bit,peep,gcr,data,seg` spegne i singoli passi di `size.ml`/`peep.ml`;
+* `BCAMLPEEP_OFF=A..H` spegne le singole regole del peephole;
+* `OCAML6502_COMB=1` riattiva `comballoc` anche con `-O size`;
+* `BCAMLNAT_DUMPPRE=<prefisso>` scrive il testo di ogni unità prima dei passi di `-O size`.
+
+## 2. Risultati su snake
+
+Dimensione del `.prg` (byte), con le opzioni di default di ogni compilatore e il GC
+`mark_and_compact`:
+
+| Compilatore | `-O time` | `-O size` |
+|---|---:|---:|
+| `bcamlc` (bytecode) | 12891 | 12891 |
+| `bcamlnat` (nativo, back end proprio) | 19807 | 19757 |
+| `bcamlopt` (ocamlopt 6502) | 26613 (senza `-O`) | 18275 |
+| `bcamlopt` con `-O size,lax` | | 18265 |
+
+Nota su `bcamlc`: `-O time` e `-O size` danno la stessa dimensione perché le sezioni del
+`.prg` sono allineate a pagina (256 B). `cmn-stk2blk` accorcia il codice dell'interprete
+di circa 93 B (l'etichetta `caml_INVALID` passa da `$1883` a `$1826`), ma la tabella di salto
+resta a `$1900` e il guadagno finisce nel riempimento; il `.prg` si accorcia solo quando i
+byte liberati attraversano un confine di pagina. `bcamlc` non è toccato da questi lavori
+(nessuna differenza in `src/bcamlc` e `src/asm` rispetto a origin/main).
+
+Il punto di partenza di `bcamlopt -O size` in questa serie di lavori era 19103 B:
+il guadagno complessivo è circa −830 B (−4,3%). Le misure sono ripetibili a meno di
+circa 10 B (l'outliner sceglie tra candidati di pari guadagno con un ordine deterministico, che dipende dai nomi delle etichette).
+
+Test di regressione: 128 test con emulatore C64 (ROM VICE), esiti identici alla
+baseline, con due eccezioni documentate: `t10a_int32` (già fallente: stampa
+`FAIL ofloat EXN` e poi non produce più output; la fusione `ldy/iny` e la regola
+`adc #0` bastano da sole a cambiare la dinamica del fallimento, sospetto un difetto
+preesistente sensibile al layout) e `t99m_int_divrem` (da NOVERDICT a OK). Il totale
+dei `.prg` della suite passa da 1.473.630 a 1.447.532 B (−1,8%).
+
+## 3. Ottimizzazioni già presenti prima di questa serie
+
+* **Shake dell'albero** (`shake.ml`): elimina funzioni, blocchi di dati e codice di
+  ingresso dei moduli non raggiungibili (liveness simbolica di `__entry`, piegatura delle
+  scritture di chiusure statiche).
+* **Unione di funzioni identiche** (ICF, in `-O size`).
+* **Outlining e tail merge** (`out.ml`, `-O size`): sequenze ripetute di istruzioni
+  diventano `jsr caml_olN`; prologhi/epiloghi condivisi.
+* **Promozione di celle a X/Y** (`xy.ml`).
+* **Peephole del back end** (`Peep.run` in `emit.mlp`).
+
+## 4. Passi aggiunti in questa serie
+
+Il risparmio indicato è quello su snake spegnendo il solo passo (`-O size`).
+
+### 4.1 `src/bcamlopt/size.ml` e `peep.ml`, prima dell'outlining
+
+* **Peephole** (`peep`, −66 B, regole A-H):
+  * A: `ldy #N` seguito da `iny`/`dey` diventa un solo `ldy`;
+  * B: `lda X` morto, seguito da un'altra scrittura di A;
+  * C: `sta M … lda M` ripetuto, saltando istruzioni che non toccano A né M;
+  * D: `clc / lda X / adc #0 [/ sta X / bcs / dec H]` (diventa al più `dec H`);
+  * E: 5-7 `lsr M` consecutivi con `lda S / sta M` davanti (A viene ripristinata se serve);
+  * F: 7 o 8 coppie `asl/rol` a 16 bit diventano scorrimenti di byte;
+  * G: 4+ coppie `asl/rol` diventano un loop su X, se X è libero;
+  * H: `sec / lda X / sbc #0` e l'eventuale `bcs/dec`.
+
+  Le regole che rimuovono `clc/sec` lo fanno solo se il carry è provatamente morto
+  (`_c_dead`) e se non c'è `bvc/bvs` subito dopo (il flag V viene azzerato da `adc/sbc #0`).
+  Una versione iniziale della regola D toglieva sempre il `clc` e rompeva due test: li ha
+  trovati la suite di regressione.
+* **Loop di copia** (`copy`, −66 B): copie di celle float da 6 byte, tramite la cella
+  temporanea `caml_nfr`, diventano un loop `ldy / lda (P),y / sta (Q),y / dey / bpl`
+  senza la cella temporanea.
+* **Tabelle di confronto** (`chain`, −60 B): catene `match x with k1 -> c1 | k2 -> c2 …` su
+  interi piccoli, compilate come blocchi `lda; cmp; bne`, diventano una ricerca in tabella.
+
+### 4.2 `src/bcamlopt/size.ml`, dopo l'outlining e la promozione a X/Y
+
+* **Trampolini** (`alias`, −24 B): le etichette `caml_olN` il cui corpo è un solo `jmp`
+  sono eliminate e i riferimenti vanno direttamente alla destinazione.
+* **Stub di prologo `caml_enter_N`** (`bit`, −98 B): le coppie `lda #N / jsr caml_enter`
+  (e `leave`/`tleave`) diventano `jsr caml_enter_N`; gli stub sono concatenati con il trucco
+  `BIT` (`$2C` che inghiotte il `lda #M` seguente come operando).
+* **Stub GC `caml_gcr`** (`gcr`, −134 B): la sequenza
+  `bcc .S / jsr caml_gcm / !byte K,m,0,0,0 / jmp .retry` diventa
+  `bcc .S / jsr caml_gcr / !byte K,m / !byte *-.retry`; `caml_gcr` (≈55 B, aggiunta al
+  programma solo se serve) costruisce il descriptor, chiama `caml_gcm` e riprende da
+  `.retry`. Vale per i siti con i byte 3-5 del descriptor a zero.
+* **`caml_data_segments`** (`seg`, −62 B): le unità con data section vuota, o con sole
+  costanti immutabili `camlX__N` (che non puntano mai nello heap), non sono aree di radici
+  per il GC e le loro coppie di indirizzi sono tolte dalla tabella. Restano `caml_startup` e
+  le unità con blocco del modulo o altre etichette.
+* **Dati identici** (`data`, −24 B): usando i marcatori del back end (§4.3), item
+  costanti `camlX__N` identici (header compreso) condividono una sola copia; una tabella
+  senza header che è prefisso di un'altra punta dentro quella più lunga. I blocchi con
+  header non si condividono per prefisso (l'header dichiara la dimensione).
+* **Campi interi statici dei moduli** (`shake.ml`, ≈ −68 B): le costanti intere scritte
+  nell'`__entry` di un modulo diventano `!word` nel blocco dati.
+
+### 4.3 Cross-compiler (`src/ocaml/ocaml-4.14.5-6502.patch`)
+
+* **`comballoc` spento con `-O size`** (≈ −210 B sulla sola unità del programma, di più con
+  la libreria ricompilata): la combinazione di allocazioni vicine aumenta i registri vivi nei
+  descriptor GC e il codice di ripristino; senza, le singole allocazioni sono più piccole.
+  Si riattiva con `OCAML6502_COMB=1`. La libreria standard e c64lib vanno ricompilate con la
+  nuova `ocamlopt`.
+* **Marcatori dei dati** (`;;D` blocco con header, `;;T` tabella senza header) prima di ogni
+  item della data section. Servono perché dal solo testo non si distingue l'ultima parola di
+  un item da un header: lo shaker usava la regola "l'header è l'ultima riga prima di
+  un'etichetta", sbagliata per le tabelle (ora `make_unit` di `shake.ml` usa i marcatori).
+
+### 4.4 `-O lax`
+
+`lda M / tax` diventa `lax M` (−1 B e −2 cicli ciascuna; zp, assoluto, `zp,y`, `abs,y`,
+`(zp),y`; non l'immediato, instabile). L'emissione usa `!cpu 6510` solo attorno alle
+unità. Su snake −10/−20 B (dopo l'outlining restano poche coppie). Valutati e scartati:
+`lax zp / stx zp` (non libera A: LAX carica anche A; `ldx/stx` legali danno lo stesso
+risultato) e `sax` (richiede X=0 noto, quasi mai dimostrabile nel codice generato).
+
+## 5. Valutati e non fatti
+
+* `jsr n / rts` → `jmp n`: già soddisfatto (0 occorrenze).
+* Fusione di funzioni quasi identiche (border/background): rendimento troppo basso.
+* Dispatch con `jmp` in codice automodificante: peggiora la dimensione.
+* Outlining con registri ZP normalizzati (costruzione di una cons come una sola routine):
+  il potenziale è alto (1,5-2 volte le uguaglianze esatte, limite superiore) ma richiede
+  la rinomina dei registri nel chiamante, con liveness delle coppie ZP, oppure una politica
+  di allocazione nel regalloc del back end. Da fare come lavoro a parte.
+
+## 6. Verifica
+
+* Suite di 128 test su emulatore C64 con ROM VICE (VICE non si compila in questo ambiente:
+  emulatore dedicato con gli opcode LAX aggiunti per `-O lax`).
+* Confronto con la baseline test per test; i fallimenti preesistenti restano uguali.
+* Ogni passo è spegnibile per bisezione (§1).
+
+## Round successivo (patch138)
+
+- **peephole I** (shift a destra di 16 bit su coppia zp: >>7, >>8, k=4..6 con ciclo `ldx`) e **K** (bound check con minuendo zero: `lda lo; ora hi; bne ok`).
+- **inline_ol**: elimina le routine `caml_olN` mai chiamate e inline quelle chiamate una sola volta (con `jmp`/`jsr`) o con corpo ≤ 2 byte. Disattivabile con `BCAMLSIZE_OFF=inl`.
+- **relax_branches**: `bcc .S / jmp .T / .S` → `bcs .T` quando il bersaglio è raggiungibile (modello di offset per zona ACME; si ferma a `!align`). `BCAMLSIZE_OFF=relax`.
+- **bit_stubs**: estesa la catena `$2C` ai blocchi `caml_tmK: lda #N / jmp caml_leave` raggiunti solo da salti (nei sorgenti reali i `caml_tm*` sono raggiunti anche per fall-through, quindi la trasformazione non scatta).
+- **Punto fisso**: `BCAMLSIZE_ITER=n` ripete peephole→copy→chain fino a testo invariato; la seconda iterazione non cambia nulla (peephole è già interno a punto fisso), quindi default 1. Anche un peephole dopo l'outliner (`BCAMLSIZE_POST=1`) non ha dato guadagno misurabile.
+- **shake, potatura dei campi morti del blocco dell'ultimo modulo utente** (attiva di default, `BCAMLSHAKE_NOLASTPRUNE=1` la disattiva). Causa dei fallimenti iniziali (t02, t04, t11a, t11b): il riconoscimento delle letture era per pattern testuale (`lda #<sym; sta z; lda #>sym; sta z+1; ldy #N; lda (z),y` adiacenti), ma il codice generato carica il puntatore al blocco una volta (anche con soli `sta (z),y` di inizializzazione) e poi lo riusa per `ldy #M; lda (z),y` lontani, anche subito dopo la store nell'entry (`t_basic` letto dal campo 34 appena scritto). Il campo risultava morto, la store e la closure venivano eliminate. Ora, per l'ultimo modulo, ogni `ldy #N / lda (z),y` nello stesso testo di una coppia zp caricata con l'indirizzo del blocco conta come lettura di N (`BCAMLSHAKE_NOPTRREADS=1` per escluderla). Estendere la regola anche agli altri moduli faceva crescere i programmi (t99w5 senza stack).
+
+## Terzo giro (patch140)
+
+- **gc_retry**: `jsr caml_gcr<N>` con N = lunghezza della sequenza di allocazione + 5 (entry point 8, 10, 12 in catena `$2C`); sparisce `!byte * - .A` da ogni sito e dalla routine spariscono `.tg` e `.t` (l'indirizzo di ritorno viene calcolato e spinto prima di `jsr caml_gcm`). Si converte solo se la sequenza contiene solo `jsr` e caricamenti immediati (dimensione esatta); `BCAMLSIZE_OFF=gcr`.
+- **inline_ol**: elimina anche le routine all'inizio di un testo/zona (non erano riconosciute come "non raggiunte per fall-through"); `X / lda #N / rts` chiamata sempre prima di `jmp caml_leave` / `jsr caml_tleave` viene espansa nel chiamante e la catena BIT la riduce a `jmp caml_leave_N`.
+- **peephole L, M, N, O**: `lda Z/sta Z`; `clc/lda Z/adc #1/sta Z` → `inc Z`; store in registro zp sovrascritto prima di essere letto (visione lineare, qualsiasi branch/call/ret → vivo); `lda X / iny / lda Y` (primo load morto). `_x_dead` considera `jsr caml_leave/tleave/enter` come fine uso di X (sblocca il ciclo `ldx` di adsr).
+- **const_tables / const_tables2** (`BCAMLSIZE_OFF=ctab`): una jumptable i cui blocchi di destinazione sono tutti `lda #K / jmp C` (al massimo uno "diverso", codificato con K=0 e `beq`) diventa una tabella di costanti; se i blocchi del primo livello sono `P / lda .TCj,x / beq O / jmp C` si fonde tutto in una tabella k×m con indice `i*m + x`. In put_cell: da 5 jumptable a una tabella da 16 byte.
+
+## Implementazione in OCaml
+
+Il driver `bcamlopt` e tutti i passi (shake, peephole, outliner, promozione X/Y, passi di
+`-O size`, `-O lax`) sono scritti in OCaml in `src/bcamlopt/` (`util`, `xy`, `out`, `shake`,
+`size`, `peep`, `bcamlopt`), compilati dal Makefile principale in `bin/bcamlopt`; lo script
+`tools/mkdepends` resta uno script di shell. Il porting dalla versione Python è stato
+verificato stadio per stadio: sui 128 test dell'insieme, `.asm` e `.prg` prodotti sono
+identici byte per byte a quelli della versione Python (anche con `-O lax`, `-no-xy`,
+`-no-shake`, `-kernal-off`, `-stack-hi`, `-mem`, `-showmem`, `-no-exn-msg` e primitive
+`.asm` dell'utente). Per cercare un difetto, `DUMPST=dir bcamlopt ...` scrive il testo di
+ogni unità dopo ogni passo (`NN_passo_K.s`, K = numero dell'unità).
+
+## Marker di frame per i dati grezzi (patch144)
+
+Prima, ogni dato grezzo nello stack del codice nativo era intercalato con byte `$01`
+(`[01 lo][01 hi]` per un intero, 12 byte per un float), in modo che il GC, che scandisce lo
+stack per parità, lo prendesse per un intero. Ora un frame con **due o più slot grezzi, o con
+almeno un float**, comincia (all'indirizzo più basso) con una parola **marker** che contiene il
+numero di byte grezzi che la seguono (pari, al massimo 2046: il byte alto è < 8, quindi non può
+essere un puntatore dello heap né un intero, che è dispari). I dati grezzi sono compatti:
+2 byte per un intero o un indirizzo, 6 per un float, senza tag. Il GC (`.rawskip` in
+`memory_mc.asm`, solo nella scansione dello stack) salta marker e dati. I frame con un solo slot
+grezzo restano nel vecchio formato (il marker non conviene).
+
+* **Prologo**: `ldy #0 / lda #N / sta (SP),y / iny / lda #0 / sta (SP),y`, subito dopo la
+  riserva del frame.
+* **Nessuna ipotesi sulla parte morta dello stack**: il GC scandisce anche gli slot di un
+  frame vivo che la funzione non ha ancora scritto, e un frame nuovo sovrappone dati morti di
+  chiamate precedenti (residui di marker, puntatori interni a blocchi, contatori). Perciò il
+  prologo di ogni frame che ha slot `Val` (o un solo slot grezzo nel vecchio formato) lo
+  **riempie di `$01`** alla creazione (`caml_sp_subz` / `caml_fillz` in `native.asm`; per
+  frame di 1..255 byte sono `lda #N / jsr caml_sp_subz`); gli slot non scritti sono così
+  interi dispari. Epiloghi e `caml_RAISE` non puliscono più nulla. Il GC continua a riempire di
+  `$01` la parte morta dello stack alla fine di ogni raccolta (non è richiesto dalla
+  correttezza). Un frame con soli dati grezzi compatti non va riempito.
+* **Limiti**: al massimo 2046 byte grezzi per frame (altrimenti il compilatore rifiuta la
+  funzione, come per i frame > 700 byte).
+
+Misure (6 esempi, `-O size`): i byte di frame con slot grezzi calano del 7,9 % (22 dei 43
+frame con slot grezzi ne hanno uno solo e non cambiano). Con il riempimento alla creazione
+(niente `.clrmk`, niente pulizia in `caml_RAISE`) la dimensione totale dei sei esempi scende da
+106090 a 105736 byte (−0,33 %; snake 17525 → 17451). Sulla suite (128 test) nessuna regressione;
+due test che non compilavano in `-O time` ora compilano (`t05b_clo_big`, `t07b_acc_b`: frame più
+piccoli) e `t99x3_stack_marker` verifica frame con float e interi grezzi attraverso
+allocazioni e GC.
+
+Il riempimento risolve anche un difetto latente: `caml_compare_val` lascia nello stack morto
+puntatori interni (`&Field(v,i)`) e un contatore; uno slot non inizializzato di un frame
+successivo li sovrapponeva e il GC li prendeva per radici (`t11c_cmp_list_arr` in `-O time`
+andava in un ciclo senza fine nella fase UPDATE, a seconda della dimensione dei dati globali).
+Non serve alcun trattamento speciale in `compare_val`.
