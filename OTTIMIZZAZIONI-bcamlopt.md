@@ -15,7 +15,7 @@ ogni passo si può spegnere singolarmente per verificarlo o per cercare un difet
 
 Variabili d'ambiente per la diagnosi (non per l'uso normale):
 
-* `BCAMLSIZE_OFF=copy,chain,alias,bit,peep,gcr,data,seg` spegne i singoli passi di `size.ml`/`peep.ml`;
+* `BCAMLSIZE_OFF=copy,chain,alias,bit,peep,ad,gcr,data,seg` spegne i singoli passi di `size.ml`/`peep.ml`;
 * `BCAMLPEEP_OFF=A..H` spegne le singole regole del peephole;
 * `OCAML6502_COMB=1` riattiva `comballoc` anche con `-O size`;
 * `BCAMLOPT_DUMPPRE=<prefisso>` scrive il testo di ogni unità prima dei passi di `-O size`.
@@ -158,6 +158,7 @@ risultato) e `sax` (richiede X=0 noto, quasi mai dimostrabile nel codice generat
 
 ## Terzo giro (patch140)
 
+- **alloc_d** (`ad`, −1455 B su t_sql01, −3,8%; −1128 B su t_sql02; −0,61% sulla suite): il sito di allocazione `jsr caml_olN / bcc .S / jsr caml_gcm / !byte W,m,0,0,0 / jmp .A` (10 B) diventa `jsr caml_ad0 / !byte W,m` (5 B; `caml_ad247` per le chiusure, `lda #T / jsr caml_ad` per gli altri tag, 7 B). La routine `caml_ad` (≈75 B, aggiunta al programma) legge il descrittore dall'indirizzo di ritorno, chiama `caml_alloc_h`, in caso di successo ritorna dopo il descrittore, altrimenti chiama `caml_gcm` con lo stesso descrittore e riprova: spariscono `bcc`, `jsr caml_gcr` e il salto di ritry. Il tag e le parole sono risolti anche attraverso le routine `caml_olN`/`caml_tmN` (appiattimento di `jsr`/`jmp`); le `caml_olN` rimaste senza chiamanti le elimina inline_ol. Costo: circa 40 cicli per allocazione (suite: cicli −7% per via dei test che ora terminano prima, non per questa modifica). Si converte solo se la maschera sta in 8 bit; i siti `caml_alloc_n` restano a `gc_retry`. Cosa clobbera: A, X, flag, BLK, TMP, TMP+1, $BE/$BF (come prima, Y preservato).
 - **gc_retry**: `jsr caml_gcr<N>` con N = lunghezza della sequenza di allocazione + 5 (entry point 8, 10, 12 in catena `$2C`); sparisce `!byte * - .A` da ogni sito e dalla routine spariscono `.tg` e `.t` (l'indirizzo di ritorno viene calcolato e spinto prima di `jsr caml_gcm`). Si converte solo se la sequenza contiene solo `jsr` e caricamenti immediati (dimensione esatta); `BCAMLSIZE_OFF=gcr`.
 - **inline_ol**: elimina anche le routine all'inizio di un testo/zona (non erano riconosciute come "non raggiunte per fall-through"); `X / lda #N / rts` chiamata sempre prima di `jmp caml_leave` / `jsr caml_tleave` viene espansa nel chiamante e la catena BIT la riduce a `jmp caml_leave_N`.
 - **peephole L, M, N, O**: `lda Z/sta Z`; `clc/lda Z/adc #1/sta Z` → `inc Z`; store in registro zp sovrascritto prima di essere letto (visione lineare, qualsiasi branch/call/ret → vivo); `lda X / iny / lda Y` (primo load morto). `_x_dead` considera `jsr caml_leave/tleave/enter` come fine uso di X (sblocca il ciclo `ldx` di adsr).

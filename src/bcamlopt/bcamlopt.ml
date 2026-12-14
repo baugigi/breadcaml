@@ -302,6 +302,8 @@ let () =
   end;
   if not !o_no_xy then (texts := Xy.promote ~verbose !texts; dump "promote" !texts);
   if osize then begin
+    if on "ad" then texts := Size.alloc_d ~verbose !texts;
+    dump "alloc_d" !texts;
     if on "ctab" then texts := Size.const_tables2 ~verbose (Size.const_tables ~verbose !texts);
     dump "const_tables2" !texts;
     if on "inl" then texts := Size.inline_ol ~verbose !texts;

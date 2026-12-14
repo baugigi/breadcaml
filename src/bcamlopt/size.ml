@@ -991,6 +991,161 @@ let find_defs (lines : string array array) =
             end) l) lines;
   defs
 
+(* ---------------------------------------------------------------------------
+   allocation with the descriptor after the call (caml_ad)
+   --------------------------------------------------------------------------- *)
+
+(* The allocation site of the code is, after the outliner (and before gc_retry):
+
+        .Ak   jsr caml_olN             (or: lda #T / ldx #W / jsr caml_alloc_h)
+              bcc .Sk
+              jsr caml_gcm / !byte W,m,0,0,0
+              jmp .Ak
+        .Sk
+
+   10 bytes (3 + 2 + 3 + 2, with the stub shared by gc_retry), 3 more when the
+   three instructions are not outlined.  The new site is
+
+              jsr caml_ad0 / !byte W,m          (tag 0:   5 bytes)
+              jsr caml_ad247 / !byte W,m        (closure: 5 bytes)
+              lda #T / jsr caml_ad / !byte W,m  (other tags: 7 bytes)
+
+   caml_ad reads the two bytes after the call (the same ones that caml_gcm
+   wants), allocates with caml_alloc_h and returns to the instruction after
+   the data; if there is no room it calls caml_gcm itself with the
+   descriptor and tries again, so neither the test of the carry nor the retry
+   jump are needed in the code.  What the new site clobbers is a subset of the
+   old one: A, X, the flags, BLK, TMP, TMP+1 and $BE/$BF (the scratch cells of
+   caml_alloc_n); Y is preserved, as it was by caml_alloc_h (the live Val cells
+   that caml_gcm saves are the same).  The cost is about 40 cycles more for
+   each allocation; the gain 5 bytes (10 -> 5) or 3 for each site.
+   The routine caml_olN that is no longer called is dropped later by
+   inline_ol. Only the sites that gc_retry would convert (mask in 8 bits) are
+   converted; the ones of caml_alloc_n (header written by the code) are not. *)
+
+let re_gcm_desc2 = Str.regexp "^\t!byte \\([0-9]+\\),\\([0-9]+\\),0,0,0[ \t\r\n]*$"
+let re_imm_num = Str.regexp "^#\\([0-9]+\\)$"
+
+(* the (tag, words) of the allocation made by `jsr caml_olN` : the routines
+   are flattened ( jsr -> the body of the callee, jmp -> the rest of it ) *)
+let alloc_of_ol (lines : string array array) loc name =
+  (* the instructions of the routine at a label (`caml_olN` or `caml_tmN`), up to its rts / jmp; the
+     labels of the tail merging inside the body are entry points: skipped *)
+  let body nm =
+    match Hashtbl.find_opt loc nm with
+    | None -> None
+    | Some (ti, k) ->
+      let l = lines.(ti) in
+      let rec go j acc =
+        if j >= Array.length l then None
+        else match ins l.(j) with
+          | Some (op, a) -> if List.mem op terminal then Some (List.rev ((op, a) :: acc)) else go (j + 1) ((op, a) :: acc)
+          | None -> if strip l.(j) = "" || ol_tm_label l.(j) <> None then go (j + 1) acc else None in
+      go (k + 1) [] in
+  let is_rt a = starts_with "caml_ol" a || starts_with "caml_tm" a in
+  let rec flat nm depth =
+    if depth > 8 then None
+    else match body nm with
+      | None -> None
+      | Some b ->
+        let rec go acc = function
+          | [] -> None
+          | (op, a) :: rest ->
+            if op = "jsr" && is_rt a then
+              (match flat a (depth + 1) with
+               | Some l when (match List.rev l with ("rts", _) :: _ -> true | _ -> false) ->
+                 go (List.rev_append (List.filteri (fun i _ -> i < List.length l - 1) l) acc) rest
+               | _ -> None)
+            else if op = "jmp" && is_rt a && rest = [] then
+              (match flat a (depth + 1) with Some l -> Some (List.rev_append acc l) | None -> None)
+            else if rest = [] then Some (List.rev ((op, a) :: acc))
+            else go ((op, a) :: acc) rest in
+        go [] b in
+  match flat name 0 with
+  | None -> None
+  | Some l ->
+    let l = (match List.rev l with
+        | ("rts", _) :: ("jsr", "caml_alloc_h") :: r -> Some (List.rev r)
+        | ("jmp", "caml_alloc_h") :: r -> Some (List.rev r)
+        | _ -> None) in
+    (match l with
+     | Some [ (o1, a1); (o2, a2) ] ->
+       let num a = if re_match re_imm_num a then Some (int_of_string (Str.matched_group 1 a)) else None in
+       (match o1, num a1, o2, num a2 with
+        | "lda", Some t, "ldx", Some w | "ldx", Some w, "lda", Some t -> Some (t, w)
+        | _ -> None)
+     | _ -> None)
+
+let ad_routine tags =
+  let b = Buffer.create 512 in
+  let add s = Buffer.add_string b s; Buffer.add_char b '\n' in
+  if List.mem 0 tags then begin add "caml_ad0"; add "\tlda #0"; if List.mem 247 tags then add "\t!byte $2C" end;
+  if List.mem 247 tags then begin add "caml_ad247"; add "\tlda #247" end;
+  if List.mem (-1) tags || List.mem 0 tags || List.mem 247 tags then begin
+    add "caml_ad";
+    List.iter add [
+      "\tsta .tg"; "\tsty .yy";
+      "\tpla"; "\tsta $BE"; "\tpla"; "\tsta $BF";       (* $BF:$BE = the address of the call + 2 *)
+      "\tldy #1"; "\tlda ($BE),y"; "\tsta .w"; "\tiny"; "\tlda ($BE),y"; "\tsta .m";
+      "\tclc"; "\tlda $BE"; "\tadc #2"; "\tsta .rl"; "\tlda $BF"; "\tadc #0"; "\tsta .rh";
+      ".al"; "\tldx .w"; "\tlda .tg"; "\tldy .yy"; "\tjsr caml_alloc_h"; "\tbcs .gc";
+      "\tlda .rh"; "\tpha"; "\tlda .rl"; "\tpha"; "\trts";
+      ".gc"; "\tlda .w"; "\tsta .gd"; "\tlda .m"; "\tsta .gd+1"; "\tjsr caml_gcm"; ".gd"; "\t!byte 0,0,0,0,0";
+      "\tjmp .al";
+      ".tg"; "\t!byte 0"; ".yy"; "\t!byte 0"; ".w"; "\t!byte 0"; ".m"; "\t!byte 0"; ".rl"; "\t!byte 0"; ".rh"; "\t!byte 0" ]
+  end;
+  Buffer.contents b
+
+let alloc_d ?(verbose = false) texts =
+  let lines = Array.of_list (List.map (fun t -> Array.of_list (split_lines t)) texts) in
+  let loc = Hashtbl.create 256 in
+  Array.iteri (fun ti l -> Array.iteri (fun k x -> match ol_tm_label x with Some nm -> Hashtbl.replace loc nm (ti, k) | None -> ()) l) lines;
+  let n = ref 0 in
+  let tags = ref [] in
+  let out = Array.to_list (Array.map (fun l ->
+      let len = Array.length l in
+      let res = ref [] in
+      let i = ref 0 in
+      let insn k = if k < len then ins l.(k) else None in
+      while !i < len do
+        let handled = ref false in
+        if re_match re_lab_a_w l.(!i) then begin
+          let lab = strip l.(!i) in
+          (* the allocation call: up to the bcc *)
+          let j = ref (!i + 1) in
+          while !j < len && !j - !i < 5 && (match insn !j with Some (op, _) -> op <> "bcc" && op.[0] <> 'b' && op <> "jmp" | None -> false) do incr j done;
+          if !j + 3 < len && (match insn !j with Some ("bcc", _) -> true | _ -> false)
+             && strip l.(!j + 1) = "jsr caml_gcm" && re_match re_gcm_desc2 l.(!j + 2)
+             && strip l.(!j + 3) = "jmp " ^ lab then begin
+            let g1 = int_of_string (Str.matched_group 1 l.(!j + 2)) and g2 = Str.matched_group 2 l.(!j + 2) in
+            let call = List.filter_map ins (Array.to_list (Array.sub l (!i + 1) (!j - !i - 1))) in
+            let found =
+              match call with
+              | [ ("jsr", a) ] when starts_with "caml_ol" a -> alloc_of_ol lines loc a
+              | [ (o1, a1); (o2, a2); ("jsr", "caml_alloc_h") ] ->
+                let num a = if re_match re_imm_num a then Some (int_of_string (Str.matched_group 1 a)) else None in
+                (match o1, num a1, o2, num a2 with
+                 | "lda", Some t, "ldx", Some w | "ldx", Some w, "lda", Some t -> Some (t, w)
+                 | _ -> None)
+              | _ -> None in
+            match found with
+            | Some (t, w) when w = g1 && List.length call = !j - !i - 1 ->
+              let entry =
+                if t = 0 then (tags := 0 :: !tags; [ "\tjsr caml_ad0" ])
+                else if t = 247 then (tags := 247 :: !tags; [ "\tjsr caml_ad247" ])
+                else (tags := (-1) :: !tags; [ Printf.sprintf "\tlda #%d" t; "\tjsr caml_ad" ]) in
+              List.iter (fun x -> res := x :: !res) entry;
+              res := Printf.sprintf "\t!byte %d,%s" w g2 :: !res;
+              incr n; i := !j + 4; handled := true
+            | _ -> ()
+          end
+        end;
+        if not !handled then (res := l.(!i) :: !res; incr i)
+      done;
+      join_lines (List.rev !res)) lines) in
+  verbose_msg verbose "alloc_d sites: %d\n" !n;
+  if !n > 0 then out @ [ ad_routine (List.sort_uniq compare !tags) ] else out
+
 let is_branch_op op = op.[0] = 'b' && op <> "bit"
 
 (* caml_olN routines that nobody calls are dropped; the ones called once, and
