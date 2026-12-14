@@ -616,6 +616,10 @@ let ptr_reads_y t zlo zhi s =
   let ytab : (string, int option) Hashtbl.t = Hashtbl.create 16 in
   let ztab : (string, bool) Hashtbl.t = Hashtbl.create 16 in
   let offs = ref [] and unk = ref false in
+  (* state (Y, pointer valid) at the labels already passed: a branch back to
+     one of them with another state is a loop the straight-line walk did not
+     see, so Y is taken as unknown *)
+  let seen : (string, int option * bool) Hashtbl.t = Hashtbl.create 16 in
   let ind = "(" ^ zlo ^ "),y" in
   let lo_s = "#<" ^ s in
   List.iter (fun l ->
@@ -632,6 +636,7 @@ let ptr_reads_y t zlo zhi s =
           if not (starts_with "." lab) then zpm := false
           else if Hashtbl.mem ztab lab && Hashtbl.find ztab lab then zpm := true
         end;
+        Hashtbl.replace seen lab (!y, !zpm);
         prev := ""
       end else begin
         let tl = strip (nocomment l) in
@@ -646,6 +651,9 @@ let ptr_reads_y t zlo zhi s =
          | _ -> ());
         if List.mem op branch_ops || op = "jmp" then begin
           if starts_with "." arg then begin
+            (match Hashtbl.find_opt seen arg with
+             | Some (ly, lz) -> if (ly <> None && ly <> !y) || (!zpm && not lz) then unk := true
+             | None -> ());
             (match Hashtbl.find_opt ytab arg with
              | Some v when v <> !y -> Hashtbl.replace ytab arg None
              | Some _ -> ()
