@@ -600,6 +600,72 @@ let top_level txt a b =
    with Exit -> ());
   !result
 
+(* The reads of a module block through its pointer (the two zero page cells
+   zlo/zhi loaded with `lda #<camlM ... sta zlo`) when Y is not set by an
+   `ldy #N` right before the access: the second byte of a field is read after
+   `iny`, and the back end also reuses the Y left by an access through another
+   pointer (`ldy #0 / lda (p),y / iny / ... / iny / lda (zlo),y`).  Y is
+   followed through the straight code (ldy #k, iny, dey; the skip labels `.P`
+   of the pointer increments keep it when every branch to them agrees) and the
+   pointer through its loads, calls and writes.  Result: the offsets read, and
+   true when an access happens with Y unknown (any field may be read).
+   Without this the store of a field read this way was taken for dead and
+   removed from the entry code of the module. *)
+let ptr_reads_y t zlo zhi s =
+  let y = ref None and zpm = ref false and prev = ref "" in
+  let ytab : (string, int option) Hashtbl.t = Hashtbl.create 16 in
+  let ztab : (string, bool) Hashtbl.t = Hashtbl.create 16 in
+  let offs = ref [] and unk = ref false in
+  let ind = "(" ^ zlo ^ "),y" in
+  let lo_s = "#<" ^ s in
+  List.iter (fun l ->
+      if l = "" then ()
+      else if l.[0] <> '\t' then begin
+        let lab = strip (nocomment l) in
+        if re_match re_lab_p lab then begin
+          (match Hashtbl.find_opt ytab lab with
+           | Some v when v = !y -> ()
+           | _ -> y := None);
+          if Hashtbl.mem ztab lab && Hashtbl.find ztab lab then zpm := true
+        end else begin
+          y := None;
+          if not (starts_with "." lab) then zpm := false
+          else if Hashtbl.mem ztab lab && Hashtbl.find ztab lab then zpm := true
+        end;
+        prev := ""
+      end else begin
+        let tl = strip (nocomment l) in
+        let op, arg = partition_sp tl in
+        let arg = strip arg in
+        (match op with
+         | "ldy" -> y := (if re_match re_imm_n arg then Some (int_of_string (Str.matched_group 1 arg)) else None)
+         | "iny" -> y := (match !y with Some v -> Some (v + 1) | None -> None)
+         | "dey" -> y := (match !y with Some v -> Some (v - 1) | None -> None)
+         | "tay" -> y := None
+         | "jsr" -> y := None; zpm := false
+         | _ -> ());
+        if List.mem op branch_ops || op = "jmp" then begin
+          if starts_with "." arg then begin
+            (match Hashtbl.find_opt ytab arg with
+             | Some v when v <> !y -> Hashtbl.replace ytab arg None
+             | Some _ -> ()
+             | None -> Hashtbl.replace ytab arg !y);
+            if !zpm then Hashtbl.replace ztab arg true
+          end;
+          if op = "jmp" then y := None
+        end;
+        if op = "sta" && arg = zlo && !prev = "lda " ^ lo_s then zpm := true
+        else if (op = "sta" || op = "stx" || op = "sty" || op = "inc" || op = "dec") && (arg = zlo || arg = zhi) then
+          (if not (op = "sta" && arg = zhi && !zpm) then zpm := false);
+        if !zpm && arg = ind && op <> "sta" then begin
+          match !y with
+          | Some v -> offs := v :: !offs
+          | None -> unk := true
+        end;
+        prev := tl
+      end) (split_lines t);
+  (!offs, !unk)
+
 (* highest Y value reached by an indirect access `(zp),y` in the straight code
    of the entry (ldy #k, iny, dey followed); None if an access happens with Y
    unknown (the module block could be addressed anywhere) *)
@@ -860,7 +926,21 @@ let shake ?(verbose = false) ?prunable ?(icf = false) (texts : string list) (nam
                   match Hashtbl.find_opt stores f2 with
                   | Some st -> mark_store st.ssym
                   | None -> ()
-                end) (find_all re 1 t)
+                end) (find_all re 1 t);
+            (* reads with Y not set right before the access *)
+            let offs, unk = ptr_reads_y t (gs m 2) (gs m 3) s in
+            List.iter (fun o ->
+                let f2 = (s, o land (lnot 1)) in
+                if not (Hashtbl.mem live_fields f2) then begin
+                  Hashtbl.replace live_fields f2 ();
+                  match Hashtbl.find_opt stores f2 with
+                  | Some st -> mark_store st.ssym
+                  | None -> ()
+                end) offs;
+            if unk && not (SS.mem s !keep_all) then begin
+              keep_all := SS.add s !keep_all;
+              List.iter (fun v -> mark_store v.ssym) (stores_of s)
+            end
           end) (find_all re_load 3 t);
     List.iter (fun (pos, s) ->
         if Bytes.get covered pos = '\001' then ()

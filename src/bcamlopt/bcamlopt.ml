@@ -297,7 +297,7 @@ let () =
              (List.fold_left (fun s t -> s + String.length t) 0 !texts)
        done
      with Exit -> ());
-    texts := Out.outline ~verbose !texts;
+    if on "out" then texts := Out.outline ~verbose !texts;
     dump "outline" !texts
   end;
   if not !o_no_xy then (texts := Xy.promote ~verbose !texts; dump "promote" !texts);
