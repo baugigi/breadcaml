@@ -140,7 +140,17 @@ let pos_arity_in_closinfo = 8 * size_addr - 8
 
 let closure_info ~arity ~startenv =
   assert (-128 <= arity && arity <= 127);
-  assert (0 <= startenv && startenv < 1 lsl (pos_arity_in_closinfo - 1));
+  (* 6502: the closure info is a 16-bit word, [arity:8][startenv:7][1], so the
+     environment can start at most 127 words after the beginning of the
+     closure. In a group of mutually recursive functions each function takes
+     3 words (4 if it has more than one argument, with the infix header
+     included): at most 42 functions of one argument, 32 of two. *)
+  if not (0 <= startenv && startenv < 1 lsl (pos_arity_in_closinfo - 1)) then
+    Location.raise_errorf ~loc:Location.none
+      "Too many functions in a recursive definition (let rec ... and ...): \
+       the environment would start %d words after the first function, at \
+       most %d are allowed for bcamlopt (about 42 functions of one argument \
+       or 32 of two)." startenv ((1 lsl (pos_arity_in_closinfo - 1)) - 1);
   Nativeint.(add (shift_left (of_int arity) pos_arity_in_closinfo)
                  (add (shift_left (of_int startenv) 1)
                       1n))

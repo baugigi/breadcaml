@@ -222,6 +222,15 @@ The number of arguments plus the size of the environment of a function cannot
 exceed `128`, and a `let rec ... and ...` admits no more than `127` values:
 both limits come from the block size.
 
+With `bcamlopt` the limit of a `let rec ... and ...` is lower: the information
+word of a closure has 7 bits for the offset of the environment, which must start
+within the first `127` words of the closure, and each function of the group takes
+3 words (4 if it has more than one argument). A group can then have at most
+**42** functions of one argument, or **32** of two arguments; with more,
+`bcamlopt` stops with the error "Too many functions in a recursive definition".
+Split the group (for instance, group the functions that really call each other)
+or use `bcamlc`/`bcamlnat`, whose limit is `127`.
+
 ### 2.8 External primitives
 
 A program can call at most `256` external primitives (only the ones that it
