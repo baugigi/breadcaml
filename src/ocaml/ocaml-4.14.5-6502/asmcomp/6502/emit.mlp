@@ -780,7 +780,13 @@ let float_prims =
     "caml_power_float", "caml_power_float";
     "caml_expm1", "caml_expm1_float"; "caml_log1p", "caml_log1p_float";
     "caml_copysign", "caml_copysign_float";
-    "caml_copysign_float", "caml_copysign_float" ]
+    "caml_copysign_float", "caml_copysign_float";
+    (* the runtime has these too (stdlib_floats.asm): without the entries the
+       unboxed calls of Float.erf, erfc and next_after went to caml_nf_unimpl *)
+    "caml_erf", "caml_erf_float"; "caml_erf_float", "caml_erf_float";
+    "caml_erfc", "caml_erfc_float"; "caml_erfc_float", "caml_erfc_float";
+    "caml_nextafter", "caml_nextafter_float";
+    "caml_nextafter_float", "caml_nextafter_float" ]
 
 let emit_extcall i func ty_args ty_res =
   let has_float =
