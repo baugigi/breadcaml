@@ -39,6 +39,7 @@ with that number.
     * [3.8 Limits of `bcamlopt`](#38-limits-of-bcamlopt)
     * [3.9 Memory layout, the Kernal banked out, user primitives](#39-memory-layout-the-kernal-banked-out-user-primitives)
     * [3.10 Writing code that compiles small: avoiding throw-away allocations](#310-writing-code-that-compiles-small-avoiding-throw-away-allocations)
+    * [3.11 Where the code of a large program goes (`bcamlopt -O size`)](#311-where-the-code-of-a-large-program-goes-bcamlopt--o-size)
 * **[4. The standard library](#4-the-standard-library)**
     * [4.1 Reference version and compatibility](#41-reference-version-and-compatibility)
     * [4.2 Modules available](#42-modules-available)
@@ -469,6 +470,76 @@ The program shrinks from 17525 to 17193 bytes with `-O size` (332 bytes, with th
 * **Constant constructors and small integers do not allocate.** An enumeration (`type dir = Up | Down | ...`), a `bool`, a `char` or an `int` is a single tagged word. Representing a pair of small values as two arguments or as one integer (`x + 40 * y`) is almost always smaller than a pair.
 * **Annotate the types of integers in comparisons** (`(x : int) = y`): `compare` and `=` on a type the compiler does not know go through the polymorphic functions, which are far larger than a `cmp`.
 * **Check the effect.** The compiler is deterministic, so a change can be measured directly: compile with `-O size` before and after and compare the size of the `.prg`.
+
+### 3.11 Where the code of a large program goes (`bcamlopt -O size`)
+
+The measurements below come from `sqllib` (1560 lines of OCaml: `Pager`, `Btree`, `Table`, `Sql`) compiled with `bcamlopt -O size`, and from small programs that repeat one construct. They show what to look for when a program does not fit in memory. All the sizes are bytes of 6502 code.
+
+**Anatomy of `sqllib`.** The linked test program (`Sql` with the standard library and `C64`) has about 50 KB of code:
+
+| part | bytes |
+|---|---|
+| code of the four `sqllib` modules (316 functions) | 24 400 |
+| shared routines made by the outlining (`caml_ol<n>`, 1134 of them) | 9 200 |
+| shared function tails and epilogues (`caml_tm<n>`, 143) | 4 200 |
+| standard library (what is reachable) | 6 000 |
+| `C64` library | 3 000 |
+| runtime and test | 3 500 |
+
+The code of a function is no longer a sequence of `lda`/`sta`: with `-O size` it is mostly a sequence of `jsr` to the shared routines (7200 calls, 3 bytes each, 21 KB in all). A dead store, a redundant load or a bad register choice is therefore not where the bytes go (a global liveness analysis of the zero-page registers found 8 removable stores in 600). The bytes are proportional to the number of *operations written in the source*, and every operation has a price that depends on its kind. That is the reason why the rules of 3.10 pay: they remove operations, not instructions.
+
+**What one statement costs.** Average marginal size of one statement of each kind, repeated ten times with different constants in the same function (the outlining shares what is identical, so a statement repeated verbatim costs less):
+
+| construct | bytes |
+|---|---|
+| `x := i + k` (constant or variable, 16 bits) | 7 |
+| `a.(i)` with `Array.unsafe_get` | 7 |
+| call of a function with 3 arguments (result used) | 10 |
+| `raise Not_found` under a test | 10 |
+| `print_int n` | 12 |
+| `x := i * y` (call to the multiplication routine) | 16 |
+| `s ^ "lit"` | 16 |
+| record field `r.p <- r.q + i` | 14 |
+| closure that captures one variable | 14 |
+| `a.(i + k)` with bounds check, read | 24 |
+| `a.(i + k) <- x` with bounds check | 22 |
+| `i / 10` or `i mod 10` (call to the division routine) | 23 |
+| `if i < y then ... else ...` (signed 16-bit comparison) | 24 |
+| `failwith "text"` under a test | 25 |
+| `Some x`, a tuple, a cons cell (allocation site) | 27-28 |
+| `Bytes.set` / `Bytes.get` with check | 29 / 31 |
+| `for j = 0 to 3 do ... done` with a body of one array access | 47 |
+| `try ... with Not_found -> ...` (trap frame) | 50 |
+| `compare a b` on values of unknown type | 65 |
+| `assert (c)` (it carries the file name and the position) | 40 |
+
+Whole programs, same function with two forms (the difference includes the library routines that the first form needs):
+
+| form 1 | form 2 | bytes saved |
+|---|---|---|
+| `Printf.printf "%d:%d\n" i (i+1)`, 6 times | `print_int i; print_char ':'; ...` | 6564 |
+| `List.fold_left (+) 0 [a; b; c; d]` | `a + b + c + d` | 492 |
+| `Array.iteri (fun j x -> ...) a` with a closure | a `for` loop | 834 |
+| `try find i with Not_found -> -1` | the function returns -1 | 148 |
+| four `a.(i+k)` reads | four `Array.unsafe_get` | 248 |
+| `compare x y` and `x = y` on untyped values | `(x : int)` annotated | 84 |
+| three multiplications (one by a variable) | shifts and additions | 128 |
+| `x / 10`, `x mod 10` | shifts and masks, when the divisor is a power of two | 330 |
+| optional argument `?(k = 1)` | plain argument | 98 |
+| `fun ... -> ...` capturing a local `ref` | the loop inline (`ref` stays in a register) | 0 |
+
+**Rules that follow, in order of the saving they give in `sqllib`-sized programs:**
+
+* **Do not use `Printf` where `print_string`/`print_int` do** (6.5 KB for six calls; most of it is the `Printf` code itself, which one call is enough to link).
+* **Bounds checks cost 17 bytes per access.** `Array.get`, `Bytes.get`, `Bytes.set`, `String.get` and `a.(i)` all check the index and keep the `caml_ml_array_bound_error` branch. In a module whose indexes are known to be valid (the pages and slots of a table, a buffer with its own length), use `Array.unsafe_get`/`unsafe_set` and `Bytes.unsafe_get`/`unsafe_set`, or compile the module with `-unsafe`, and test the indexes once, where they come from. `sqllib` has 111 checked accesses, about 2 KB.
+* **One allocation site per operation.** A function that returns an option, a tuple or a record is paid twice: 27-28 bytes for the allocation, plus the code that takes the result apart in each caller.
+* **Share the error paths.** `failwith "text"` is 25 bytes and every text is a separate string. Define `let err s = failwith s` once and call it (the call is 10 bytes), or use one exception with an integer code and let one handler print the message. `assert` is worse: 40 bytes each.
+* **Do not repeat `try ... with` in small functions.** A trap frame costs 50 bytes. Put the handler at the outer level, where one handler covers a whole operation.
+* **Division and multiplication are calls.** By a power of two use `lsl`, `lsr`, `land` (the arithmetic version `asr` for negative numbers).
+* **Make the comparisons `int`.** A comparison written for a polymorphic or non-annotated type costs 65 bytes against 24.
+* **`-O size` compiles with `-inline 0`** (unless `-ocamlopt-flags` contains `-inline`): the inlining of `ocamlopt` copies the body of small functions at every call, which only costs bytes here. The libraries that `bcamlopt` links (`-lib`, the standard library) should be compiled with `-inline 0` too: with the whole of `sqllib` and the standard library compiled so, the linked test is 4.3% smaller (45 347 to 43 403 bytes).
+
+The costs in the table change a little with the compiler version; to find the cost of your own construct repeat the experiment: put ten different instances in a function, compile with `-O size`, then with two instances, and divide the difference by eight.
 
 ## 4. The standard library
 

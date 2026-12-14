@@ -214,3 +214,18 @@ puntatori interni (`&Field(v,i)`) e un contatore; uno slot non inizializzato di 
 successivo li sovrapponeva e il GC li prendeva per radici (`t11c_cmp_list_arr` in `-O time`
 andava in un ciclo senza fine nella fase UPDATE, a seconda della dimensione dei dati globali).
 Non serve alcun trattamento speciale in `compare_val`.
+
+## `-inline 0` con `-O size` (sqllib)
+
+Analisi della dimensione di `sqllib` (test `Sql`, ~50 KB di codice): il codice dei
+quattro moduli è per la maggior parte una sequenza di `jsr` a routine condivise
+(7200 chiamate, 21 KB); lo scarto dei `sta` morti (analisi di vivacità globale
+sulle celle di pagina zero) è trascurabile (8 su 600), la tokenizzazione delle
+sequenze di `jsr` non conviene (le sequenze sono corte: 4459 serie, 2855 di una
+sola chiamata; stima di risparmio 416 byte contro 510 di tabella), e ripetere
+l'outlining (`BCAMLSIZE_ITER=2,3`) non cambia nulla. L'unico guadagno strutturale
+trovato è l'inlining di `ocamlopt`: `-inline 0` sulle librerie e sul programma dà
+-4,3% (45347 → 43403 byte per `t_sql02`, -0,6% sulla somma di 92 test piccoli).
+`bcamlopt -O size` ora aggiunge `-inline 0` alle opzioni di `ocamlopt` (se non c'è
+già un `-inline`); le librerie vanno compilate con la stessa opzione. I costi dei
+singoli costrutti sono nella GUIDE, §3.11.

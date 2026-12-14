@@ -173,6 +173,10 @@ let () =
   parse_args ();
   let osize = List.mem "size" !o_opts and olax = List.mem "lax" !o_opts in
   if osize then Unix.putenv "OCAML6502_OSIZE" "1";
+  (* the inlining of ocamlopt only makes the code bigger: -O size compiles with
+     -inline 0 unless the options of ocamlopt say otherwise *)
+  if osize && not (List.exists (fun w -> w = "-inline") (String.split_on_char ' ' !o_flags))
+  then o_flags := !o_flags ^ " -inline 0";
   let verbose = env_nonempty "BCAMLOPT_VERBOSE" in
   let out_prefix = Filename.remove_extension !o_out in
   let work = absolute (out_prefix ^ ".bcamlopt") in
