@@ -1875,11 +1875,22 @@ caml_DIVMOD
             LSR
             ORA ACCU + 1                ;set N,Z as dividend value
             BNE @not0                   ;Dividend = 0?
-            INC SP                      ;Yes: pop divisor out
+            ;Yes. OCaml raises Division_by_zero for 0 / 0 and 0 mod 0 too, so
+            ;the divisor must be checked before taking the shortcut:
+            LDA (SP),Y                  ;divisor lo (tagged: 1 = int 0)
+            LSR
+            INY
+            ORA (SP),Y                  ;or its hi byte
+            TAX                         ;keep it (X is free here)
+            DEY                         ;restore Y = 0
+            INC SP                      ;pop divisor out
             INC SP
             BNE +
             INC SP + 1
-+           CLC                         ;and exit returning C = 0
++           TXA                         ;set Z: divisor = 0?
+            BNE +                       ;divisor <> 0: exit returning C = 0
+            +caml_raise Division_by_zero;divisor = 0: raise
++           CLC
             RTS
 @not0       STY .REM                    ;No: init Remainder
             STY .REM + 1

@@ -743,6 +743,12 @@ let cells_read_after txt pos cells =
              if SS.is_empty !cells then (result := false; raise Exit)
            end else begin
              if SS.exists (fun c -> mentions c arg) !cells then (result := true; raise Exit);
+             (* a call of an OCaml function (camlM__f, not a runtime caml_
+                routine) takes its arguments in the zero page cells (the second
+                one in $31/$32): the cells that still hold the closure address
+                may be read by the callee, so the store must stay with the
+                load of the cells (bug: `let s = "x"` then `f ~a s` lost s) *)
+             if (op = "jsr" || op = "jmp") && starts_with "caml" arg && String.length arg > 4 && arg.[4] <> '_' then (result := true; raise Exit);
              if op = "rts" || op = "jmp" || op = "jsr" then (result := false; raise Exit)
            end
          end) (split_lines (String.sub txt pos (String.length txt - pos)))
