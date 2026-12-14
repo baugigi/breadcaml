@@ -54,7 +54,7 @@ HW_UNITS  := c64_hw_mem c64_hw_mem8 c64_hw_nmi c64_hw_vic c64_hw_sid \
              c64_hw_kernal c64_hw_color
 MCU_UNITS := c64_mcu_base c64_mcu_gpio c64_mcu_time c64_mcu_pulse c64_mcu_spi \
              c64_mcu_uart c64_mcu_i2c c64_mcu_tone
-UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_gfx c64_sprite c64_sound c64_irq \
+UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_gfx c64_sprite c64_sound c64_irq c64_reu \
          $(MCU_UNITS) c64_mcu c64_disk c64_sd2iec c64
 MLIS  := $(UNITS:=.mli)
 
@@ -91,6 +91,8 @@ c64.cmo c64.cmi: $(filter-out c64.cmi,$(UNITS:=.cmi))
 c64_sprite.cmo: c64_gfx.cmo
 c64_screen.cmo c64_gfx.cmo c64_sound.cmo c64_mcu.cmo c64_disk.cmo: c64_hw.cmo
 c64_sd2iec.cmo: c64_disk.cmo
+c64_reu.cmo c64_reu.cmi: c64_hw.cmi c64_gfx.cmi c64_sprite.cmi
+c64_reu.cmo: c64_hw.cmo c64_gfx.cmo c64_sprite.cmo
 
 c64lib.cma: $(UNITS:=.cmo)
 	$(OCAMLC) -nostdlib -I $(STDLIBDIR) -a -cclib -lc64lib $^ -o $@

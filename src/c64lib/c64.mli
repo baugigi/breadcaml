@@ -70,6 +70,10 @@ module Sound = C64_sound
 (** Interrupt handlers written in assembly. *)
 module Irq = C64_irq
 
+(** RAM expansion (REU 17xx, RAD and clones): DMA transfers, detection and
+    fixed-size slots; bitmap pages and sprite definitions. *)
+module Reu = C64_reu
+
 (** {1 Microcontroller layer}
 
     Arduino-like services built on {!Hw.Userport}: GPIO, delays, pulses, SPI,

@@ -89,6 +89,7 @@ with that number.
     * [10.4 Polymorphic comparison is expensive](#104-polymorphic-comparison-is-expensive)
     * [10.5 Primitives that do not return](#105-primitives-that-do-not-return)
     * [10.6 Interrupt handlers in assembly (`C64.Irq`)](#106-interrupt-handlers-in-assembly-c64irq)
+    * [10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)](#107-ram-expansion-reu-rad-and-clones-c64reu)
 * **[11. Symbol namespace](#11-symbol-namespace)**
     * [11.1 Zero-page registers of the abstract machine (ZAM2)](#111-zero-page-registers-of-the-abstract-machine-zam2)
     * [11.2 Other zero-page symbols](#112-other-zero-page-symbols)
@@ -1566,6 +1567,76 @@ interrupt there is nothing else to worry about: the GC never sees the routine.
 Cost: about 470 bytes (`bcamlopt`) or 680 bytes (`bcamlc`) for the stubs and the
 registration, a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
 not used.
+
+### 10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)
+
+The REC chip of the Commodore REU 1700/1750/1764 and of the compatible units
+(CLD Super 1750, CMD 1750/1750XL, the RAD cartridge, that emulates a REU of up to
+16 MB) copies blocks between the C64 memory and a RAM that the CPU cannot see.
+`C64.Reu` programs its registers (`$DF00-$DF0A`) and works like a block device: the
+data are copied to and from the memory of the program; code is not run from the
+REU and objects are not allocated in it (no overlays, no virtual heap). A transfer
+is atomic for the program and for the GC: it takes place inside a primitive, while
+the address of a `bytes` is valid.
+
+```ocaml
+module R = C64.Reu
+let () =
+  if R.detect () then begin
+    let n = R.banks () in                      (* 64 KB banks: 2, 4, 8 ... 256 *)
+    let a = R.addr ~bank:1 ~page:0 ~off:0 in
+    R.stash_bytes a (Bytes.of_string "hello");  (* RAM -> REU *)
+    let b = Bytes.create 5 in
+    R.fetch_bytes a b;                          (* REU -> RAM *)
+    ...
+  end
+```
+
+* **Addresses.** OCaml integers have 15 bits, so a C64 address is a pair
+  `~page ~off` (as in `C64.Hw.Mem.*_at`) and a REU address is an abstract
+  `C64.Reu.addr`, built with `addr ~bank ~page ~off` (bank 0..255, 64 KB each;
+  `add` moves it by up to 16383 bytes). One transfer is at most 16383 bytes. The
+  size of the REU is given in banks (the size in KB would not fit in 15 bits).
+* **Operations.** `stash` (C64 to REU), `fetch` (REU to C64), `swap`, `verify`;
+  the `_bytes` versions work on a `bytes`. `fetch` and `swap` write into the C64
+  memory and raise `Invalid_argument` below the end of the stack and heap, like
+  `Hw.Mem.poke`.
+* **Detection.** `detect` writes patterns in the registers `$DF02-$DF08` and reads
+  them back; it does not start a DMA and does not touch `$DF1B-$DF1F`, where the UCI
+  of the 1541 Ultimate overlaps the REC. `banks` probes the first byte of banks 1,
+  2, 4... (it assumes a power of two size, as all the units have) and restores the
+  bytes. A read of an address with no memory returns the last value that went
+  through the data latch of the REC, so the probe empties the latch before it reads.
+* **What the DMA sees.** What the CPU sees, with the BASIC ROM switched off for the
+  duration of the transfer: a bitmap in `$A000-$BFFF` is stashed from the RAM under
+  the ROM, and a `fetch` writes there too. The I/O area is visible (`~page:0xD8`
+  is the color RAM, whose high nibbles are meaningless); the Kernal ROM is seen
+  if it is on, so use `bcamlopt -kernal-off` for a bitmap in bank 3. The
+  chapter on interrupts applies: the CPU is stopped for about one cycle per byte,
+  so 8000 bytes delay an IRQ by less than half a PAL frame (19656 cycles); move
+  the large blocks in the vertical blanking.
+* **`Reu.Store`** reserves `count` consecutive slots of `slot_size` bytes in the
+  REU (a linear arena, no `free`; `Store.release ()` forgets everything). With
+  `slot_size = 256` it is a RAM disk (block `i` is slot `i`). `put`, `get`, `swap`
+  and `verify` move a slot from and to the C64 memory (`~page ~off`), the `_part`
+  versions a range of it (which may span several slots: one DMA moves `n` slots),
+  `put_bytes` and `get_bytes` a `bytes`.
+* **`Reu.Gfx`** keeps whole pictures in a slot of 10240 bytes (bitmap 8000, screen
+  matrix 1000, color RAM 1000): `save`, `restore`, and `flip`, that exchanges the
+  displayed picture with the slot in one DMA per area (a page flip, with no copy
+  loop). The layout is the one given to `C64.Gfx.init`; `~color:false` leaves
+  the color RAM alone.
+* **`Reu.Sprite`** keeps sprite definitions in slots of 64 bytes (`define` fills a
+  slot from an array of 63 bytes) and copies them to the block `blk` of the VIC bank
+  of `C64.Sprite.setup` with `load` (or `n` consecutive slots to `n` consecutive
+  blocks), `save` or `swap`. For an animation `load` the next frame in the block the
+  sprite shows: the pointer does not change.
+
+The module is tested on VICE 3.10 with REUs of 128 KB to 16 MB, with and without
+the unit (`detect` is `false`, `banks` is 0, `Store.create` raises `Failure`), on
+`bcamlc`, `bcamlnat` and `bcamlopt`. Not verified on real hardware: the contents
+of the registers after a verify error, the latch behaviour of units without
+DRAM at the probed address, and the color RAM transfers.
 
 ## 11. Symbol namespace
 

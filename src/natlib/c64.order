@@ -25,6 +25,7 @@ c64_gfx
 c64_mcu_i2c
 c64_mcu_pulse
 c64_sprite
+c64_reu
 c64_sd2iec
 c64_mcu
 c64

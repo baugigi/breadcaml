@@ -23,6 +23,7 @@ module Gfx = C64_gfx
 module Sprite = C64_sprite
 module Sound = C64_sound
 module Irq = C64_irq
+module Reu = C64_reu
 module Mcu = C64_mcu
 module Disk = C64_disk
 module Sd2iec = C64_sd2iec
