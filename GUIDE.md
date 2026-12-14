@@ -370,7 +370,7 @@ standard library.
 | `-showmem` | print the memory map (see 3.5) |
 | `-kernal-off`, `-stack-hi` | banking out of the Kernal and stack in the high RAM (see 3.9) |
 | `-keep` | keep the temporary files (the assembly given to ACME) |
-| `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLOPT_FLAGS`), e.g. `-ppx 'bcamlppx -native'` |
+| `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLOPT_FLAGS`), e.g. `-ppx 'bcamlppx -nodb'` |
 | `-db FILE` | accepted for compatibility with `bcamlc`, ignored |
 
 ### 3.8 Limits of `bcamlopt`
@@ -706,7 +706,7 @@ literal, `-O inline-hw` applies to it (5.3).
 The tags are remapped to 15-bit hashes (2.6). `bcamlc` and `bcamlnat` keep the
 tags already assigned in a database file (`-db FILE`, by default the output name
 with the `.db` suffix) that must be the same for every unit of the program and of
-the libraries it uses; `bcamlppx -native` (used with `bcamlopt`) computes the
+the libraries it uses; `bcamlppx -nodb` (used with `bcamlopt`) computes the
 15-bit hashes directly and needs no database.
 
 ### 7.5 SQL statements (`[%sql "..."]`)
@@ -1514,13 +1514,13 @@ installation (the one printed by `bcamlc -where` is the library directory, and
 STDLIB /usr/local/lib/breadcaml
 S .
 B .
-FLG -ppx "/usr/local/bin/bcamlppx -native"
+FLG -ppx "/usr/local/bin/bcamlppx -nodb"
 ```
 
 `STDLIB` points to the BreadCaml library (the sources of the standard library are
 there too, so "jump to definition" works), `S .` is the folder of the sources and
 `B .` the one of the compiled files. The `FLG -ppx` line is the one that
-`bcamlopt` uses: it makes Merlin run the preprocessor in its `-native` mode, which
+`bcamlopt` uses: it makes Merlin run the preprocessor in its `-nodb` mode, which
 needs no database of polymorphic variants. It also does for sources that are
 compiled with `bcamlc` or `bcamlnat`, because Merlin runs the preprocessor only
 to handle the extension nodes correctly.
