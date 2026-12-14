@@ -43,7 +43,7 @@
   }
   !ifndef caml_mem_shown { ;show once only
     !set caml_mem_shown = 1
-    !ifdef caml_INTERP {
+    !ifdef caml_BCAMLC {
       .program = "Bytecode    "
       .runtime = "Interpreter "
     } else {

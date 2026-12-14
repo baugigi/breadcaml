@@ -50,7 +50,7 @@ caml_initialize
         STA ACCU + 1
         RTS
 
-!ifdef caml_NAT__mul {
+!ifdef caml_OPT__mul {
         ;; ACCU := ACCU * ACC2 (low 16 bits: the same for signed and unsigned)
 caml_native_mul
         LDA # 0
@@ -78,7 +78,7 @@ caml_native_mul
         RTS
 }
 
-!ifdef caml_NAT__div {
+!ifdef caml_OPT__div {
         ;; ACCU := ACCU / ACC2, truncated towards zero
 caml_native_div
         JSR .sdiv

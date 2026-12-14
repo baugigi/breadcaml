@@ -16,8 +16,8 @@
 ;;      CODE GENERATION
 ;; ----------------------------------------------------------------------------
 
-;; caml_INTERP = <undef>:  generate native code
-;; caml_INTERP = 1:        generate bytecode for interpretation
+;; caml_BCAMLC = <undef>:  generate native code
+;; caml_BCAMLC = 1:        generate bytecode for interpretation
 
 !zone caml_CODEGEN {
 
@@ -33,7 +33,7 @@
 !macro  i8d .t  {!serious "ERROR: Objects and classes not implemented"}
 !macro  i8e     {!serious "ERROR: Objects and classes not implemented"}
 
-!ifndef caml_INTERP {
+!ifndef caml_BCAMLC {
 ;; ----------------------------------------------------------------------------
 ;;      NATIVE CODE GENERATION
 ;; ----------------------------------------------------------------------------
@@ -1376,7 +1376,7 @@ temp = TMP                                      ;zero-page byte used by divide.a
         +caml_bcc 0, 0, .p, .m, .n, "BCGE n p m: n"
 }
 
-} else { ;caml_INTERP=1
+} else { ;caml_BCAMLC=1
 ;; ----------------------------------------------------------------------------
 ;;      BYTECODE GENERATION
 ;; ----------------------------------------------------------------------------
@@ -1898,5 +1898,5 @@ temp = TMP                                      ;zero-page byte used by divide.a
 !macro i94 {    !set    caml_gen_GETCHR=1       ;GETSTRINGCHAR -> GETBYTESCHAR
                 !by $52 }
 
-} ;ifndef caml_INTERP... else
+} ;ifndef caml_BCAMLC... else
 } ;zone caml_CODEGEN

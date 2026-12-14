@@ -17,7 +17,9 @@
 #          $(STAGE)$(HOST_PREFIX); it builds bcamlc, bcamlppx, the libraries
 #          and the documentation, and it is what bcamlc runs at run time.
 #          'make install' of BreadCaml copies it into $(HOST_PREFIX).
-#  cross - the same sources with the 6502 patch: only the bytecode ocamlopt
+#  cross - the same sources with the 6502 files (the directory
+#          ocaml-$(OCVER)-6502/, copied over the unpacked tarball; see
+#          README.md): only the bytecode ocamlopt
 #          (run by its own ocamlrun) is built; bcamlopt uses it to generate
 #          6502 assembly. It lives in $(CROSS_DIR) after the installation.
 SHELL := /bin/bash
@@ -27,7 +29,7 @@ include $(if $(wildcard $(CONF)),$(CONF),$(error \
 
 OCVER   := 4.14.5
 TARBALL := ocaml-$(OCVER).tar.gz
-PATCH   := $(abspath ocaml-$(OCVER)-6502.patch)
+OVERLAY := ocaml-$(OCVER)-6502
 
 # Set by ./configure in etc/Makefile.conf: BUILD (work directory), STAGE,
 # HOST_PREFIX (final host prefix), CROSS_DIR (final cross directory)
@@ -66,10 +68,10 @@ $(BUILD)/host.stamp: $(TARBALL) $(TARBALL).sha256 $(BUILD)/host.prefix
 	$(MAKE) -C $(HOSTSRC) install DESTDIR=$(STAGE)
 	touch $@
 
-$(BUILD)/cross.stamp: $(TARBALL) $(TARBALL).sha256 $(PATCH)
+$(BUILD)/cross.stamp: $(TARBALL) $(TARBALL).sha256 $(shell find $(OVERLAY) -type f)
 	$(call unpack,$(CROSSSRC))
-	@$(call message,PATCH:   ,6502 back end)
-	cd $(CROSSSRC) && patch -s -p1 < $(PATCH)
+	@$(call message,COPY:    ,6502 back end ($(OVERLAY)/) into $(CROSSSRC))
+	cp -a $(OVERLAY)/. $(CROSSSRC)/
 	@$(call message,CONFIGURE:,OCaml $(OCVER) (6502 cross compiler))
 	cd $(CROSSSRC) && ./configure -q --disable-debugger --disable-ocamldoc \
 	  --disable-ocamltest --disable-native-compiler \

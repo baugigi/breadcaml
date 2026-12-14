@@ -18,7 +18,7 @@ Variabili d'ambiente per la diagnosi (non per l'uso normale):
 * `BCAMLSIZE_OFF=copy,chain,alias,bit,peep,gcr,data,seg` spegne i singoli passi di `size.ml`/`peep.ml`;
 * `BCAMLPEEP_OFF=A..H` spegne le singole regole del peephole;
 * `OCAML6502_COMB=1` riattiva `comballoc` anche con `-O size`;
-* `BCAMLNAT_DUMPPRE=<prefisso>` scrive il testo di ogni unità prima dei passi di `-O size`.
+* `BCAMLOPT_DUMPPRE=<prefisso>` scrive il testo di ogni unità prima dei passi di `-O size`.
 
 ## 2. Risultati su snake
 
@@ -110,7 +110,7 @@ Il risparmio indicato è quello su snake spegnendo il solo passo (`-O size`).
 * **Campi interi statici dei moduli** (`shake.ml`, ≈ −68 B): le costanti intere scritte
   nell'`__entry` di un modulo diventano `!word` nel blocco dati.
 
-### 4.3 Cross-compiler (`src/ocaml/ocaml-4.14.5-6502.patch`)
+### 4.3 Cross-compiler (`src/ocaml/ocaml-4.14.5-6502/`)
 
 * **`comballoc` spento con `-O size`** (≈ −210 B sulla sola unità del programma, di più con
   la libreria ricompilata): la combinazione di allocazioni vicine aumenta i registri vivi nei

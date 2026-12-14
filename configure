@@ -54,7 +54,7 @@ ACME_MIN=20251116                                  # oldest compatible date
 # OCaml 4.14.5 (bundled tarball, built by src/ocaml) and OByteLib (src/obytelib)
 OCAML_VER=4.14.5
 OCAML_TGZ=src/ocaml/ocaml-$OCAML_VER.tar.gz
-OCAML_PATCH=src/ocaml/ocaml-$OCAML_VER-6502.patch
+OCAML_OVERLAY=src/ocaml/ocaml-$OCAML_VER-6502   # files of the 6502 back end
 
 # Set to 'Y' (options -y, -s) to accept all the installation proposals
 ASSUME_YES=''
@@ -267,7 +267,7 @@ fi
 # copies from the bundled sources (see src/ocaml and src/obytelib), so that the
 # versions are fixed and the user's OCaml installation is not involved.
 message start "Checking the bundled OCaml $OCAML_VER sources..."
-for F in "$OCAML_TGZ" "$OCAML_TGZ.sha256" "$OCAML_PATCH" src/obytelib/obytelib/configure; do
+for F in "$OCAML_TGZ" "$OCAML_TGZ.sha256" "$OCAML_OVERLAY/asmcomp/6502/emit.mlp" src/obytelib/obytelib/configure; do
   [[ -r $F ]] || failwith "file '$F' doesn't exist or is not readable"
 done
 ( cd "${OCAML_TGZ%/*}" && sha256sum -c --status "${OCAML_TGZ##*/}.sha256" ) || \

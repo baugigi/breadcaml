@@ -17,7 +17,7 @@
 ;; -----------------------------------------------------------------------------
 ;; ACME command-line arguments:
 ;;   -Dcaml_SHOWMEM=1                Show program memory usage
-;;   -Dcaml_INTERP=1                 Bytecode interpretation
+;;   -Dcaml_BCAMLC=1                 Bytecode interpretation
 ;; -----------------------------------------------------------------------------
 
 !cpu 6502
@@ -54,7 +54,7 @@ caml_loader
 !addr {
 	ACCU	= C64_FREKZP     	; 	  2 by. Accumulator
         SP      = C64_FREKZP + 2 	; 	  2 by. Stack Pointer
-  !ifndef caml_INTERP {
+  !ifndef caml_BCAMLC {
         ;; TRAPSP, ENV and XARGS are adjacent, in the same order of the trap frame
         ;; and of the return frame on the stack, so that the frames can be moved
         ;; with a loop (-O cmn-frame).
@@ -353,7 +353,7 @@ caml_init
         LDA # >caml_atom0
         STA ENV + 1
 
-!ifndef caml_INTERP {
+!ifndef caml_BCAMLC {
   !ifdef caml_native {
         JSR caml_program                ;START COMPILED PROGRAM (ocamlopt)
         JMP caml_end

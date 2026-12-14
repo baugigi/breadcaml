@@ -16,9 +16,9 @@
 ;;                              RUNTIME SUPPORT
 ;; -----------------------------------------------------------------------------
 ;; Indentation matters!
-;;      XXX...         Code for native code executables (caml_INTERP = <undef>)
+;;      XXX...         Code for native code executables (caml_BCAMLC = <undef>)
 ;;          XXX...     Code for both native code ex. and bytecode interpretation
-;;              XXX... Code for bytecode interpretation (caml_INTERP = 1)
+;;              XXX... Code for bytecode interpretation (caml_BCAMLC = 1)
 ;; -----------------------------------------------------------------------------
 ;; The native-code and common-code sections of the following routines are
 ;; annotated with (sort of!) Hoare Triples to highlight which conditions must be
@@ -34,14 +34,14 @@ caml_runtime
                                         ;(SMC in comments)
 
 !macro caml_NEXT {                      ;process next instruction
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JMP caml_interp_fetch
   } else {
         RTS
 }}
 
 !macro caml_JMP_CODEPTR .code {         ;jump to .code pointer
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JMP caml_interp_fetch
   } else {
         JMP (.code)
@@ -118,7 +118,7 @@ caml_stack_overflow
 
 caml_ACCH
 !ifdef caml_gen_ACCH {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 STA TMP
                 JSR caml_interp_getarg
@@ -184,7 +184,7 @@ caml_PUSH
 ;; PUSHACC n and PUSHENVACC n for n < 128, in one subroutine each (native code
 ;; only). The value to load into ACCU is read first, since the push needs Y = 0.
 ;; PUSHACC n reads SP[n] of the stack that results from the push.
-!ifndef caml_INTERP {
+!ifndef caml_BCAMLC {
 caml_PHACCL
 !ifdef caml_gen_PHACCL {                ;{Y = <2n, n > 0}
   !ifdef caml_O_CMNGROWSTK {
@@ -257,7 +257,7 @@ caml_PHENV
             STA ACCU + 1
             RTS                         ;{Y = 0}
 }
-} ;ifndef caml_INTERP
+} ;ifndef caml_BCAMLC
 
 caml_PHACC
 !ifdef caml_gen_PHACC {
@@ -267,7 +267,7 @@ caml_PHACC
 
 caml_POP1
 !ifdef caml_gen_POP1 {                  ;{Y = y}
-  !ifndef caml_INTERP {
+  !ifndef caml_BCAMLC {
         INC SP                          ;Increment stack pointer, lo
         INC SP                          ;twice (n.b. word aligned)
         BNE +                           ;If page has been crossed
@@ -277,7 +277,7 @@ caml_POP1
 
 caml_POPN
 !ifdef caml_gen_POPN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX
                 JSR caml_interp_getarg
@@ -296,7 +296,7 @@ caml_POPN
 
 caml_ASSIGNH
 !ifdef caml_gen_ASSIGNH {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 STA TMP
                 JSR caml_interp_getarg
@@ -320,7 +320,7 @@ caml_ASSIGNL
             STA ACCU                    ;to Val_unit, lo byte
             LDY # 0                     ;Set ACCU+1
             STY ACCU + 1                ;to Val_unit, hi byte
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 STX SP + 1
   }
             +caml_NEXT                  ;{X = s, Y = 0}
@@ -347,7 +347,7 @@ caml_ENVACC
 
 caml_PHRET
 !ifdef caml_gen_PHRET {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 STA TMP
                 JSR caml_interp_getarg
@@ -386,7 +386,7 @@ caml_PHRET
 
 caml_APPLY13
 !ifdef caml_gen_APPLY13 {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 SBC # $41 -1            ;-1 as C=0; A:=2n-1=2*opc-$41
                 TAY
   }                                     ;{Y = 2n-1}
@@ -404,7 +404,7 @@ caml_APPLY13
             BPL -
             LDY @N2M1
             INY
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 LDA PC
   } else {
         PLA                             ;get return address from hw stack
@@ -413,7 +413,7 @@ caml_APPLY13
   }
             STA (SP),Y                  ;STACK[n] := return address
             INY
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 LDA PC + 1
   } else {
         PLA
@@ -445,7 +445,7 @@ caml_APPLY
 ;; and RETURN.
 caml_ENTERCLOS
 !ifdef caml_gen_ENTERCLOS {             ;{Y = 0}
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 @PC = PC
   } else {
         @PC = TMP
@@ -558,7 +558,7 @@ caml_APPTRMG    !ifdef caml_gen_APPTRMG { +caml_apptrmd_body 1 }
 
 caml_APPTRMN
 !ifdef caml_gen_APPTRMN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX
                 JSR caml_interp_getarg
@@ -665,7 +665,7 @@ caml_RESTART
 caml_GRAB
 !ifdef caml_gen_GRAB {
             @offset = caml_restart_len + caml_grab_len
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
   }                                     ;{A = v = 2n+1, Y = 0}
             EOR # $FF
@@ -682,7 +682,7 @@ caml_GRAB
             TAX
             LDA # Closure_tag           ;BLK := new closure
             JSR caml_alloc
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 LDA PC                  ;Compute previous RESTART addr
                 SEC                     ; as PC - (RESTART len + GRAB len).
                 SBC # @offset
@@ -692,7 +692,7 @@ caml_GRAB
         SBC # @offset - 1               ; (-1 because of how JSR works).
   }
             STA (BLK),Y                 ;Field(BLK,0) := CODE
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 LDA PC + 1
                 SBC # 0                 ;propagate the borrow (C from SBC above)
   } else {
@@ -741,7 +741,7 @@ caml_GRAB
 
 caml_GORETURN
 !ifdef caml_gen_GORETURN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 @PC = PC
   } else {                              ;{}
         @PC = TMP
@@ -788,7 +788,7 @@ caml_GORETURN
 
 caml_RETURN
 !ifdef caml_gen_RETURN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX                     ;set Z flag according to A
                ;CLC
@@ -813,7 +813,7 @@ caml_CLOSURE
 !ifdef caml_gen_CLOSURE {
             @CODE   = TMP
             @NM1    = TMP + 2
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX
                 JSR caml_interp_getarg
@@ -880,7 +880,7 @@ caml_CLOSREC
             @NVAR   = TMP               ;{A=.f, X:Y = .data, TMP=.v}
             @NFUN   = TMP + 1
             @ADR    = TMP + 2
-  !ifdef caml_INTERP {                  ;$2c .v .f .data
+  !ifdef caml_BCAMLC {                  ;$2c .v .f .data
                 @DATA = PC
                 JSR caml_interp_getarg
                 STA @NVAR
@@ -935,7 +935,7 @@ caml_CLOSREC
             INY
             DEX                         ; Decrement loop counter (i++)
             BNE @ifx                    ;Loop until X = 0 (i > @NFUN)
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 TYA
                 CLC
                 ADC PC
@@ -1018,13 +1018,13 @@ caml_OFSCL0
 
 caml_OFSCLN
 !ifdef caml_gen_OFSCLN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
   }                                     ;{A = <2n, Y = >2n}
             CLC                         ;ACCU := ENV + 2 * .n (signed)
             ADC ENV
             STA ACCU
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
   } else {
         TYA
@@ -1037,7 +1037,7 @@ caml_OFSCLN
 
 caml_SETGLB
 !ifdef caml_gen_SETGLB {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 STA TMP
                 JSR caml_interp_getarg
@@ -1103,7 +1103,7 @@ caml_MKBLK
 
 caml_MKFBLK
 !ifdef caml_gen_MKFBLK {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX
   }                                     ;{X = wosize, Y = 0}
@@ -1138,7 +1138,7 @@ caml_MKFBLK
 
 caml_GETFLDN
 !ifdef  caml_gen_GETFLDN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
   }                                     ;{A = n}
             ASL
@@ -1162,7 +1162,7 @@ caml_GETFLD0
 
 caml_SETFLDN
 !ifdef caml_gen_SETFLDN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
   }                                     ;{A = n, Y = 0}
             ASL
@@ -1196,13 +1196,13 @@ caml_SETFLD0
 
 caml_GETFFLDN
 !ifdef caml_gen_GETFFLDN {
-  !ifndef caml_INTERP {                 ;{A = n * Double_wosize, Y = y}
+  !ifndef caml_BCAMLC {                 ;{A = n * Double_wosize, Y = y}
         STA TMP
   }
             LDX # Double_wosize
             LDA # Double_tag
             JSR caml_alloc              ;address of new block in BLK
-  !ifndef caml_INTERP {
+  !ifndef caml_BCAMLC {
         LDA TMP
   } else {
                 JSR caml_interp_getarg
@@ -1220,7 +1220,7 @@ caml_GETFFLDN
 .mov        +caml_move_float ACCU, BLK  ;Float(BLK):=Float(ACCU)
             JSR caml_load_newblk        ;ACCU := BLK
             +caml_NEXT                  ;{Y = 0}
-  !ifndef caml_INTERP {
+  !ifndef caml_BCAMLC {
 caml_GETFFLDN__zero                     ;entrypoint for native code when n=0
         LDX # Double_wosize
         LDA # Double_tag
@@ -1231,7 +1231,7 @@ caml_GETFFLDN__zero                     ;entrypoint for native code when n=0
 
 caml_SETFFLDN
 !ifdef caml_gen_SETFFLDN {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX                     ;set flags according to A
                 BEQ caml_SETFFLD0
@@ -1421,7 +1421,7 @@ caml_SETCHR
 
 caml_SWITCHP
 !ifdef caml_gen_SWITCHP {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 @adr = PC
   } else {
         @adr = @jmp + 1
@@ -1441,7 +1441,7 @@ caml_SWITCHP
             INX
 +           STX @adr + 1
             LDY # 0                     ;reset Y
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JMP caml_BRANCH         ;PC := *PC (table item)
   } else {
 @jmp    JMP (.dummy)                    ;SMC: JMP (adr + 2n + 2i)
@@ -1450,7 +1450,7 @@ caml_SWITCHP
 
 caml_SWITCHI
 !ifdef caml_gen_SWITCHI {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 @adr = PC
   } else {
         @adr = @jmp + 1
@@ -1461,7 +1461,7 @@ caml_SWITCHI
             TXA
             ADC ACCU + 1
             STA @adr + 1
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JMP caml_BRANCH         ;PC := *PC (table item)
   } else {
 @jmp    JMP (.dummy)                    ;SMC: JMP (adr+2i)
@@ -1478,7 +1478,7 @@ caml_BOOLNOT
 
 caml_PHTRP
 !ifdef caml_gen_PHTRP {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 STA TMP
                 JSR caml_interp_getarg
@@ -1578,7 +1578,7 @@ caml_hw_stack_ptr = * + 1
 +       LDY # 0
         JMP (TMP)
 } else {
-!ifdef caml_INTERP {
+!ifdef caml_BCAMLC {
                 @PC = PC
 } else {                                ;{}
         @PC = TMP
@@ -1634,7 +1634,7 @@ caml_hw_stack_ptr = * + 1
 
 caml_CCALL
 !ifdef caml_gen_CCALL {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 SBC # $BA -1            ;-1 as C=0; A:=2(n-1)=2*opc-$BA
                 LSR                     ;A:=n-1
                 CMP # 5
@@ -1802,7 +1802,7 @@ caml_MULINT
 +
         ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; make ACCU the smaller operand
-!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_BCAMLC {
         CMP ACCU + 1                    ;(A = high byte of the stack operand)
         BCS +
         LDX ACCU                        ;swap ACCU <-> N
@@ -1840,7 +1840,7 @@ caml_MULINT
             BNE -                       ;}
         ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; exit if multiplier < 256
-!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_BCAMLC {
         BCS @full
         LDA ACCU
         BNE @full
@@ -1926,7 +1926,7 @@ caml_DIVMOD
             LDX # 15
         ;; FAST PATH - ASSEMBLED ONLY WITH -O fast-path (not for 'bcamlc')
         ;; divisor <= 255, 8-bit remainder (about 2x faster per iteration)
-!ifdef caml_O_FASTPATH { !ifndef caml_INTERP {
+!ifdef caml_O_FASTPATH { !ifndef caml_BCAMLC {
         LDA @DSR + 1
         BNE @slow
 -       ASL ACCU                        ;skip all initial 0s of dividend
@@ -2099,7 +2099,7 @@ caml_CMP_RES_F
 ;; only). EQF, LTF and GTF compare ACCU with *SP, pop it and return the result
 ;; in the carry flag, which INC and RTS preserve: C = 1 if ACCU <> *SP, if
 ;; ACCU < *SP (signed), if ACCU > *SP (signed), respectively.
-!ifndef caml_INTERP {
+!ifndef caml_BCAMLC {
 caml_EQF
 !ifdef caml_gen_EQF {                   ;{Y = 0}
             LDA (SP),Y
@@ -2179,11 +2179,11 @@ caml_NEQI_T LDA # Val_true
             STY ACCU + 1
             RTS                         ;{Y = 0}
 }
-} ;ifndef caml_INTERP
+} ;ifndef caml_BCAMLC
 
 caml_OFSINT
 !ifdef caml_gen_OFSINT {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
                 JSR caml_interp_getarg
                 TAX
                 JSR caml_interp_getarg
@@ -2202,7 +2202,7 @@ caml_OFSINT
 
 caml_OFSREF
 !ifdef caml_gen_OFSREF {
-  !ifdef caml_INTERP {
+  !ifdef caml_BCAMLC {
             JSR caml_interp_getarg
             TAX
             JSR caml_interp_getarg
@@ -2299,7 +2299,7 @@ caml_STOP = caml_end                    ;See loader.asm
 ;;       BYTECODE INTERPRETER SPECIFIC ROUTINES
 ;; ----------------------------------------------------------------------------
 
-!ifdef caml_INTERP {
+!ifdef caml_BCAMLC {
 
 caml_PHENVACC
 !ifdef caml_gen_PHENVACC {
@@ -2868,7 +2868,7 @@ caml_interp_jmptbl
                 !wo caml_ORINT, caml_XORINT, caml_LSLINT, caml_LSRINT
                 !wo caml_ASRINT, caml_EQ, caml_NEQ, caml_LTINT, caml_LEINT
                 !wo caml_GTINT, caml_GEINT, caml_OFSINT
-} ;ifdef caml_INTERP
+} ;ifdef caml_BCAMLC
 
 ;; GROWSTK (-O cmn-growstk): SP := SP - A, with the stack overflow check; A is
 ;; an even number (2 * number of words), X and Y are preserved. It is placed
@@ -2888,7 +2888,7 @@ caml_GROWSTK
 +           RTS
 }
 
-!ifndef caml_INTERP {
+!ifndef caml_BCAMLC {
 +caml_stk2blk_routine
 }
 

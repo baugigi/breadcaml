@@ -340,8 +340,8 @@ has set it (that is not valid OCaml) finds the value anyway.
 ### 3.6 The `ocamlopt` back end: `bcamlopt`
 
 `bcamlopt` is a driver written in OCaml (`src/bcamlopt/`, built by the main Makefile) and uses a 6502 port of `ocamlopt`,
-built by the BreadCaml build from the bundled OCaml 4.14.5 sources with the patch
-`src/ocaml/ocaml-4.14.5-6502.patch` (see 12.1). It compiles every unit to 6502
+built by the BreadCaml build from the bundled OCaml 4.14.5 sources with the files of
+`src/ocaml/ocaml-4.14.5-6502/` (see 12.1). It compiles every unit to 6502
 assembly with proper register allocation, with the standard library compiled
 the same way (the library must be built for `-O size` with `OCAML6502_OSIZE=1`),
 runs the tree shaker (functions, data and module fields that the program does not
@@ -370,7 +370,7 @@ standard library.
 | `-showmem` | print the memory map (see 3.5) |
 | `-kernal-off`, `-stack-hi` | banking out of the Kernal and stack in the high RAM (see 3.9) |
 | `-keep` | keep the temporary files (the assembly given to ACME) |
-| `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLNAT_FLAGS`), e.g. `-ppx 'bcamlppx -native'` |
+| `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLOPT_FLAGS`), e.g. `-ppx 'bcamlppx -native'` |
 | `-db FILE` | accepted for compatibility with `bcamlc`, ignored |
 
 ### 3.8 Limits of `bcamlopt`
@@ -1387,7 +1387,7 @@ expect it to keep a value of yours).
 | `ENV` `ENV+1` | `$2B-$2C` | RO | environment / current closure; a GC root, must be left as found |
 | `XARGS` | `C64_UNUSZP` (`$02`) | N/A | number of extra arguments of an application in progress |
 | `TRAPSP` `TRAPSP+1` | `$2D-$2E` | N/A | trap pointer (exception handlers) |
-| `PC` `PC+1` | `$30-$31` | N/A | program counter (bytecode build only, `-Dcaml_INTERP`) |
+| `PC` `PC+1` | `$30-$31` | N/A | program counter (bytecode build only, `-Dcaml_BCAMLC`) |
 | `caml_interp_fetch` | `$2F-$3D` | N/A | fetch-execute loop, copied into zero page (bytecode build only) |
 
 ### 11.2 Other zero-page symbols
@@ -1478,8 +1478,8 @@ self-sufficient: it unpacks and builds the OCaml 4.14.5 release bundled in
 `ocaml-4.14.5.tar.gz.sha256`) and the bundled OByteLib and ocamlclean, so no
 `opam` switch is needed, and later installations of OCaml packages cannot break
 the compilers. The same OCaml release is the reference of the standard library
-(4.1). The patch `src/ocaml/ocaml-4.14.5-6502.patch` adds the 6502 back end to
-that source; it only changes code guarded by `Config.architecture = "6502"`, and
+(4.1). The files in `src/ocaml/ocaml-4.14.5-6502/` (see `src/ocaml/README.md`) are copied over
+that source and add the 6502 back end to it; it only changes code guarded by `Config.architecture = "6502"`, and
 the modified files carry the markers of 4.1 and the library header. See
 `INSTALL.md` for the details, the options and the installation.
 

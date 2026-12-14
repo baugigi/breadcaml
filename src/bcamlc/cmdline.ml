@@ -305,7 +305,7 @@ let parse () =
       let acme_cmdline =
         Filename.quote Config.acme
         ^ " -Dcaml_gc_" ^ !gc_arg ^ "=1"
-        ^ (if compiler = Bytecode      then " -Dcaml_INTERP=1"  else "")
+        ^ (if compiler = Bytecode      then " -Dcaml_BCAMLC=1"  else "")
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
         ^ (if !verbose                 then " -v9"              else "")
         ^ " " ^ String.concat " " !acme_opts in

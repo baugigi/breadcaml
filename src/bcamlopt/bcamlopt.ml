@@ -35,13 +35,13 @@ let default_ocamlopt =
   let tree = Filename.concat (Filename.dirname exe_dir) "build/cross" in
   let d = if usable Config.crossdir then Config.crossdir else if usable tree then tree else Config.crossdir in
   Filename.quote (Filename.concat d "ocamlrun") ^ " " ^ Filename.quote (Filename.concat d "ocamlopt")
-let o_ocamlopt = ref (env_default "BCAMLNAT_OCAMLOPT" default_ocamlopt)
-let o_flags = ref (env_default "BCAMLNAT_FLAGS" "")
-let o_libdir = ref (env_default "BCAMLNAT_LIBDIR" Config.libdir)
+let o_ocamlopt = ref (env_default "BCAMLOPT_OCAMLOPT" default_ocamlopt)
+let o_flags = ref (env_default "BCAMLOPT_FLAGS" "")
+let o_libdir = ref (env_default "BCAMLOPT_LIBDIR" Config.libdir)
 let o_acme = ref (env_default "ACME" Config.acme)
 let o_stack_end = ref 0xA000
 let o_stack_pages = ref 8
-let o_stdlib = ref (env_default "BCAMLNAT_STDLIB" "")
+let o_stdlib = ref (env_default "BCAMLOPT_STDLIB" "")
 let o_no_shake = ref false
 let o_no_exn_msg = ref false
 let o_no_xy = ref false
@@ -173,9 +173,9 @@ let () =
   parse_args ();
   let osize = List.mem "size" !o_opts and olax = List.mem "lax" !o_opts in
   if osize then Unix.putenv "OCAML6502_OSIZE" "1";
-  let verbose = env_nonempty "BCAMLNAT_VERBOSE" in
+  let verbose = env_nonempty "BCAMLOPT_VERBOSE" in
   let out_prefix = Filename.remove_extension !o_out in
-  let work = absolute (out_prefix ^ ".nat") in
+  let work = absolute (out_prefix ^ ".bcamlopt") in
   let rec mkdir_p d =
     if not (Sys.file_exists d) then begin mkdir_p (Filename.dirname d); (try Sys.mkdir d 0o755 with Sys_error _ -> ()) end in
   mkdir_p work;
@@ -262,7 +262,7 @@ let () =
   let off = if osize then String.split_on_char ',' (env_default "BCAMLSIZE_OFF" "") else [] in
   let on s = not (List.mem s off) in
   if osize then begin
-    (match Sys.getenv_opt "BCAMLNAT_DUMPPRE" with
+    (match Sys.getenv_opt "BCAMLOPT_DUMPPRE" with
      | Some p when p <> "" -> List.iteri (fun i t -> write_file (Printf.sprintf "%s_%d.s" p i) t) !texts
      | _ -> ());
     let iters = match int_of_string_opt (env_default "BCAMLSIZE_ITER" "1") with Some n -> n | None -> 1 in
@@ -361,8 +361,8 @@ let () =
   then w "caml_NF_ANY = 1";
   List.iter (fun n -> if has_word texts n then wf "caml_REF__%s = 1" n) [ "caml_nf_unimpl"; "caml_ml_array_bound_error" ];
   (* integer multiplication / division routines of native.asm, only if called *)
-  if has_word texts "caml_native_mul" then w "caml_NAT__mul = 1";
-  if has_word texts "caml_native_div" || has_word texts "caml_native_mod" then w "caml_NAT__div = 1";
+  if has_word texts "caml_native_mul" then w "caml_OPT__mul = 1";
+  if has_word texts "caml_native_div" || has_word texts "caml_native_mod" then w "caml_OPT__div = 1";
   (* dependency file and library (generated here, as the Makefile does) *)
   let lsd d = Array.to_list (Sys.readdir d) in
   let srcs = List.sort compare
@@ -371,7 +371,7 @@ let () =
       List.sort compare (List.filter_map (fun f -> if Filename.check_suffix f ".asm" then Some (Filename.concat ad f) else None) (lsd ad)))
       (List.tl asm_dirs) in
   let mk =
-    match Sys.getenv_opt "BCAMLNAT_MKDEPENDS" with
+    match Sys.getenv_opt "BCAMLOPT_MKDEPENDS" with
     | Some m when m <> "" -> m
     | _ ->
       (* installed in the library directory; in the source tree: tools/ *)

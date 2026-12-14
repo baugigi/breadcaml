@@ -50,8 +50,8 @@ tarball:
 * the **host compiler**, stock OCaml 4.14.5, which builds `bcamlc`,
   `bcamlppx`, the libraries and the documentation, and is run by
   `bcamlc`; it is installed in `<libdir>/host`;
-* the **6502 native code compiler** (the tarball plus the patch
-  `src/ocaml/ocaml-4.14.5-6502.patch`) used by `bcamlopt`, installed in
+* the **6502 native code compiler** (the tarball plus the files in
+  `src/ocaml/ocaml-4.14.5-6502/`) used by `bcamlopt`, installed in
   `<libdir>/ocamlopt6502`.
 
 This fixes the compiler and standard library version, and later
