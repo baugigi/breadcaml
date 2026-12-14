@@ -807,6 +807,24 @@ caml_ldexp_float
 +       JMP caml_load_newblk
 }
 
+!ifdef caml_PRIM__caml_ldexp_float_unboxed {
+        ;; Float.ldexp as the compiler calls it (the "unboxed" name of the
+        ;; external: the argument N is [@untagged]): the same as caml_ldexp_float,
+        ;; that wants N tagged. SP[0] := Val_int(N) = 2 * N + 1 (the caller pops it)
+caml_ldexp_float_unboxed
+        LDY # 0
+        LDA (SP),Y
+        ASL                             ;C := bit 7
+        ORA # 1
+        STA (SP),Y
+        INY
+        LDA (SP),Y
+        ROL                             ;the bit 7 of the low byte comes in
+        STA (SP),Y
+        JMP caml_ldexp_float
+}
+
+
 !ifdef caml_PRIM__caml_frexp_float {
 caml_frexp_float
         ;; allocate a new float with same mantissa and exp=0

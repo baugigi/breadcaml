@@ -786,7 +786,12 @@ let float_prims =
     "caml_erf", "caml_erf_float"; "caml_erf_float", "caml_erf_float";
     "caml_erfc", "caml_erfc_float"; "caml_erfc_float", "caml_erfc_float";
     "caml_nextafter", "caml_nextafter_float";
-    "caml_nextafter_float", "caml_nextafter_float" ]
+    "caml_nextafter_float", "caml_nextafter_float";
+    (* ldexp (int argument [@untagged]: caml_ldexp_float_unboxed tags it) and
+       classify_float (it returns the tagged class: same as the primitive) *)
+    "caml_ldexp_float_unboxed", "caml_ldexp_float_unboxed";
+    "caml_classify_float_unboxed", "caml_classify_float";
+    "caml_classify_float", "caml_classify_float" ]
 
 let emit_extcall i func ty_args ty_res =
   let has_float =
