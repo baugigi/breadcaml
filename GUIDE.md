@@ -195,9 +195,9 @@ Some consequences of the 32-bit mantissa and of `FOUT` that differ from OCaml:
   tolerance should use values well above that.
 * An operation whose result is out of the range gives `infinity` (overflow) or
   `0.` (underflow), also when it is folded at compile time (`bcamlopt`).
-* `float_of_string` accepts a lowercase `e` for the exponent only (`"1E3"` raises
-  `Failure`), and accepts `"1e"` as 1 (OCaml raises `Failure`); it does not accept
-  `_` or hexadecimal floats.
+* `float_of_string` accepts `e` and `E` for the exponent and requires a digit
+  after it (`"1e"` raises `Failure`, as in OCaml); it does not accept `_` or
+  hexadecimal floats.
 * `Random.float bound` and `Random.State.float` return `0 <= x < bound` with 28
   random bits, from the same fast generator as `Random.int`.
 

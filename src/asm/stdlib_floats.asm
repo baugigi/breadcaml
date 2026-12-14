@@ -683,7 +683,9 @@ caml_float_of_string
         STA TMP
         LDA C64_CHRPTR + 1
         STA TMP + 1
-        LDY # 0                         ;FIN skips the blanks inside a number
+        LDY # 0
+        STY TMP + 4                     ;number of uppercase 'E' in the string
+        ;; FIN skips the blanks inside a number
 @lead   LDA (ACCU),Y                    ; ("1 2" would give 12): accept only
         CMP # $20                       ; leading blanks, and reject the string
         BNE @inner                      ; if a blank follows the first
@@ -694,9 +696,27 @@ caml_float_of_string
         CMP # $20
         BEQ @bad
         INY
+        CMP # $C5                       ;uppercase 'E' ($C5): FIN only knows
+        BNE +                           ; $45, so the string is converted on
+        INC TMP + 4                     ; a copy (below)
++       AND # $7F                       ;'e' = $45, 'E' = $C5
+        CMP # $45
         BNE @inner
+        LDA (ACCU),Y                    ;exponent mark: FIN accepts "1e" (and
+        CMP # '+'                       ; "1e+") as 1, OCaml (strtod, then
+        BEQ @sign                       ; checks the end) does not: a digit
+        CMP # '-'                       ; must follow, after an optional sign.
+        BNE @edig
+@sign   INY
+        LDA (ACCU),Y
+@edig   EOR # $30
+        CMP # 10
+        BCS @bad
+        BCC @inner                      ;BCC=JMP (the digit is scanned again)
 @spdone LDA ACCU + 1
         LDX ACCU
+        LDY TMP + 4
+        BNE @copy                       ;uppercase 'E': convert on a copy
  !ifdef caml_basic_rom_overlap {
         ;; FIN reads the string with the BASIC ROM on, but the string may be in
         ;; the RAM under it ($A000-$BFFF): copy it (0-terminated, max 80 chars)
@@ -706,18 +726,23 @@ caml_float_of_string
         BNE @copy                       ; and set the pointer to ACCU;
         CPX # < (C64_BASROM - 79)
         BCC @setptr
+ } else {
+        BEQ @setptr                     ;BEQ=JMP (Z = 1: no uppercase 'E')
+ }
 @copy   LDY # 0                         ;else copy the string to the buffer
--       LDA (ACCU),Y
-        STA C64_BUF,Y
+-       LDA (ACCU),Y                    ; (changing $C5 into $45: 'E')
         BEQ +
+        CMP # $C5
+        BNE ++
+        LDA # $45
+++      STA C64_BUF,Y
         INY
-        CPY # 80
+        CPY # 80                        ;(longer strings are cut: as before)
         BCC -
         LDA # 0
-        STA C64_BUF,Y
-+       LDA # >C64_BUF                  ; and set the pointer to it.
++       STA C64_BUF,Y
+        LDA # >C64_BUF                  ; and set the pointer to it.
         LDX # <C64_BUF
- }
 @setptr STA C64_CHRPTR + 1              ;CHRPTR := A:X
         STX C64_CHRPTR
         JSR C64_CHRGOT                  ;not a BASIC ROM routine
@@ -732,8 +757,9 @@ caml_float_of_string
         BNE @good                       ;...and, if the result is 0, only if
 @dig    LDA (ACCU),Y                    ; there is a mantissa digit before the
         BEQ @bad                        ; exponent: "-", ".", "", "e5" are not
-        CMP # $45                       ; numbers, "0", "-0.0", "0e5" are.
-        BEQ @bad                        ;$45 = 'e'
+        AND # $7F                       ; numbers, "0", "-0.0", "0e5" are.
+        CMP # $45                       ;$45 = 'e', $C5 = 'E'
+        BEQ @bad
         EOR # $30
         CMP # 10
         BCC @good                       ;a digit

@@ -645,10 +645,10 @@ caml_compare_val_double_tag
         BNE @ret                        ;BNE=JMP
 @key    LDA (.V2),Y                     ;flags are signed keys: nan = -128,
         EOR # $80                       ; -inf = -1, finite = 0, +inf = 1.
-        STA .CMP                        ;Compare them as unsigned, after
+        STA TMP + 8                     ;Compare them as unsigned, after
         TXA                             ; inverting bit 7.
-        EOR # $80
-        CMP .CMP
+        EOR # $80                       ;(not .CMP: in the floatarray
+        CMP TMP + 8                     ; comparison it is the element counter)
         BCC @lt
         BNE @gt
         LDA # 0                         ;(equal)
