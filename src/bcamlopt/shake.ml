@@ -647,7 +647,15 @@ let ptr_reads_y t zlo zhi s =
          | "iny" -> y := (match !y with Some v -> Some (v + 1) | None -> None)
          | "dey" -> y := (match !y with Some v -> Some (v - 1) | None -> None)
          | "tay" -> y := None
-         | "jsr" -> y := None; zpm := false
+         | "jsr" ->
+           (* the allocation routines keep the zero page pointers of the
+              code (the back end relies on it, and dce_entry above takes them
+              as only writing BLK and ACCU): the module pointer stays valid
+              across the allocations of the entry code, where the closure
+              fields are copied to the block of a submodule long after the
+              pointer was loaded.  Y is not kept. *)
+           y := None;
+           if not (arg = "caml_alloc_n" || arg = "caml_alloc_h" || arg = "caml_gcm") then zpm := false
          | _ -> ());
         if List.mem op branch_ops || op = "jmp" then begin
           if starts_with "." arg then begin
@@ -925,7 +933,23 @@ let shake ?(verbose = false) ?prunable ?(icf = false) (texts : string list) (nam
     if not noptrreads then
       List.iter (fun (m : mt) ->
           let s = gs m 1 in
-          if in_modsym s && Some s = last_prefix then begin
+          (* Own block in the entry code of its unit: the entry copies fields
+             of the module block (closures of the functions of a submodule,
+             `module S = struct ... end`) into blocks that are not tracked
+             (the block of the submodule), through a zero page pointer loaded
+             long before the access.  Those reads are not adjacent to the
+             load of the pointer, so without this the closure stores of the
+             fields read that way were taken for dead and removed while the
+             copy stayed: the submodule got uninitialised closures (a call
+             through one jumped to garbage) and the functions they pointed
+             to were dropped as unreachable.  Before, only the last unit
+             (the main program) was analysed this way.  For the own block
+             only the flow-following analysis below is used (the pointer
+             pair is known to hold that block); the textual `ldy #N / lda
+             (zp),y` match would also count the reads through the same pair
+             of the blocks it holds later (the destination blocks), keeping
+             fields alive for nothing. *)
+          if in_modsym s && (Some s = last_prefix || (entry && Some s = uprefix)) then begin
             let re = Str.regexp ("\tldy #\\([0-9]+\\)\n\tlda (" ^ Str.quote (gs m 2) ^ "),y\n") in
             List.iter (fun (m2 : mt) ->
                 let f2 = (s, int_of_string (gs m2 1)) in
@@ -934,7 +958,7 @@ let shake ?(verbose = false) ?prunable ?(icf = false) (texts : string list) (nam
                   match Hashtbl.find_opt stores f2 with
                   | Some st -> mark_store st.ssym
                   | None -> ()
-                end) (find_all re 1 t);
+                end) (if Some s = last_prefix then find_all re 1 t else []);
             (* reads with Y not set right before the access *)
             let offs, unk = ptr_reads_y t (gs m 2) (gs m 3) s in
             List.iter (fun o ->
