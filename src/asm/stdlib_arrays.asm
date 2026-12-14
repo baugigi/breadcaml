@@ -204,7 +204,7 @@ caml_floatarray_create
 caml_make_array
 @FLD = TMP
 @NFL = TMP + 2
-caml_sort_ofs = TMP + 3
+caml_mkarr_ofs = TMP + 3  ;(not caml_sort_ofs: the sort engine defines a label of that name)
 @RES = TMP + 4
         LDA ACCU
         BIT caml_is_block
@@ -258,16 +258,16 @@ caml_sort_ofs = TMP + 3
         STA @RES
         LDA BLK + 1
         STA @RES + 1                     ;save result address
-        STY caml_sort_ofs                         ;offset of the source field (Y = 0)
+        STY caml_mkarr_ofs                         ;offset of the source field (Y = 0)
         ;; for each element: unbox Field(ACCU,i) into the new block
-@loop   LDY caml_sort_ofs
+@loop   LDY caml_mkarr_ofs
         LDA (ACCU),Y
         STA @FLD
         INY
         LDA (ACCU),Y
         STA @FLD + 1
         INY
-        STY caml_sort_ofs
+        STY caml_mkarr_ofs
         +caml_move_float @FLD, BLK       ;{Y = 0}
         DEC @NFL
         BEQ @end
@@ -1061,7 +1061,7 @@ caml_array_fill
         ;; No allocation: the GC cannot run.
 @LEN    = TMP                           ;the operands of caml_fill_*
 @NEW    = TMP + 1
-caml_sort_ofs    = TMP + 3
+caml_fill_ofs    = TMP + 3  ;(not caml_sort_ofs: the sort engine defines a label of that name)
         ;; load len; exit if zero
         LDY # 3
         LDA (SP),Y
@@ -1104,10 +1104,10 @@ caml_sort_ofs    = TMP + 3
         JSR caml_fill_words
         BEQ @done                       ;Z = 1 (@LEN = 0 after the loop)
         ;; array of floats: BLK <- &a[ofs] = a + 3 * ofs words
-@float  STA caml_sort_ofs
+@float  STA caml_fill_ofs
         ASL
         CLC
-        ADC caml_sort_ofs                        ;A = 3 * ofs (ofs <= 85)
+        ADC caml_fill_ofs                        ;A = 3 * ofs (ofs <= 85)
         LDX # BLK
         JSR caml_ptr_add2A              ;{Y = 0}
         JSR caml_fill_floats

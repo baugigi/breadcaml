@@ -274,8 +274,11 @@ caml_cmp
         LDA .res,X
 caml_cmp__mask = * + 1
         AND # <.dummy                   ;SMC: AND #mask
-        BNE caml_return_true
-        BEQ caml_return_false
+        ;; (not BNE caml_return_true / BEQ caml_return_false: with all the
+        ;; comparison routines assembled they are out of the branch range)
+        BEQ +
+        JMP caml_return_true
++       JMP caml_return_false
 .res    !byte .LESS, .EQUAL, .GREATER, .UNORD
 }
 
