@@ -67,6 +67,12 @@ type stmt =
 (* a row of the query: the tables (alias = name) with their current rows *)
 type src = { tn : string; tb : Table.t; mutable row : value array; mutable rid : rowid }
 
+(* an item of the output of a SELECT: a column of a source, or an aggregate.
+   An ordinary variant and not a polymorphic one: matching on polymorphic
+   variants compares the 16-bit hash of the tag, which costs about 120 bytes
+   of code in [do_select] *)
+type out_item = OC of string * src * int | OA of agg
+
 let mk_src pg n = { tn = n; tb = Table.open_ pg ~name:n; row = [||]; rid = (0, 0) }
 
 let find_col srcs { table = tq; column = cn } =
@@ -212,19 +218,19 @@ let do_select db sel (out : string list -> value array -> unit) =
     | None -> None in
   let all = match s2 with Some s -> [s; s1] | None -> [s1] in
   let pos r = find_col all r in
-  (* output: `C (name, source, column) or `A aggregate *)
+  (* output: OC (name, source, column) or OA aggregate *)
   let items = List.concat_map (function
       | All -> List.concat_map (fun s ->
-          List.mapi (fun i (n, _) -> `C (n, s, i)) (Table.columns s.tb)) (List.rev all)
-      | Field r -> let (s, i) = pos r in [`C (r.column, s, i)]
-      | Agg a -> [`A a]) sel.items in
-  let names = List.map (function `C (n, _, _) -> n | `A a -> agg_name a) items in
-  let has_agg = List.exists (function `A _ -> true | _ -> false) items in
-  if has_agg && List.exists (function `C _ -> true | _ -> false) items then
+          List.mapi (fun i (n, _) -> OC (n, s, i)) (Table.columns s.tb)) (List.rev all)
+      | Field r -> let (s, i) = pos r in [OC (r.column, s, i)]
+      | Agg a -> [OA a]) sel.items in
+  let names = List.map (function OC (n, _, _) -> n | OA a -> agg_name a) items in
+  let has_agg = List.exists (function OA _ -> true | _ -> false) items in
+  if has_agg && List.exists (function OC _ -> true | _ -> false) items then
     err "columns and aggregates cannot be mixed";
   let acc = List.map (function
-      | `A a -> (a, ref None, (match a with Count -> None | Sum r | Min r | Max r -> Some (pos r)))
-      | `C _ -> (Count, ref None, None)) items in
+      | OA a -> (a, ref None, (match a with Count -> None | Sum r | Min r | Max r -> Some (pos r)))
+      | OC _ -> (Count, ref None, None)) items in
   let count = ref 0 in
   let emit () =
     if has_agg then begin
@@ -243,7 +249,7 @@ let do_select db sel (out : string list -> value array -> unit) =
       true
     end else begin
       out names (Array.of_list (List.map (function
-          | `C (_, s, i) -> s.row.(i) | `A _ -> I 0) items));
+          | OC (_, s, i) -> s.row.(i) | OA _ -> I 0) items));
       incr count;
       (match sel.limit with Some l -> !count < l | None -> true)
     end in
