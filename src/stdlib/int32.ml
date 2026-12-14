@@ -57,11 +57,9 @@ external of_float : float -> int32
 external to_float : int32 -> float
   = "caml_int32_to_float"
 external bits_of_float : float -> int32
-  = "caml_int32_bits_of_float" "caml_int32_bits_of_float_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int32_bits_of_float"
 external float_of_bits : int32 -> float
-  = "caml_int32_float_of_bits" "caml_int32_float_of_bits_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int32_float_of_bits"
 let zero = 0l
 let one = 1l
 let minus_one = -1l

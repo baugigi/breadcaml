@@ -104,11 +104,9 @@ let of_string_opt s =
   with Failure _ -> None
 
 external bits_of_float : float -> int64
-  = "caml_int64_bits_of_float" "caml_int64_bits_of_float_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int64_bits_of_float"
 external float_of_bits : int64 -> float
-  = "caml_int64_float_of_bits" "caml_int64_float_of_bits_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int64_float_of_bits"
 
 type t = int64
 

@@ -696,6 +696,408 @@ caml_int64_to_float
         +caml_i_stub 8, caml_i_to_float
 }
 
+        ;; --------------------------------------------------
+        ;;  bits_of_float, float_of_bits (IEEE 754 images)
+        ;; --------------------------------------------------
+        ;; The BreadCaml float is the MFLPT of the BASIC ROM: exponent E (biased
+        ;; 129: 1.f * 2^(E-129), E = 0 for 0.0), 31 bit fraction f with the sign
+        ;; in bit 7 of the first fraction byte, and the flag byte (+inf, -inf,
+        ;; nan). Int32 holds the single precision image (bias 127: Ei = E - 2,
+        ;; 23 bit fraction), Int64 the double precision one (bias 1023: Ei =
+        ;; E + 894, 52 bit fraction). float -> bits: to single the fraction is
+        ;; rounded to nearest even, and exponents below the normal range give
+        ;; +-0 (no denormals, as in the rest of the runtime); to double all
+        ;; floats are exact. bits -> float: denormals and underflow give 0.0,
+        ;; overflow gives +-infinity, the 52 bit fraction is rounded to nearest
+        ;; even to 31 bits. The bytes of the integers are little endian from
+        ;; offset 2 (offset 0 is the custom pointer).
+
+!ifdef caml_PRIM__caml_int32_bits_of_float {
+caml_int32_bits_of_float
+        LDX # 4
+        JMP caml_f_bits
+}
+!ifdef caml_PRIM__caml_int64_bits_of_float {
+caml_int64_bits_of_float
+        LDX # 8
+        JMP caml_f_bits
+}
+!ifdef caml_PRIM__caml_int32_float_of_bits {
+caml_int32_float_of_bits
+        LDX # 4
+        JMP caml_f_frombits
+}
+!ifdef caml_PRIM__caml_int64_float_of_bits {
+caml_int64_float_of_bits
+        LDX # 8
+        JMP caml_f_frombits
+}
+
+!ifdef caml_AUX__caml_f_bits {
+caml_f_bits                             ;{X = NB}: ACCU = float
+@S      = .MZ                           ;sign in bit 7
+@X      = .MZ + 1                       ;NB
+@E      = .MZ + 2                       ;exponent of the float
+@F      = .MZ + 3                       ;5 by: F0...F3 = the 31 bit fraction, MSB first, F4 = 0
+@Q      = .MZ + 8
+@B      = .MZ + 9                       ;8 by: the result, LSB first
+        JSR caml_i_alloc                ;BLK := new block; ACCU is still valid
+        STX @X                          ;(X = NB)
+        LDA # 0
+        LDX # 7
+-       STA @B,X                        ;B := 0
+        DEX
+        BPL -
+        STA @F + 4
+        LDY # 1
+        LDA (ACCU),Y
+        AND # $80
+        STA @S
+        LDA (ACCU),Y
+        AND # $7F
+        STA @F
+        INY
+        LDA (ACCU),Y
+        STA @F + 1
+        INY
+        LDA (ACCU),Y
+        STA @F + 2
+        INY
+        LDA (ACCU),Y
+        STA @F + 3
+        INY
+        LDA (ACCU),Y                    ;flag byte
+        BEQ +
+        JMP @special
++       LDY # 0
+        LDA (ACCU),Y
+        STA @E
+        BNE +
+        JMP @store                      ;0.0: all the bits are 0
++
+        LDA @X
+        CMP # 8
+        BEQ @dbl
+        ;; single: Ei = E - 2 (0 or less: +-0)
+        LDA @E
+        SEC
+        SBC # 2
+        BCC @sign
+        BEQ @sign
+        LSR                             ;A := Ei >> 1, C := bit 0 of Ei
+        STA @B + 3
+        LDA @F
+        BCC +
+        ORA # $80
++       STA @B + 2
+        LDA @F + 1
+        STA @B + 1
+        LDA @F + 2
+        STA @B
+        LDA @F + 3                      ;the 8 bits that are lost: round to nearest even
+        CMP # $80
+        BCC @sign
+        BNE @up
+        LDA @B
+        LSR
+        BCC @sign                       ;a tie and the result is even
+@up     INC @B                          ;(the carry goes on to the exponent)
+        BNE @sign
+        INC @B + 1
+        BNE @sign
+        INC @B + 2
+        BNE @sign
+        INC @B + 3
+@sign   LDA @B + 3
+        ORA @S
+        STA @B + 3
+        JMP @store
+        ;; double: Ei = E + 894 = hi:lo with lo = E + $7E, hi = 3 + carry
+@dbl    LDA @E
+        CLC
+        ADC # $7E
+        TAX                             ;lo
+        LDA # 3
+        ADC # 0                         ;hi
+        ASL
+        ASL
+        ASL
+        ASL
+        STA @Q
+        TXA
+        LSR
+        LSR
+        LSR
+        LSR
+        ORA @Q
+        ORA @S
+        STA @B + 7                      ;sign, Ei bits 10...4
+        TXA
+        ASL
+        ASL
+        ASL
+        ASL
+        STA @Q                          ;Ei bits 3...0
+        LDA @F
+        LSR
+        LSR
+        LSR
+        ORA @Q
+        STA @B + 6
+        LDX # 0                         ;B5...B2 := the other 28 bits of the
+        LDY # 5                         ; fraction, shifted by 21 bits
+-       LDA @F,X
+        AND # 7
+        ASL
+        ASL
+        ASL
+        ASL
+        ASL
+        STA @Q
+        LDA @F + 1,X
+        LSR
+        LSR
+        LSR
+        ORA @Q
+        STA @B,Y
+        INX
+        DEY
+        CPY # 1
+        BNE -
+        JMP @store
+        ;; +-infinity (A = Fl_pinf, Fl_ninf), nan (Fl_nan): fraction 0, top bit
+@special
+        LDX # 0
+        CMP # Fl_ninf
+        BNE +
+        LDX # $80
++       STX @S
+        LDY # 0
+        CMP # Fl_nan
+        BNE +
+        LDY # $40
+        LDA # 0
+        STA @S
++       STY @Q
+        LDA @X
+        CMP # 8
+        BEQ +
+        LDA # $7F
+        ORA @S
+        STA @B + 3
+        LDA # $80
+        ORA @Q
+        STA @B + 2
+        BNE @store                      ;(always)
++       LDA # $7F
+        ORA @S
+        STA @B + 7
+        LDA @Q
+        LSR
+        LSR
+        LSR
+        ORA # $F0
+        STA @B + 6
+@store  LDX # 0
+        LDY # 2
+-       LDA @B,X
+        STA (BLK),Y
+        INX
+        INY
+        CPX @X
+        BNE -
+        JMP caml_i_ret
+}
+
+!ifdef caml_AUX__caml_f_frombits {
+caml_f_frombits                         ;{X = NB}: ACCU = Int32/Int64
+@X      = .MZ
+@S      = .MZ + 1                       ;sign in bit 7
+@E      = .MZ + 2
+@H      = .MZ + 3
+@Q      = .MZ + 4
+@R      = .MZ + 5                       ;5 by: E, sign + F0, F1, F2, F3
+@B      = .MZ + 10                      ;8 by: the integer, LSB first
+        TXA
+        PHA                             ;save NB across the allocation
+        LDA # Double_tag
+        LDX # Double_wosize
+        JSR caml_alloc                  ;BLK := new float (Y = 0); ACCU is still valid
+        PLA
+        STA @X
+        LDY # 2
+        LDX # 0
+-       LDA (ACCU),Y
+        STA @B,X
+        INY
+        INX
+        CPX @X
+        BNE -
+        LDA @X
+        CMP # 8
+        BEQ @dbl
+        ;; single: Ei = (B3 & $7F) * 2 + B2 / 128
+        LDA @B + 3
+        AND # $80
+        STA @S
+        LDA @B + 2
+        ASL                             ;C := the lowest bit of Ei
+        LDA @B + 3
+        ROL                             ;A := Ei
+        BNE +
+        JMP @zero                       ;0 and denormals
++       CMP # $FE
+        BCC @sfin
+        BNE +
+        JMP @inf                        ;254: E would be 256
++       LDA @B + 2                      ;255: infinity or nan
+        AND # $7F
+        ORA @B + 1
+        ORA @B
+        BEQ +
+        JMP @nan
++       JMP @inf
+@sfin   CLC
+        ADC # 2
+        STA @R
+        LDA @B + 2
+        AND # $7F
+        ORA @S
+        STA @R + 1
+        LDA @B + 1
+        STA @R + 2
+        LDA @B
+        STA @R + 3
+        LDA # 0
+        STA @R + 4
+        JMP @fin
+        ;; double: Ei = hi:lo, 11 bits; E = Ei - $37E
+@dbl    LDA @B + 7
+        AND # $80
+        STA @S
+        LDA @B + 7
+        AND # $7F
+        LSR
+        LSR
+        LSR
+        LSR
+        STA @H
+        LDA @B + 7
+        ASL
+        ASL
+        ASL
+        ASL
+        STA @Q
+        LDA @B + 6
+        LSR
+        LSR
+        LSR
+        LSR
+        ORA @Q
+        STA @E                          ;lo
+        LDA @B + 6
+        AND # $0F
+        STA @B + 6                      ;B6..B0 := the 52 bit fraction
+        LDA @H
+        CMP # 7
+        BNE @dok
+        LDA @E
+        CMP # $FF
+        BNE @dok                        ;Ei = $7FF: infinity or nan
+        LDA @B + 6
+        ORA @B + 5
+        ORA @B + 4
+        ORA @B + 3
+        ORA @B + 2
+        ORA @B + 1
+        ORA @B
+        BEQ +
+        JMP @nan
++       JMP @inf
+@dok    LDA @E
+        SEC
+        SBC # $7E
+        STA @E
+        LDA @H
+        SBC # 3
+        BCS +
+        JMP @zero                       ;Ei < $37E: underflow
++       BEQ +
+        JMP @inf                        ;E > 255: overflow
++       LDA @E
+        BNE +
+        JMP @zero
++
+        LDX # 0                         ;F0...F3 (in R1...R4) := the top 31 bits of the fraction
+        LDY # 6
+-       LDA @B,Y
+        AND # $1F
+        ASL
+        ASL
+        ASL
+        STA @Q
+        LDA @B - 1,Y
+        LSR
+        LSR
+        LSR
+        LSR
+        LSR
+        ORA @Q
+        STA @R + 1,X
+        DEY
+        INX
+        CPX # 4
+        BNE -
+        LDA @B + 2                      ;round to nearest even on the 32nd bit
+        AND # $10
+        BEQ @nr
+        LDA @B + 2
+        AND # $0F
+        ORA @B + 1
+        ORA @B
+        BNE @ru                         ;not a tie
+        LDA @R + 4
+        LSR
+        BCC @nr                         ;a tie and the result is even
+@ru     INC @R + 4
+        BNE @nr
+        INC @R + 3
+        BNE @nr
+        INC @R + 2
+        BNE @nr
+        INC @R + 1
+        BPL @nr
+        LDA # 0                         ;carry out of the fraction: 1.0 * 2^(E+1)
+        STA @R + 1
+        INC @E
+        BEQ @inf                        ;E = 256
+@nr     LDA @E
+        STA @R
+        LDA @R + 1
+        ORA @S
+        STA @R + 1
+@fin    LDY # 0
+-       LDA @R,Y
+        STA (BLK),Y
+        INY
+        CPY # 5
+        BNE -
+        LDA # 0
+        STA (BLK),Y                     ;the flag of a finite float
+        LDY # 0
+        JMP caml_load_newblk
+@inf    LDA @S
+        BMI +
+        LDA # Ft_PINF
+        BNE @tpl                        ;(always)
++       LDA # Ft_NINF
+        BNE @tpl                        ;(always)
+@nan    LDA # Ft_NAN
+        BNE @tpl                        ;(always)
+@zero   LDA # Ft_ZERO
+@tpl    JMP caml_float_ret_tpl
+}
+
 !ifdef caml_AUX__caml_i_to_float {
 caml_i_to_float                         ;{X = NB}
 @M      = .MZ                           ;16 by: magnitude, MSB first, then 0
