@@ -116,7 +116,19 @@ let floatarray_header len =
   else block_header Obj.double_array_tag (len * size_float / size_addr)
 let string_header len =
       block_header Obj.string_tag ((len + size_addr) / size_addr)
+(*--
 let boxedint32_header = block_header Obj.custom_tag 2
+--*)
+(*++ *)
+(* The custom block of an Int32 holds the pointer to the operations and the
+   32-bit value: 2 words on a 32/64-bit target, but 3 on the 6502 (size_addr = 2,
+   as in the runtime: caml_i_alloc, NB / 2 + 1). With 2 the static Int32 constants
+   had a header that did not cover their payload: whoever walks the data segments
+   block by block (the GC, in memory_mc.asm) lost the sync at the first one and
+   scanned raw bytes as headers and pointers. *)
+let boxedint32_header =
+  block_header Obj.custom_tag (if size_addr = 2 then 1 + 4 / size_addr else 2)
+(* ++*)
 let boxedint64_header = block_header Obj.custom_tag (1 + 8 / size_addr)
 let boxedintnat_header = block_header Obj.custom_tag 2
 let caml_nativeint_ops = "caml_nativeint_ops"

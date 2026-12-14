@@ -171,3 +171,10 @@ caml_block_fill0                        ;{X = #fields, Y = 0}
 }
 
 }       ;; !zone AUX_TOOLS
+
+;; Dependency marker, with no code: every routine that calls a BASIC ROM routine
+;; with +caml_JSR_BASROM (floating point, number formatting) names it, so that
+;; mkdepends sets caml_AUX__caml_JSR_BASROM when one of them is linked. If none is,
+;; loader.asm leaves out caml_syserr (the handler of the errors of those routines).
+!ifdef caml_AUX__caml_JSR_BASROM {
+}

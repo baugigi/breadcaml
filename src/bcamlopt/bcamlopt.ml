@@ -363,6 +363,13 @@ let () =
   if !o_kernal_off then (w "caml_kernal_off = 1"; w "caml_basic_rom_overlap = 1");
   if !o_showmem then w "caml_SHOWMEM = 1";
   if !o_no_exn_msg then w "caml_no_exn_msg = 1";
+  (* The handler of the errors of the ROM floating-point routines (caml_syserr) is
+     needed only if the program can reach one of them: a routine of the library that
+     calls them (caml_AUX__caml_JSR_BASROM, set by depends.asm), a float operation of
+     the compiled code, or an assembly primitive of the user (unknown calls). *)
+  let any_nf = List.exists (fun t -> let r = ref false in iter_words (fun x _ -> if starts_with "caml_nf_" x && String.length x > 8 then r := true) t; !r) texts in
+  if any_nf || !user_asm <> [] then w "!set caml_AUX__caml_JSR_BASROM = 1";
+
   w "caml_gc_mark_and_compact = 1";
   (* no infix closures (mutually recursive functions) in the program: the
      collector needs no support for them *)
@@ -407,6 +414,8 @@ let () =
   end;
   wf "!source \"%s\"" dep;
   if SS.mem "cmp" !nf_used then w "!set caml_AUX__caml_float_loadFAC = 1";
+  (* after the dependency file: caml_AUX__caml_JSR_BASROM is final here *)
+  w "!ifndef caml_AUX__caml_JSR_BASROM {"; w "  caml_no_syserr = 1"; w "}";
   List.iter (fun inc ->
       let p = Filename.concat !o_libdir inc in
       if Sys.file_exists p then wf "!source \"%s\"" p)

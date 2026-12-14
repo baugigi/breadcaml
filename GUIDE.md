@@ -1396,6 +1396,7 @@ The areas, from the smallest:
 | zero page cells of `TMP` that the FP routines leave alone (8.4) | a few bytes | enough for one 5-byte float operand. |
 | low page 1, above the ROM's own output | 10-16 bytes | the ROM builds the `FOUT` result at `$0100` and uses the area above it for conversions: use it only when no `FOUT` result is needed (`stdlib_format.asm` keeps two 5-byte floats at `$0110` and `$0115`). This relies on the CPU stack, which grows down from the top of the page, not reaching it: keep `JSR` nesting shallow. |
 | BASIC input buffer, `C64_BUF` (`$0200-$0258`) | 89 bytes | the natural place for strings passed to `FIN`/`STROUT`-like routines (up to 88 characters + the terminating 0). It holds the command line read by `Sys.argv` until module `Sys` is initialised (`caml_nonstd_sys_argv`), so do not overwrite it before that; the float conversions in `stdlib_floats.asm` already use it. |
+| `$02A7-$02FF` | 89 bytes | **in use**: the runtime saves the zero page there at start and restores it at exit (78 bytes with bcamlopt, 35 with bcamlc); do not use it for scratch data. |
 | cassette buffer, `C64_TBUFFR` (`$033C-$03FB`) | 192 bytes | not used by the runtime, the standard library or c64lib; free unless the program does tape I/O. The best choice for large or long-lived scratch data. |
 
 Procedure: reload the source pointer from a root (`ACCU`, `SP[i]`) *after* any

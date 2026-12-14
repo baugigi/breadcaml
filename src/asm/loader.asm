@@ -315,10 +315,12 @@ caml_init
         STA .bptrh + 1
         TSX                             ;Save the CPU stack ptr; see caml_RAISE
         STX caml_hw_stack_ptr           ; in runtime.asm.
+!ifndef caml_no_syserr {
         LDA # <caml_syserr              ;Redirect C64_IERROR vector.
         STA C64_IERROR
         LDA # >caml_syserr
         STA C64_IERROR + 1
+}
         LDA # 14
         JSR C64_CHROUT                  ;Select upper+lowercase charset.
         LDA # 0
@@ -391,10 +393,12 @@ caml_end
         JSR caml_BASROM_on              ;All ROMs on again (and the Kernal's
         JSR caml_krn_exit               ; own interrupt vectors)
 }
+!ifndef caml_no_syserr {
         LDA # <C64_ERROR                ;Restore IERROR vector.
         STA C64_IERROR
         LDA # >C64_ERROR
         STA C64_IERROR + 1
+}
         LDX # .zpend - .zpbase          ;Restore ZP values.
 -       LDA .zpsave - 1,X
         STA .zpbase - 1,X
@@ -461,10 +465,19 @@ caml_end
         LDA C64_SAREG                   ;Return the exit code to BASIC in
         LDX C64_SXREG                   ; A (low byte) and X (high byte); BASIC
         RTS                             ; stores them in PEEK(780), PEEK(781).
-.zpsave !fill .zpend - .zpbase
+;; The save area for the zero page (35 bytes, plus 43 with bcamlopt) is not in the
+;; program file: it lies in $02A7-$02FF, the 89 bytes that the C64 leaves unused
+;; (above the Kernal's RS232/IRQ variables up to $0293-$02A6, below the BASIC
+;; vectors at $0300). It was 78 bytes of zeroes in the .prg (-78 bytes). Nothing in
+;; the runtime or in the libraries uses those addresses; a user program that does
+;; must not do it while it runs (GUIDE, 8.6).
+.zpsave = $02A7
 !ifdef caml_BCAMLOPT {
-.zpsave2 !fill .zpend2 - .zpbase2
-.zpsave2acc !word 0
+.zpsave2 = .zpsave + .zpend - .zpbase
+.zpsave2acc = .zpsave2 + .zpend2 - .zpbase2
+  !if .zpsave2acc + 2 > $0300 { !error "zero-page save area beyond $02FF" }
+} else {
+  !if .zpsave + .zpend - .zpbase > $0300 { !error "zero-page save area beyond $02FF" }
 }
         
 
@@ -581,7 +594,12 @@ caml_BASROM_on                          ;Activate BASIC ROM
 ;; -----------------------------------------------------------------------------
 ;;      ERROR HANDLER FOR SYSTEM FAILURES
 ;; -----------------------------------------------------------------------------
+;; Only the BASIC ROM floating-point routines can fail (division by zero, overflow,
+;; illegal quantity). bcamlopt, when the program links none of the routines that call
+;; them (+caml_JSR_BASROM, see the dependency marker in stdlib_aux_tools.asm), defines
+;; caml_no_syserr: the handler (174 bytes) and the code that installs it are left out.
 
+!ifndef caml_no_syserr {
 caml_syserr
 !ifdef caml_basic_rom_overlap {JSR caml_BASROM_off}
         LDY # 0
@@ -661,6 +679,7 @@ caml_syserr
 +       LDY # 0
         JSR caml_shrink_latest_alloc    ;Reduce the string block size.
         JMP caml_RAISE                  ;Raise the exception.
+}
 
 
 ;; ----------------------------------------------------------------------------
