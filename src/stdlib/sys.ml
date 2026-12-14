@@ -36,9 +36,11 @@
 (*                                                                        *)
 (**************************************************************************)
 
+(* BreadCaml Note: the backends are the compilers of BreadCaml. *)
 type backend_type =
-  | Native
-  | Bytecode
+  | Bcamlnat
+  | Bcamlc
+  | Bcamlopt
   | Other of string
 
 (* System interface *)
@@ -82,7 +84,6 @@ let os_type = match mem_peek 0x80 0xFF with
   | 0x00 -> "c64 kernal r2"
   | 0x03 -> "c64 kernal r3"
   | _ -> "unknown"
-let backend_type = Other "BreadCaml"
 let big_endian = false
 let word_size = 16
 let int_size = 15
@@ -101,6 +102,15 @@ let heap_end = addr 2
 let stack_start = addr 4
 let stack_end = addr 6
 let kernal_off = conf 8 <> 0
+(* In the libraries of bcamlopt the backend is a constant that ocamlopt folds
+   at compile time ([if Sys.backend_type = Bcamlopt then ... else ...] keeps
+   one branch). The library of the bytecode compilers is shared by bcamlc and
+   bcamlnat: the runtime tells which one has linked the program. *)
+[@@@if backend = "bcamlopt"]
+let backend_type = Bcamlopt
+[@@@else]
+let backend_type = match conf 9 with 1 -> Bcamlc | 2 -> Bcamlopt | _ -> Bcamlnat
+[@@@endif]
 (* ++*)
 
 (*--

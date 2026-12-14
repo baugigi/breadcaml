@@ -191,12 +191,16 @@ val os_type : string
 {i {b BreadCaml Note} Return ["C64KERNAL"]. } *)
 
 type backend_type =
-  | Native
-  | Bytecode
+  | Bcamlnat
+  | Bcamlc
+  | Bcamlopt
   | Other of string (**)
-(** Currently, the official distribution only supports [Native] and
-    [Bytecode], but it can be other backends with alternative
-    compilers, for example, javascript.
+(** The compilers of BreadCaml: [Bcamlc] (bytecode), [Bcamlnat] (the
+    native back end of BreadCaml, that translates the bytecode) and
+    [Bcamlopt] (ocamlopt for the 6502). [Other] is not used by BreadCaml.
+    In a program built by [bcamlopt], [backend_type] is a constant and
+    [if Sys.backend_type = Bcamlopt then a else b] keeps only one branch.
+    See also the conditional compilation of the preprocessor (GUIDE).
 
     @since 4.04.0
 *)

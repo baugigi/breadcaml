@@ -41,7 +41,8 @@ caml_nonstd_mem_peek
 caml_nonstd_sys_conf
         ;; Sys.conf n returns byte n (0..8) of the configuration of the program:
         ;; 0,1 heap start (lo, hi), 2,3 heap end + 1, 4,5 stack start,
-        ;; 6,7 stack end + 1, 8: 1 if the Kernal and BASIC ROMs are banked out.
+        ;; 6,7 stack end + 1, 8: 1 if the Kernal and BASIC ROMs are banked out,
+        ;; 9: the compiler (see below).
         LDA ACCU
         LSR                             ;(untag)
         TAX
@@ -60,6 +61,16 @@ caml_nonstd_sys_conf
         !byte 1
   } else {
         !byte 0
+  }
+        ;; 9: the compiler: 0 bcamlnat, 1 bcamlc, 2 bcamlopt (Sys.backend_type)
+  !ifdef caml_BCAMLOPT {
+        !byte 2
+  } else {
+    !ifdef caml_BCAMLC {
+        !byte 1
+    } else {
+        !byte 0
+    }
   }
 }
 

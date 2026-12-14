@@ -13,7 +13,7 @@ if [ "$variant" = size ]; then export OCAML6502_OSIZE=1; flags="$flags -inline 0
 incs="-I $out"
 case $lib in c64) incs="$incs -I $base/std";; sql) incs="$incs -I $base/std -I $base/c64";; esac
 [ $lib = std ] && flags="$flags -w +58 -warn-error +58"
-oc() { "$CROSS/ocamlrun" "$CROSS/ocamlopt" $flags $incs -ppx "$PPXBIN -nodb" "$@"; }
+oc() { "$CROSS/ocamlrun" "$CROSS/ocamlopt" $flags $incs -ppx "$PPXBIN -backend bcamlopt -nodb" "$@"; }
 find_src() { # find_src FILE -> path in the first source directory that has it
   local d; for d in "${srcs[@]}"; do [ -f "$d/$1" ] && { echo "$d/$1"; return 0; }; done; return 1
 }

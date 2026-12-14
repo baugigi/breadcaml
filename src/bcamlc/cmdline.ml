@@ -312,7 +312,9 @@ let parse () =
       ^ " " ^ Filename.quote Config.ocamlc ^ " -custom"
       ^ (if !compile_only then " -c"       else "")
       ^ (if !verbose      then " -verbose" else "")
-      ^ " -ppx " ^ Filename.quote (Config.bindir ^ "/bcamlppx " ^ dbfile)
+      ^ " -ppx " ^ Filename.quote (Config.bindir ^ "/bcamlppx -backend "
+                                   ^ (if compiler = Bytecode then "bcamlc"
+                                      else "bcamlnat") ^ " " ^ dbfile)
       ^ " " ^ String.concat " " (!ocamlc_opts @
                                    (List.map Filename.quote ocamlc_files)) in
     if !compile_only then

@@ -23,6 +23,7 @@ let usage () =
     "%s - The BreadCaml preprocessor.\n\
      Usage:\t%s <db_file> <in_file> <out_file>\n\
      \t%s -nodb <in_file> <out_file>\n\
+     \t(each of the first two forms can be preceded by -backend <name>)\n\
      \t%s -d|--dump <db_file>\n\
      \t%s -h|-help|--help\n\
      Read the AST from <in_file>, pre-process it using the <db_file> database\n\
@@ -51,13 +52,24 @@ let ppx ~nodb _argv =
   let m3 = ConstFoldPPX.mapper in
   let m1 = if nodb then default_mapper else m1 in
   { default_mapper with
+    (* conditional compilation: before everything else *)
+    structure = (fun m s -> default_mapper.structure m (CondPPX.structure s));
+    signature = (fun m s -> default_mapper.signature m (CondPPX.signature s));
     expr = (fun mapper expr' ->
         m3.expr m3 (m2.expr m2 (m1.expr m1 (m0.expr m0 expr'))));
     pat  = (fun mapper pat'  -> m2.pat  m2 (m1.pat  m1 pat'));
     typ  = (fun mapper typ'  -> m2.typ  m2 (m1.typ  m1 typ')) }
 
+(* Optional first option: -backend NAME (see condPPX.ml); the rest of the
+   command line is as before *)
+let argv =
+  match Array.to_list Sys.argv with
+  | self :: "-backend" :: name :: rest ->
+    CondPPX.backend := name; Array.of_list (self :: rest)
+  | _ -> Sys.argv
+
 let () =
-  match Sys.argv with
+  match argv with
   | [| self; "-nodb"; infile; outfile |] ->
     (* no database: the labels are not renamed *)
     run_main (fun _ -> ppx ~nodb:true [| self; infile; outfile |])

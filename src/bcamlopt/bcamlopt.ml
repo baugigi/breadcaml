@@ -193,7 +193,7 @@ let () =
   if not (has_flag "-nostdlib") then o_flags := !o_flags ^ " -nostdlib";
   List.iter (fun d -> if d <> "" then o_flags := !o_flags ^ " -I " ^ Filename.quote d) (!o_stdlib :: !o_lib);
   if not (has_flag "-ppx") then
-    o_flags := !o_flags ^ " -ppx " ^ Filename.quote (Filename.quote (Filename.concat (Filename.dirname Sys.executable_name) "bcamlppx") ^ " -nodb");
+    o_flags := !o_flags ^ " -ppx " ^ Filename.quote (Filename.quote (Filename.concat (Filename.dirname Sys.executable_name) "bcamlppx") ^ " -backend bcamlopt -nodb");
   let ocamlopt_cmd extra = String.concat " " ([ !o_ocamlopt; !o_flags ] @ extra) in
   let units = ref [] in
   let pre_dir : (string, string) Hashtbl.t = Hashtbl.create 16 in

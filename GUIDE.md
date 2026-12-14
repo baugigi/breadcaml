@@ -65,6 +65,7 @@ with that number.
     * [7.3 Constant folding](#73-constant-folding)
     * [7.4 Polymorphic variants](#74-polymorphic-variants)
     * [7.5 SQL statements (`[%sql "..."]`)](#75-sql-statements-sql-)
+    * [7.6 Conditional compilation by compiler](#76-conditional-compilation-by-compiler)
 * **[8. Writing primitives: heap allocation and GC safety](#8-writing-primitives-heap-allocation-and-gc-safety)**
     * [8.1 The root set](#81-the-root-set)
     * [8.2 Rules, in short](#82-rules-in-short)
@@ -837,6 +838,36 @@ type `Sql.stmt`).
   1.8% smaller on a program of 11 statements (no calls, the constant parts are
   static data), and the functions are not linked if the program does not use them.
   The values are the same ones that the functions build.
+
+### 7.6 Conditional compilation by compiler
+
+The floating attributes `[@@@if COND]`, `[@@@elif COND]`, `[@@@else]` and
+`[@@@endif]`, in implementations and in interfaces, keep or drop the items they
+delimit before anything else is done to them (the strings of the condition are
+not translated to PETSCII); they can be nested. A condition is made of
+`backend = "name"`, `backend <> "name"`, `not`, `&&`, `||`, `true` and `false`,
+where the name is the compiler that is running: `"bcamlc"`, `"bcamlnat"` or
+`"bcamlopt"` (the libraries of the bytecode compilers are compiled once and
+shared by `bcamlc` and `bcamlnat`: for them the name is `"bytecode"`):
+
+```ocaml
+[@@@if backend = "bcamlopt"]
+let swap_bytes x = ((x land 255) lsl 8) lor (x lsr 8)
+[@@@else]
+external swap_bytes : int -> int = "my_swap_bytes"
+[@@@endif]
+```
+
+`bcamlppx` takes the name from its option `-backend NAME`, which the three
+compilers pass; a preprocessor used by hand must pass it too. Since the choice is
+made before typing, it can differ in types, in `external` declarations and in
+whole modules (for instance, `Sys.mli` and the library of `bcamlopt` use it).
+
+`Sys.backend_type` is `Bcamlnat | Bcamlc | Bcamlopt | Other of string`.
+In a program built by `bcamlopt` it is a constant that `ocamlopt` folds at
+compile time: `if Sys.backend_type = Sys.Bcamlopt then a else b` keeps only one
+of the two branches, and so does a `match`. In `bcamlc` and `bcamlnat` the
+value is read at start-up (`Sys.conf 9`), so the test is done at run time.
 
 ## 8. Writing primitives: heap allocation and GC safety
 
