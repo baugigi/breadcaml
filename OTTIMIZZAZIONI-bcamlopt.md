@@ -282,6 +282,12 @@ e quindi non è stato applicato).
   layout del codice (es. `t99m_int_divrem`). Ora 3 parole (`cmm_helpers.ml`).
   Suite: 92 OK prima e dopo; `t99m_int_divrem` passa in tutti i layout provati.
 
+- **`caml_syserr` condizionale anche in `bcamlc`/`bcamlnat`** (patch158): stesso marcatore di
+  dipendenza e stessa regola (file `.asm` dell'utente = flag acceso). `hello`: bytecode
+  4773 → 4517 B (−256 B: i 182 B reali più l'arrotondamento a pagina), nativo 4285 → 4091 B
+  (−194 B); `t04_strings` −256/−194 B. Un programma con float lo linka ancora. Provati
+  float, errori ROM (`t_bk04_syserr`), eccezioni e confronti con entrambi i compilatori.
+
 ## Riepilogo cumulativo
 
 | Fase | Misura |

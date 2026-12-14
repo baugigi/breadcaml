@@ -179,7 +179,19 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
       else List.concat_map (fun f ->
           if f = "loader.asm" then [f; "kernalout.asm"] else [f])
           Config.pre_code_includes in
-    Includes.source ch pre;
+    (* The handler of the errors of the ROM floating-point routines (caml_syserr,
+       174 bytes, and the install of the IERROR vector) is needed only if the
+       program can reach one of them: a routine that calls them
+       (caml_AUX__caml_JSR_BASROM, set by depends.asm from the used primitives)
+       or an assembly file of the user (unknown calls). As in bcamlopt. *)
+    (match pre with
+     | dep :: rest when dep = "depends.asm" ->
+       Includes.source ch [dep];
+       if externs <> [] then output_string ch "!set caml_AUX__caml_JSR_BASROM = 1\n";
+       output_string ch
+         "!ifndef caml_AUX__caml_JSR_BASROM {\n  caml_no_syserr = 1\n}\n";
+       Includes.source ch rest
+     | _ -> Includes.source ch pre);
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
