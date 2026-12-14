@@ -237,3 +237,19 @@ singoli costrutti sono nella GUIDE, §3.11.
 semantica (4 test falliscono); `-compact`, `-no-insn-sched`, `-nodynlink`,
 `-opaque`, `-inline-toplevel`: assembly identico; `-no-float-const-prop`: +0,1%;
 `-linscan`: rompe 14 test. `-inline 0` resta il default di `-O size`.
+
+## Librerie native (`src/natlib`)
+
+Le librerie per `bcamlopt` (stdlib, `C64`, `sqllib`) sono costruite da `make` in
+`src/natlib` con lo script `mknatlib`, in un solo passaggio (38 s per le due
+varianti), nell'ordine di `std.order`, `c64.order`, `sql.order` (ordine
+topologico delle dipendenze; `stdlib` subito dopo `camlinternalFormatBasics`
+perché contiene gli alias dei moduli). Variante `size`: `OCAML6502_OSIZE=1` e
+`-inline 0`, usata da `-O size`; variante `time`: inlining di default. La
+variante `size` è identica, file per file, a quella costruita finora a mano.
+Audit dei sorgenti di `c64lib` e `sqllib` rispetto alle regole di GUIDE 3.11:
+nessun `Printf`, `assert` o `failwith` con testo; un solo `err` condiviso per
+gli errori; i `try` sono pochi (35 in sqllib); i `compare` sono su tipi noti
+(specializzati); restano 111 accessi con controllo dei limiti in sqllib
+(`-unsafe` sulle sole librerie: -1,2%, ma toglie l'eccezione `Invalid_argument`
+e quindi non è stato applicato).

@@ -183,6 +183,17 @@ let () =
   let rec mkdir_p d =
     if not (Sys.file_exists d) then begin mkdir_p (Filename.dirname d); (try Sys.mkdir d 0o755 with Sys_error _ -> ()) end in
   mkdir_p work;
+  (* the native libraries (see src/natlib): the standard library, and «c64» and
+     «sql» given to -lib by name, unless the directories are given explicitly *)
+  let variant = if osize then "size" else "time" in
+  let native d = Filename.concat (Filename.concat (Filename.concat !o_libdir "native") variant) d in
+  if !o_stdlib = "" then o_stdlib := native "std";
+  o_lib := List.map (fun d -> if (d = "c64" || d = "sql") && not (Sys.file_exists d) then native d else d) !o_lib;
+  let has_flag f = List.mem f (String.split_on_char ' ' !o_flags) in
+  if not (has_flag "-nostdlib") then o_flags := !o_flags ^ " -nostdlib";
+  List.iter (fun d -> if d <> "" then o_flags := !o_flags ^ " -I " ^ Filename.quote d) (!o_stdlib :: !o_lib);
+  if not (has_flag "-ppx") then
+    o_flags := !o_flags ^ " -ppx " ^ Filename.quote (Filename.quote (Filename.concat (Filename.dirname Sys.executable_name) "bcamlppx") ^ " -nodb");
   let ocamlopt_cmd extra = String.concat " " ([ !o_ocamlopt; !o_flags ] @ extra) in
   let units = ref [] in
   let pre_dir : (string, string) Hashtbl.t = Hashtbl.create 16 in

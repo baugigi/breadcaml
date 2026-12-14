@@ -53,6 +53,9 @@ tarball:
 * the **6502 native code compiler** (the tarball plus the files in
   `src/ocaml/ocaml-4.14.5-6502/`) used by `bcamlopt`, installed in
   `<libdir>/ocamlopt6502`.
+* the **native libraries** for `bcamlopt` (standard library, `C64` and `sqllib`
+  compiled to 6502 assembly by that compiler, in `src/natlib`), in two variants
+  (`size` for `-O size` and `time`), installed in `<libdir>/native`.
 
 This fixes the compiler and standard library version, and later
 installations of `opam` packages are not involved: your `opam` switches

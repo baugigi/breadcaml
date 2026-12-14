@@ -352,10 +352,17 @@ promotion, and assembles the result with ACME.
 Files on the command line: `.ml` sources, `.mli` interfaces, and `.asm` files
 with the primitives of the program (see 3.9); `.c` files, that the bytecode
 compilers need for the prototypes of the primitives, are accepted and ignored.
-The libraries are given with `-lib DIR` (the units of the `C64` library or of
-`sqllib`, compiled for the 6502) and `-asmlib DIR` (the directory with their
-assembly primitives); `-stdlib DIR` is the directory of the precompiled native
-standard library.
+The libraries are given with `-lib c64` and `-lib sql` (the units of the `C64`
+library and of `sqllib`, compiled for the 6502 by `make` in `src/natlib` and
+installed in `<libdir>/native/{size,time}/{std,c64,sql}`; `sql` needs `c64`).
+`-lib DIR` also accepts a directory with the units of another library, and
+`-asmlib DIR` a directory with its assembly primitives (those of `C64` and
+`sqllib` are found in `<libdir>`). `-stdlib DIR` is the directory of the
+precompiled native standard library; the default is the one of the installation.
+The libraries come in two variants, `size` (used by `-O size`: compiled with
+`OCAML6502_OSIZE=1` and `-inline 0`) and `time` (all the other cases); the
+variant must be the one of the program. `bcamlopt` adds `-nostdlib`, `-I` for the
+library directories and `-ppx 'bcamlppx -nodb'` to the options of `ocamlopt`.
 
 ### 3.7 Options of `bcamlopt`
 
@@ -552,7 +559,7 @@ The options for `flambda` (`-O2`, `-O3`, `-rounds`, `-inline-*-cost`) have no ef
 * **Do not repeat `try ... with` in small functions.** A trap frame costs 50 bytes. Put the handler at the outer level, where one handler covers a whole operation.
 * **Division and multiplication are calls.** By a power of two use `lsl`, `lsr`, `land` (the arithmetic version `asr` for negative numbers).
 * **Make the comparisons `int`.** A comparison written for a polymorphic or non-annotated type costs 65 bytes against 24.
-* **`-O size` compiles with `-inline 0`** (unless `-ocamlopt-flags` contains `-inline`): the inlining of `ocamlopt` copies the body of small functions at every call, which only costs bytes here. The libraries that `bcamlopt` links (`-lib`, the standard library) should be compiled with `-inline 0` too: with the whole of `sqllib` and the standard library compiled so, the linked test is 4.3% smaller (45 347 to 43 403 bytes).
+* **`-O size` compiles with `-inline 0`** (unless `-ocamlopt-flags` contains `-inline`): the inlining of `ocamlopt` copies the body of small functions at every call, which only costs bytes here. The libraries of the `size` variant (`src/natlib`) are compiled with `-inline 0` too: with the whole of `sqllib` and the standard library compiled so, the linked test is 4.3% smaller (45 347 to 43 403 bytes).
 
 The costs in the table change a little with the compiler version; to find the cost of your own construct repeat the experiment: put ten different instances in a function, compile with `-O size`, then with two instances, and divide the difference by eight.
 

@@ -44,6 +44,7 @@ all:
 	$(MAKE) -C src/c64lib
 	$(MAKE) -C src/sqllib
 	$(MAKE) -C src/asm
+	$(MAKE) -C src/natlib
 
 .PHONY: install
 install: all
@@ -102,6 +103,13 @@ install: all
 	$(call inst_and_rec,src/sqllib/*.mli,$(LIBDIR),755)
 	$(call inst_and_rec,src/sqllib/*.cmo,$(LIBDIR),755)
 	$(call inst_and_rec,src/sqllib/*.cmi,$(LIBDIR),755)
+	@$(call message,INSTALL: ,Native libraries for bcamlopt)
+	$(call inst_and_rec,src/natlib/size/std/*.cmi src/natlib/size/std/*.cmx src/natlib/size/std/*.s src/natlib/size/std/order.txt,$(LIBDIR)/native/size/std,644)
+	$(call inst_and_rec,src/natlib/size/c64/*.cmi src/natlib/size/c64/*.cmx src/natlib/size/c64/*.s src/natlib/size/c64/order.txt,$(LIBDIR)/native/size/c64,644)
+	$(call inst_and_rec,src/natlib/size/sql/*.cmi src/natlib/size/sql/*.cmx src/natlib/size/sql/*.s src/natlib/size/sql/order.txt,$(LIBDIR)/native/size/sql,644)
+	$(call inst_and_rec,src/natlib/time/std/*.cmi src/natlib/time/std/*.cmx src/natlib/time/std/*.s src/natlib/time/std/order.txt,$(LIBDIR)/native/time/std,644)
+	$(call inst_and_rec,src/natlib/time/c64/*.cmi src/natlib/time/c64/*.cmx src/natlib/time/c64/*.s src/natlib/time/c64/order.txt,$(LIBDIR)/native/time/c64,644)
+	$(call inst_and_rec,src/natlib/time/sql/*.cmi src/natlib/time/sql/*.cmx src/natlib/time/sql/*.s src/natlib/time/sql/order.txt,$(LIBDIR)/native/time/sql,644)
 	@$(call message,INSTALL: ,Man pages)
 	$(call inst_and_rec,man/*,$(MAN1DIR),644)
 	$(call inst_and_rec,src/stdlib/*.$(MAN3EXT),$(MAN3DIR),644)
@@ -130,6 +138,7 @@ clean:
 	$(MAKE) -C src/c64lib $@
 	$(MAKE) -C src/sqllib $@
 	$(MAKE) -C src/asm $@
+	$(MAKE) -C src/natlib $@
 
 .PHONY: fullinstall
 fullinstall: install clean
