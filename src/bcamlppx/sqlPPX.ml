@@ -138,10 +138,15 @@ let q = Printf.sprintf "%S"
 let colref () =
   let a = ident () in
   if sym "." then (let b = ident () in (Some a, b)) else (None, a)
+(* The statements are built with the constructors and the records of Sql, not
+   with its functions ([Sql.select ?where ...]): the code of the program is
+   smaller (no call, no optional argument; the constant parts become static
+   data) and the functions are not linked if nothing else uses them.  The
+   values are the same ones that the functions build. *)
 let col_code (t, c) =
   match t with
-  | Some t -> Printf.sprintf "(Sql.col ~table:%s %s)" (q t) (q c)
-  | None -> Printf.sprintf "(Sql.col %s)" (q c)
+  | Some t -> Printf.sprintf "({ Sql.table = Some %s; Sql.column = %s } : Sql.cref)" (q t) (q c)
+  | None -> Printf.sprintf "({ Sql.table = None; Sql.column = %s } : Sql.cref)" (q c)
 
 (* an expression: its Sql.expr code, and its Table.value code when it is a
    literal *)
@@ -227,7 +232,7 @@ let rec list_of f =
   let x = f () in
   if sym "," then x :: list_of f else [x]
 let lst l = "[" ^ String.concat "; " l ^ "]"
-let opt name = function None -> "" | Some c -> Printf.sprintf " ?%s:(Some %s)" name c
+let opt = function None -> "None" | Some c -> Printf.sprintf "(Some %s)" c
 let where () = if kw "WHERE" then Some (cond_or ()) else None
 
 let parse_stmt () =
@@ -240,7 +245,7 @@ let parse_stmt () =
             let c = ident () in
             Printf.sprintf "(%s, %s)" (q c) (parse_type ())) in
         expect_sym ")";
-        Printf.sprintf "Sql.create_table ~table:%s ~columns:%s" (q n) (lst cols)
+        Printf.sprintf "Sql.Create_table { table = %s; columns = %s }" (q n) (lst cols)
       end else begin
         let u = kw "UNIQUE" in
         expect_kw "INDEX"; expect_kw "ON";
@@ -248,10 +253,10 @@ let parse_stmt () =
         expect_sym "(";
         let cs = list_of (fun () -> q (ident ())) in
         expect_sym ")";
-        Printf.sprintf "Sql.create_index ~unique:%b ~table:%s ~columns:%s ()" u (q n) (lst cs)
+        Printf.sprintf "Sql.Create_index { table = %s; unique = %b; columns = %s }" (q n) u (lst cs)
       end
     end else if kw "DROP" then
-      (expect_kw "TABLE"; Printf.sprintf "Sql.drop_table ~table:%s" (q (ident ())))
+      (expect_kw "TABLE"; Printf.sprintf "Sql.Drop_table { table = %s }" (q (ident ())))
     else if kw "INSERT" then begin
       expect_kw "INTO";
       let n = ident () in
@@ -260,7 +265,7 @@ let parse_stmt () =
           let p = pos () in
           match (expr ()).lit with Some v -> v | None -> err p "value expected") in
       expect_sym ")";
-      Printf.sprintf "Sql.insert ~table:%s ~row:%s" (q n) (lst vs)
+      Printf.sprintf "Sql.Insert { table = %s; row = %s }" (q n) (lst vs)
     end else if kw "SELECT" then begin
       let last = ref (0, "") in         (* position and name of the last column *)
       let item () =
@@ -298,15 +303,16 @@ let parse_stmt () =
           let a = colref () in
           expect_sym "=";
           let b = colref () in
-          Some (Printf.sprintf "(Sql.join ~table:%s ~left:%s ~right:%s)" (q u) (col_code a) (col_code b))
+          Some (Printf.sprintf "({ Sql.table = %s; Sql.left = %s; Sql.right = %s } : Sql.join)" (q u) (col_code a) (col_code b))
         end else None in
       let w = where () in
       let order =
         if kw "ORDER" then begin
           expect_kw "BY";
           let c = col_code (colref ()) in
-          Some (if kw "DESC" then Printf.sprintf "(Sql.desc %s)" c
-                else (ignore (kw "ASC"); Printf.sprintf "(Sql.asc %s)" c))
+          let d = kw "DESC" in
+          if not d then ignore (kw "ASC");
+          Some (Printf.sprintf "({ Sql.column = %s; Sql.descending = %b } : Sql.order)" c d)
         end else None in
       let limit =
         if kw "LIMIT" then begin
@@ -316,9 +322,8 @@ let parse_stmt () =
           | Ph ('i', e) -> Some (Printf.sprintf "(%s)" e)
           | _ -> err p "number expected"
         end else None in
-      Printf.sprintf "Sql.select ~items:%s%s%s%s%s ~table:%s ()"
-        (lst items) (opt "join" join) (opt "where" w) (opt "order" order)
-        (opt "limit" limit) (q from)
+      Printf.sprintf "Sql.Select ({ Sql.items = %s; Sql.table = %s; Sql.join = %s; Sql.where = %s; Sql.order = %s; Sql.limit = %s } : Sql.select)"
+        (lst items) (q from) (opt join) (opt w) (opt order) (opt limit)
     end else if kw "UPDATE" then begin
       let n = ident () in
       expect_kw "SET";
@@ -327,12 +332,12 @@ let parse_stmt () =
           expect_sym "=";
           Printf.sprintf "(%s, %s)" (q c) (expr ()).code) in
       let w = where () in
-      Printf.sprintf "Sql.update ~table:%s ~set:%s%s ()" (q n) (lst sets) (opt "where" w)
+      Printf.sprintf "Sql.Update { table = %s; set = %s; where = %s }" (q n) (lst sets) (opt w)
     end else if kw "DELETE" then begin
       expect_kw "FROM";
       let n = ident () in
       let w = where () in
-      Printf.sprintf "Sql.delete ~table:%s%s ()" (q n) (opt "where" w)
+      Printf.sprintf "Sql.Delete { table = %s; where = %s }" (q n) (opt w)
     end else if kw "BEGIN" then "Sql.Begin"
     else if kw "COMMIT" then "Sql.Commit"
     else if kw "ROLLBACK" || kw "ABORT" then "Sql.Rollback"
