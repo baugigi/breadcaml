@@ -14,10 +14,18 @@ let plain = SS.of_list [ "lda"; "ldx"; "ldy"; "sta"; "stx"; "sty"; "adc"; "sbc";
                          "tax"; "tay"; "txa"; "tya"; "inx"; "iny"; "dex"; "dey"; "clc"; "sec";
                          "bit" ]
 
+(* Runtime primitives allowed inside an outlined routine: plain subroutines
+   (JSR/RTS, tail JMP to another subroutine; no return address inspected, no
+   inline data after the call, no stack tricks), checked in the asm sources.
+   They may raise: caml_RAISE resets the hardware stack, so the extra return
+   address of the outlined routine is simply discarded.  Calls whose result
+   depends on the return address (caml_gcm and its inline bytes, ...) are
+   not in the list. *)
 let call_ok =
   Str.regexp ("^\\(caml_\\(sp_sub\\|sp_add\\|alloc_n\\|alloc_h\\|bcamlopt_mul\\|"
               ^ "bcamlopt_div\\|bcamlopt_mod\\|nf_[A-Za-z0-9_]+\\|modify\\|initialize\\|"
-              ^ "load_newblk\\)\\|caml_ol[0-9]+\\|caml_tm[0-9]+\\)$")
+              ^ "load_newblk\\|create_bytes\\|make_vect\\|blit_string\\|blit_bytes\\|"
+              ^ "fresh_oo_id\\|nonstd_db_get16\\|nonstd_db_set16\\)\\|caml_ol[0-9]+\\|caml_tm[0-9]+\\)$")
 
 (* Calls to OCaml functions inside an outlined routine are allowed only if the
    callee can never install an exception handler.  caml_RAISE resets the
