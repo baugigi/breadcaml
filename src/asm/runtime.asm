@@ -1544,7 +1544,7 @@ caml_POPTRP
 }
 
 caml_RAISE
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         ;; Code of ocamlopt (asmcomp/6502): the trap frame is
         ;; [handler address (2)][previous TRAPSP (2)]; the exception is in ACCU
 caml_hw_stack_ptr = * + 1

@@ -301,7 +301,7 @@ let int_compare2 c a b =
    number): the 5 bytes of the BASIC format and the flag byte (0 finite, 1
    +infinity, $FF -infinity, $80 nan), as in the boxed floats. The operations
    call the runtime primitives (stdlib_floats.asm) through the routines
-   caml_nf_* of native.asm, which do not allocate in the program's heap
+   caml_nf_* of bcamlopt.asm, which do not allocate in the program's heap
    beyond a temporary block (GC and BASIC ROM switching are handled there). *)
 
 (* BASIC representation of an IEEE double (given by its bits) *)
@@ -535,9 +535,9 @@ let emit_intop op res a b =
       ins "lda #1"; ins "bne %s" l2;
       place l1; ins "lda #0"; place l2;
       sta res 0; ins "lda #0"; sta res 1
-  | Imul -> emit_arith_call "caml_native_mul" res a b
-  | Idiv -> emit_arith_call "caml_native_div" res a b
-  | Imod -> emit_arith_call "caml_native_mod" res a b
+  | Imul -> emit_arith_call "caml_bcamlopt_mul" res a b
+  | Idiv -> emit_arith_call "caml_bcamlopt_div" res a b
+  | Imod -> emit_arith_call "caml_bcamlopt_mod" res a b
   | Imulh -> unsupported "high part of a product"
   | Ilsl | Ilsr | Iasr -> shift_var op res a b
   | Icheckbound -> assert false   (* no result: see check_bound *)
@@ -839,8 +839,8 @@ let frame_alloc n =
 
 let emit_marker () =
   if !marker_frame then begin
-    ins "ldy #0"; ins "lda #%d" !marker_bytes; ins "sta (SP),y";
-    ins "iny"; ins "lda #0"; ins "sta (SP),y"
+    ins "ldy #0"; ins "lda #%d" (!marker_bytes land 255); ins "sta (SP),y";
+    ins "iny"; ins "lda #%d" (!marker_bytes lsr 8); ins "sta (SP),y"
   end
 
 let emit_instr i =

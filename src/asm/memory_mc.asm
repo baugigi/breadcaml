@@ -125,7 +125,7 @@ caml_memory
 .PREV   !byte 0
 .AREAHI !word 0
 .BCNT   !byte 0
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
 .SPMINH !byte 0                 ;lowest page reached by SP since the last GC
 .SEGI   !byte 0                 ;index in caml_data_segments
 .GEND   !word 0                 ;end of the data segment being scanned
@@ -196,7 +196,7 @@ caml_heap_init
         INC TMP + 1
         BNE @next_caml_heap_init        ;BNE = JMP
 @done_caml_heap_init
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # <caml_stack_end           ;the whole stack starts as integers
         STA .AREAHI
         LDA # >caml_stack_end
@@ -205,7 +205,7 @@ caml_heap_init
         LDA # >caml_stack_start
         STA .FP + 1
         LDY # <caml_stack_start
-        JSR caml_native_fillstack
+        JSR caml_bcamlopt_fillstack
 }
         LDA # <.DS
         STA HEAP
@@ -447,12 +447,12 @@ caml_alloc
         STA .AREAHI
         LDA # >caml_stack_end
         STA .AREAHI + 1
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # $80                       ;only the stack has markers
         STA .rawf
 }
         JSR .rootarea
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # 0
         STA .rawf
 }
@@ -467,7 +467,7 @@ caml_alloc
         STA .AREAHI + 1
         JSR .rootarea
         ;; global data: blocks [caml_glob_data, caml_glob_end)
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # 0
         STA .SEGI
 @seg_mark_all
@@ -527,7 +527,7 @@ caml_alloc
 @gdone_mark_all
         RTS
 
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         ;; Next data segment of the compiled code: RP := begin, GEND := end;
         ;; C = 1 at the end of the table (caml_data_segments: pairs of
         ;; addresses, closed by a 0).
@@ -553,7 +553,7 @@ caml_alloc
         RTS
 }
 
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         ;; Bit 7 of .rawf: the area that is scanned is the stack (the only one
         ;; that has markers; the global table and data are scanned as always).
 .rawf   !byte 0
@@ -592,7 +592,7 @@ caml_alloc
         LDA .RP + 1
         SBC .AREAHI + 1
         BCS @end_rootarea
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         BIT .rawf
         BPL ++
         JSR .rawskip
@@ -1151,12 +1151,12 @@ caml_alloc
         STA .AREAHI
         LDA # >caml_stack_end
         STA .AREAHI + 1
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # $80
         STA .rawf
 }
         JSR .updarea
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # 0
         STA .rawf
 }
@@ -1171,7 +1171,7 @@ caml_alloc
         STA .AREAHI + 1
         JSR .updarea
         ;; global data
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDA # 0
         STA .SEGI
 @seg_update_all
@@ -1238,7 +1238,7 @@ caml_alloc
         LDA .RP + 1
         SBC .AREAHI + 1
         BCS @end_updarea
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         BIT .rawf
         BPL ++
         JSR .rawskip
@@ -1586,7 +1586,7 @@ caml_alloc
         STA HEAP + 1
         RTS
 
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
 ;; -----------------------------------------------------------------------------
 ;;      NATIVE CODE (6502 backend of ocamlopt): ALLOCATION AND COLLECTION
 ;; -----------------------------------------------------------------------------
@@ -1606,7 +1606,7 @@ caml_alloc
 ;;    float. The scan (.rawskip) jumps over them.
 ;; Nothing is assumed about the dead part of the stack: the GC also scans the slots
 ;; of a frame that the function has not written yet, so the prologue fills the
-;; frame with $01 (caml_sp_subz, caml_enter in native.asm) when it has slots that
+;; frame with $01 (caml_sp_subz, caml_enter in bcamlopt.asm) when it has slots that
 ;; the GC scans (Val slots, or raw slots without a marker). The GC itself also
 ;; fills the dead part of the stack with $01 at the end of every collection.
 
@@ -1682,26 +1682,26 @@ caml_alloc_h
         ;; (every word is an odd number, i.e. an OCaml integer, for the GC).
         ;; The compiled code calls caml_spmin each time SP enters a lower page,
         ;; so everything below the page .SPMINH is still $01.
-caml_native_fillstack
+caml_bcamlopt_fillstack
         LDA # 0
         STA .FP
         LDA # 1
-@pages_caml_native_fillstack
+@pages_caml_bcamlopt_fillstack
         LDX .FP + 1
         CPX .AREAHI + 1
-        BEQ @tail_caml_native_fillstack ;last page: up to AREAHI
+        BEQ @tail_caml_bcamlopt_fillstack ;last page: up to AREAHI
 -       STA (.FP),Y
         INY
         BNE -
         INC .FP + 1
-        BNE @pages_caml_native_fillstack ;(always)
-@tail_caml_native_fillstack
+        BNE @pages_caml_bcamlopt_fillstack ;(always)
+@tail_caml_bcamlopt_fillstack
         CPY .AREAHI
-        BEQ @done_caml_native_fillstack
+        BEQ @done_caml_bcamlopt_fillstack
         STA (.FP),Y
         INY
-        BNE @tail_caml_native_fillstack
-@done_caml_native_fillstack
+        BNE @tail_caml_bcamlopt_fillstack
+@done_caml_bcamlopt_fillstack
         RTS
 
         ;; Called by the compiled code each time that SP passes to a lower page
@@ -1717,10 +1717,10 @@ caml_spmin
 @ret_caml_spmin
         RTS
 @ovf_caml_spmin
-        JMP caml_native_stack_overflow
+        JMP caml_bcamlopt_stack_overflow
 
         ;; Collect; params: X = words wanted (header included). Return when at
-        ;; least that room is available, else go to caml_native_oom (it raises
+        ;; least that room is available, else go to caml_bcamlopt_oom (it raises
         ;; Out_of_memory). Clobbers everything; the compiled code has saved the
         ;; live registers in the stack.
 caml_gc
@@ -1742,7 +1742,7 @@ caml_gc
         CMP # >caml_stack_start
         BNE +
         LDY # <caml_stack_start
-+       JSR caml_native_fillstack
++       JSR caml_bcamlopt_fillstack
         LDA SP + 1
         STA .SPMINH                     ;from now on, the dead area is all $01
         ;; is there room for ASZ words?
@@ -1758,7 +1758,7 @@ caml_gc
         STA HEAP + 1
         RTS
 @oom_caml_gc
-        JMP caml_native_oom
+        JMP caml_bcamlopt_oom
 
 }
         ;; Copy BLK to ACCU.

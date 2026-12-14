@@ -21,9 +21,9 @@
 ;; division are OCaml integers without the tag (15 bits, sign-extended), so
 ;; the quotient never overflows. Divisor <> 0 (the compiled code checks it).
 
-!ifndef caml_native !eof
+!ifndef caml_BCAMLOPT !eof
 
-!zone caml_NATIVE {
+!zone caml_BCAMLOPT_ASM {
 
 .ACC2   = $BE
 .REM    = TMP                   ;remainder (2 by.), also the product
@@ -52,7 +52,7 @@ caml_initialize
 
 !ifdef caml_OPT__mul {
         ;; ACCU := ACCU * ACC2 (low 16 bits: the same for signed and unsigned)
-caml_native_mul
+caml_bcamlopt_mul
         LDA # 0
         STA TMP
         STA TMP + 1
@@ -80,7 +80,7 @@ caml_native_mul
 
 !ifdef caml_OPT__div {
         ;; ACCU := ACCU / ACC2, truncated towards zero
-caml_native_div
+caml_bcamlopt_div
         JSR .sdiv
         BIT .SGN
         BPL +                           ;bit 7: quotient negative
@@ -88,7 +88,7 @@ caml_native_div
 +       RTS
 
         ;; ACCU := ACCU mod ACC2, with the sign of the dividend
-caml_native_mod
+caml_bcamlopt_mod
         JSR .sdiv
         LDA .REM                        ;ACCU := remainder
         STA ACCU
@@ -313,9 +313,9 @@ caml_nf_cmp
 }
 
         ;; Out of memory, or no room in the stack (see memory_mc.asm)
-caml_native_oom
+caml_bcamlopt_oom
         +caml_raise Out_of_memory
-caml_native_stack_overflow
+caml_bcamlopt_stack_overflow
         +caml_raise Stack_overflow
 
         ;; Stack pointer adjustment by A bytes (1..255), clobbers A only
@@ -591,4 +591,4 @@ caml_ml_array_bound_error
         +caml_raise Invalid_argument, "index out of bounds"
 }
 
-} ;!zone caml_NATIVE
+} ;!zone caml_BCAMLOPT_ASM

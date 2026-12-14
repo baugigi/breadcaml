@@ -79,9 +79,9 @@ caml_loader
 ;; and the FLPT area, must be saved and restored upon exit.
         .zpbase = $2B		;start
         .zpend  = $4E		;end + 1
-  !ifdef caml_native {
+  !ifdef caml_BCAMLOPT {
         ;; More ZP used by the code of ocamlopt (registers $03-$20, see
-        ;; asmcomp/6502/arch.ml) and by native.asm ($BE-$BF)
+        ;; asmcomp/6502/arch.ml) and by bcamlopt.asm ($BE-$BF)
         .zpbase2 = $02
         .zpend2  = $2B
         .zpacc2  = $BE
@@ -227,7 +227,7 @@ caml_loader
 
         ;; Statically allocate the standard exceptions and initialize the
         ;; caml_std_exn[] pointer array
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         ;; the exceptions are defined by the startup file of ocamlopt
         caml_exn_no = 12
         caml_std_exn = [caml_exn_Out_of_memory,caml_exn_Sys_error,caml_exn_Failure,caml_exn_Invalid_argument,caml_exn_End_of_file,caml_exn_Division_by_zero,caml_exn_Not_found,caml_exn_Match_failure,caml_exn_Stack_overflow,caml_exn_Sys_blocked_io,caml_exn_Assert_failure,caml_exn_Undefined_recursive_module]
@@ -290,7 +290,7 @@ caml_init
         STA .zpsave - 1,X
         DEX
         BNE -
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDX # .zpend2 - .zpbase2        ;  the registers of the compiled
 -       LDA .zpbase2 - 1,X              ;  code,
         STA .zpsave2 - 1,X
@@ -354,7 +354,7 @@ caml_init
         STA ENV + 1
 
 !ifndef caml_BCAMLC {
-  !ifdef caml_native {
+  !ifdef caml_BCAMLOPT {
         JSR caml_program                ;START COMPILED PROGRAM (ocamlopt)
         JMP caml_end
   } else {
@@ -400,7 +400,7 @@ caml_end
         STA .zpbase - 1,X
         DEX
         BNE -
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         LDX # .zpend2 - .zpbase2
 -       LDA .zpsave2 - 1,X
         STA .zpbase2 - 1,X
@@ -462,7 +462,7 @@ caml_end
         LDX C64_SXREG                   ; A (low byte) and X (high byte); BASIC
         RTS                             ; stores them in PEEK(780), PEEK(781).
 .zpsave !fill .zpend - .zpbase
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
 .zpsave2 !fill .zpend2 - .zpbase2
 .zpsave2acc !word 0
 }
@@ -730,7 +730,7 @@ caml_uncaught_exn
         JSR @get_tag_size
         BNE @norm                       ;    && tag(Field(ACCU,1)) = 0
         JSR @get_ACCU_field0            ;    && is_special_exn(Field(ACCU,0))
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
         CMP # 1 + >caml_exn_Undefined_recursive_module
 } else {
         CMP # 1 + >caml_std_exn[caml_exn_no - 1]

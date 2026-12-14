@@ -125,7 +125,7 @@ caml_OOID
 ;; Float registers of the code of ocamlopt: 4 cells of 6 bytes (BASIC format
 ;; and flag byte), and 2 scratch cells (operands in the stack). Low in memory
 ;; so that the BASIC ROM can read them (FCOMP).
-!ifdef caml_native {
+!ifdef caml_BCAMLOPT {
 caml_nfr
         !fill 36, 0
 }

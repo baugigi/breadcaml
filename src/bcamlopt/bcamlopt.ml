@@ -322,7 +322,7 @@ let () =
               (read_file (Filename.concat ad fn))) (Sys.readdir ad)) asm_dirs;
   let used = ref SS.empty in
   List.iter (fun nm -> if Hashtbl.mem guards nm then used := SS.add nm !used) (called_names texts);
-  (* floating point: routines of native.asm and the primitives they call *)
+  (* floating point: routines of bcamlopt.asm and the primitives they call *)
   let nf_used = ref SS.empty in
   List.iter (fun t ->
       iter_words (fun w _ ->
@@ -342,7 +342,7 @@ let () =
   let w s = Buffer.add_string out s; Buffer.add_char out '\n' in
   let wf fmt = Printf.ksprintf w fmt in
   wf "!to \"%s\", cbm" !o_out;
-  w "caml_native = 1";
+  w "caml_BCAMLOPT = 1";
   if !o_kernal_off then (w "caml_kernal_off = 1"; w "caml_basic_rom_overlap = 1");
   if !o_showmem then w "caml_SHOWMEM = 1";
   if !o_no_exn_msg then w "caml_no_exn_msg = 1";
@@ -356,13 +356,13 @@ let () =
   wf "!source \"%s/c64defs.asm\"" !o_libdir;
   SS.iter (fun n -> wf "caml_PRIM__%s = 1" n) !used;
   SS.iter (fun k -> wf "caml_NF__%s = 1" k) !nf_used;
-  (* float helpers and error routines of native.asm, only if referenced *)
+  (* float helpers and error routines of bcamlopt.asm, only if referenced *)
   if List.exists (fun t -> let r = ref false in iter_words (fun x _ -> if starts_with "caml_nf_" x && String.length x > 8 then r := true) t; !r) texts
   then w "caml_NF_ANY = 1";
   List.iter (fun n -> if has_word texts n then wf "caml_REF__%s = 1" n) [ "caml_nf_unimpl"; "caml_ml_array_bound_error" ];
-  (* integer multiplication / division routines of native.asm, only if called *)
-  if has_word texts "caml_native_mul" then w "caml_OPT__mul = 1";
-  if has_word texts "caml_native_div" || has_word texts "caml_native_mod" then w "caml_OPT__div = 1";
+  (* integer multiplication / division routines of bcamlopt.asm, only if called *)
+  if has_word texts "caml_bcamlopt_mul" then w "caml_OPT__mul = 1";
+  if has_word texts "caml_bcamlopt_div" || has_word texts "caml_bcamlopt_mod" then w "caml_OPT__div = 1";
   (* dependency file and library (generated here, as the Makefile does) *)
   let lsd d = Array.to_list (Sys.readdir d) in
   let srcs = List.sort compare
@@ -402,7 +402,7 @@ let () =
   w "caml_program_end";
   List.iter (fun inc ->
       let p = if Filename.is_relative inc && inc <> lib then Filename.concat !o_libdir inc else inc in
-      if Sys.file_exists p then wf "!source \"%s\"" p) [ "runtime.asm"; "memory_mc.asm"; "native.asm"; lib ];
+      if Sys.file_exists p then wf "!source \"%s\"" p) [ "runtime.asm"; "memory_mc.asm"; "bcamlopt.asm"; lib ];
   if !user_asm <> [] then begin
     w ";; ---- primitives of the user";
     List.iter (fun p -> wf "!source \"%s\"" p) !user_asm

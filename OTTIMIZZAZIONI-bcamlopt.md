@@ -193,7 +193,7 @@ grezzo restano nel vecchio formato (il marker non conviene).
   frame vivo che la funzione non ha ancora scritto, e un frame nuovo sovrappone dati morti di
   chiamate precedenti (residui di marker, puntatori interni a blocchi, contatori). Perciò il
   prologo di ogni frame che ha slot `Val` (o un solo slot grezzo nel vecchio formato) lo
-  **riempie di `$01`** alla creazione (`caml_sp_subz` / `caml_fillz` in `native.asm`; per
+  **riempie di `$01`** alla creazione (`caml_sp_subz` / `caml_fillz` in `bcamlopt.asm`; per
   frame di 1..255 byte sono `lda #N / jsr caml_sp_subz`); gli slot non scritti sono così
   interi dispari. Epiloghi e `caml_RAISE` non puliscono più nulla. Il GC continua a riempire di
   `$01` la parte morta dello stack alla fine di ogni raccolta (non è richiesto dalla

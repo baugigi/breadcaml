@@ -15,8 +15,8 @@ let plain = SS.of_list [ "lda"; "ldx"; "ldy"; "sta"; "stx"; "sty"; "adc"; "sbc";
                          "bit" ]
 
 let call_ok =
-  Str.regexp ("^\\(caml_\\(sp_sub\\|sp_add\\|alloc_n\\|alloc_h\\|native_mul\\|"
-              ^ "native_div\\|native_mod\\|nf_[A-Za-z0-9_]+\\|modify\\|initialize\\|"
+  Str.regexp ("^\\(caml_\\(sp_sub\\|sp_add\\|alloc_n\\|alloc_h\\|bcamlopt_mul\\|"
+              ^ "bcamlopt_div\\|bcamlopt_mod\\|nf_[A-Za-z0-9_]+\\|modify\\|initialize\\|"
               ^ "load_newblk\\)\\|caml_ol[0-9]+\\|caml_tm[0-9]+\\)$")
 
 (* Calls to OCaml functions inside an outlined routine are allowed only if the
