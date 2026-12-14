@@ -51,6 +51,13 @@ let c_idx0 = 184
 let max_cols = 16
 let max_idx = 10
 
+(* [build_list n f] = [f 0; ...; f (n-1)], evaluated in this order, like
+   List.init.  Here and not List.init because nothing else of the library
+   uses List.init: its three functions (about 205 bytes) are not linked and
+   this one costs about 45 (-100 bytes on the whole program) *)
+let rec build_from i n f = if i >= n then [] else let x = f i in x :: build_from (i + 1) n f
+let build_list n f = build_from 0 n f
+
 let tsize = function Int -> 2 | Char n -> n
 let slot_size t = t.rowlen + 1
 let slots t = (256 - hh) / slot_size t
@@ -153,11 +160,11 @@ let load_desc pg desc =
       (n, ty)) in
   let (offs, rowlen) = layout cl in
   let ni = Char.code (Bytes.get b 16) in
-  let idx = List.init ni (fun i ->
+  let idx = build_list ni (fun i ->
       let o = c_idx0 + 7 * i in
       let hdr = get16 b o in
       let k = Char.code (Bytes.get b (o + 3)) in
-      { cols = List.init k (fun j -> Char.code (Bytes.get b (o + 4 + j)));
+      { cols = build_list k (fun j -> Char.code (Bytes.get b (o + 4 + j)));
         uniq = Bytes.get b (o + 2) = '\001';
         bt = Btree.open_ pg ~header:hdr; hdr }) in
   { pg; desc; tname = unpad (Bytes.sub_string b 1 8); cl; offs; rowlen;
@@ -181,7 +188,7 @@ let cat_page pg =
 let cat_list pg =
   let b = Pager.read pg ~page:(cat_page pg) in
   let n = Char.code (Bytes.get b 1) in
-  List.init n (fun i ->
+  build_list n (fun i ->
       (unpad (Bytes.sub_string b (2 + 10 * i) 8), get16 b (2 + 10 * i + 8)))
 
 let cat_write pg l =
@@ -207,7 +214,9 @@ let create pg ~name ~columns:cols =
   if List.length l >= cat_max then raise (Error "too many tables");
   let cl = Array.of_list cols in
   if Array.length cl = 0 || Array.length cl > max_cols then raise (Error "1..16 columns");
-  Array.iter (fun (n, ty) ->
+  (* Array.iteri (index ignored) and not Array.iter: it is the only use of
+     Array.iter (154 bytes), while Array.iteri is linked anyway *)
+  Array.iteri (fun _ (n, ty) ->
       ignore (pad_name n);
       match ty with
       | Char k when k < 1 || k > 60 -> raise (Error "char length 1..60")

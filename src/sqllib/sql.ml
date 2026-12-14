@@ -148,15 +148,20 @@ let col_of_src s = function
    longest prefix of them *)
 let plan s bound where =
   let cs = match where with Some w -> conjuncts w | None -> [] in
-  let eqs = List.filter_map (function
+  (* List.concat_map with lists of 0 or 1 element instead of List.filter_map,
+     List.find with an exception instead of List.find_opt, List.partition as
+     two concat_map, List.for_all on pairs instead of List.for_all2: same
+     results and same order, but these functions have no other use in the
+     library, while List.concat_map is used anyway; about -190 bytes *)
+  let eqs = List.concat_map (fun x -> match x with
       | Cmp (Eq, a, b) ->
         (match col_of_src s a with
-         | Some c when refers_only_to s bound b -> Some (c, b)
+         | Some c when refers_only_to s bound b -> [(c, b)]
          | _ ->
            (match col_of_src s b with
-            | Some c when refers_only_to s bound a -> Some (c, a)
-            | _ -> None))
-      | _ -> None) cs in
+            | Some c when refers_only_to s bound a -> [(c, a)]
+            | _ -> []))
+      | _ -> []) cs in
   let idx_cols = List.map fst (Table.indexes s.tb) in
   let best = ref None and bestn = ref 0 in
   List.iter (fun ic ->
@@ -187,21 +192,22 @@ let iter_rows s bound where order_col (f : unit -> bool) =
   | Some ic ->
     let k = bestn in
     let cols = List.filteri (fun i _ -> i < k) ic in
-    let vals = List.map (fun c ->
+    let cvs = List.map (fun c ->
         let (_, e) = List.find (fun (e, _) -> e = c) eqs in
-        ev bound e) cols in
+        (c, ev bound e)) cols in
+    let vals = List.map snd cvs in
     (* lookup works on the exact columns of an index: use range + prefix test *)
     let ok_prefix row =
-      List.for_all2 (fun c v ->
+      List.for_all (fun (c, v) ->
           let i = ref 0 in
           List.iteri (fun j (n, _) -> if n = c then i := j) (Table.columns s.tb);
-          compare_v row.(!i) v = 0) cols vals in
+          compare_v row.(!i) v = 0) cvs in
     Table.range s.tb ~columns:ic ~values:vals ~f:(fun rid row ->
         if ok_prefix row then wrap f rid row else false)
   | None ->
     (* order by an indexed column: walk the index *)
     let ordered = match order_col with
-      | Some oc -> List.find_opt (fun ic -> (List.hd ic) = oc) idx_cols
+      | Some oc -> (try Some (List.find (fun ic -> (List.hd ic) = oc) idx_cols) with Not_found -> None)
       | None -> None in
     (match ordered with
      | Some ic -> Table.range s.tb ~columns:ic ~values:[] ~f:(fun rid row -> wrap f rid row)
@@ -289,8 +295,9 @@ let do_select db sel (out : string list -> value array -> unit) =
         | [] -> None
         | x :: r -> Some (List.fold_left (fun acc c -> And (acc, c)) x r) in
       let split o =
-        let (mine, rest) = List.partition (fun c ->
-            List.for_all (fun x -> x == o) (srcs_c c)) cs in
+        let is_mine c = List.for_all (fun x -> x == o) (srcs_c c) in
+        let mine = List.concat_map (fun c -> if is_mine c then [c] else []) cs
+        and rest = List.concat_map (fun c -> if is_mine c then [] else [c]) cs in
         (conj mine, conj (jc :: rest)) in
       let cost o i =
         let (wo, wi) = split o in
