@@ -19,9 +19,12 @@
 type elt = int  (* it is {!Smallint.t}, that is defined as this one *)
 type t = bytes
 external to_char : elt -> char = "caml_nonstd_smallint_to_int" [@@noalloc]
+  [@@prim_in ("bcamlopt", "%identity")]
 external length : t -> int = "%bytes_length"
 external get : t -> int -> elt = "caml_nonstd_smallint_vec_get" [@@noalloc]
+  [@@prim_in ("bcamlopt", "%bytes_safe_get")]
 external set : t -> int -> elt -> unit = "caml_nonstd_smallint_vec_set"
+  [@@prim_in ("bcamlopt", "%bytes_safe_set")]
   [@@noalloc]
 external to_bytes : t -> bytes = "%identity"
 external of_bytes : bytes -> t = "%identity"

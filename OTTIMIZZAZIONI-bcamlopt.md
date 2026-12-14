@@ -311,3 +311,17 @@ Le due opzioni sono accettate anche dai compilatori bytecode e nativo proprio, c
 entrambi i GC (con `-stack-hi` lo heap di `stop_and_copy` finisce in `caml_heap_end`,
 cioè `$D000`, e non più in `caml_stack_start`). Provato con `t_bk03_stack_io` (24 e 31
 pagine di stack), `t13_gc_stress` e `t09a_exn`.
+
+## `Smallint` come int ordinario in `bcamlopt` (patch160)
+
+Con `[@@@if backend = "bcamlopt"]` (patch159) `smallint.ml` definisce gli smallint come
+interi 0..255 con operazioni `[@inline]`; le primitive hardware e `Vec.get/set` usano
+`[@@prim_in]`/`[@@val_in]`. Programma di prova (1 e 5 passi di 12 operazioni):
+7745/8761 B con le primitive, 6491/6993 B ora (−1254/−1768 B), stessi output (1481/1573);
+suite bcamlopt 92 OK.
+
+Primo tentativo: 7431/8313 B. I ~940 B in più erano dovuti al tipo astratto: con
+`Smallint.t` astratto `Array.make`/`a.(i)` usano il codice generico per array (controllo
+float, divisioni per la dimensione, allocazioni). `type elt [@@immediate]` in
+`camlinternalVec.mli` lo fa classificare come intero e li elimina. Vale per ogni tipo
+astratto usato in array: se è immediato, va dichiarato `[@@immediate]`.

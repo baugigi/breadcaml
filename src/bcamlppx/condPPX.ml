@@ -118,7 +118,57 @@ let signature items =
   else filter (fun i -> match i.psig_desc with Psig_attribute a -> Some a | _ -> None)
       (fun i -> i.psig_loc) items
 
+(* PER-DECLARATION ATTRIBUTES for the externals, to share a declaration between
+   the compilers when only the primitive (or being an external) changes:
+     external f : t = "caml_a" [@@prim_in ("bcamlopt", "caml_b")]
+   with the compiler "bcamlopt" the primitive is "caml_b" (a name such as
+   "%identity" is fine);
+     external f : t = "caml_a" [@@val_in "bcamlopt"]
+   with the compiler "bcamlopt", in an interface, the declaration is [val f : t]
+   (the implementation, which is selected with [@@@if], defines f as a function).
+   Both can appear many times, for different compilers. *)
+let string_of_payload (a : attribute) =
+  match a.attr_payload with
+  | PStr [ { pstr_desc = Pstr_eval ({ pexp_desc = Pexp_constant (Pconst_string (s, _, _)); _ }, _); _ } ] -> Some s
+  | _ -> None
+
+let pair_of_payload (a : attribute) =
+  match a.attr_payload with
+  | PStr [ { pstr_desc = Pstr_eval ({ pexp_desc = Pexp_tuple [
+      { pexp_desc = Pexp_constant (Pconst_string (b, _, _)); _ };
+      { pexp_desc = Pexp_constant (Pconst_string (n, _, _)); _ } ]; _ }, _); _ } ] -> Some (b, n)
+  | _ -> None
+
+let value_description ~in_sig (vd : value_description) =
+  if vd.pval_prim = [] then vd
+  else
+    List.fold_left (fun vd (a : attribute) ->
+        match a.attr_name.txt with
+        | "prim_in" ->
+          let vd = { vd with pval_attributes =
+                               List.filter (fun x -> x != a) vd.pval_attributes } in
+          (match pair_of_payload a with
+           | Some (b, n) -> if b = !backend then { vd with pval_prim = [ n ] } else vd
+           | None -> error a.attr_loc "[@@prim_in (\"backend\", \"primitive\")] expected")
+        | "val_in" ->
+          let vd = { vd with pval_attributes =
+                               List.filter (fun x -> x != a) vd.pval_attributes } in
+          if not in_sig then error a.attr_loc "[@@val_in] only in interfaces"
+          else (match string_of_payload a with
+              | Some b -> if b = !backend then { vd with pval_prim = [] } else vd
+              | None -> error a.attr_loc "[@@val_in \"backend\"] expected")
+        | _ -> vd) vd vd.pval_attributes
+
+let structure_item (si : structure_item) = match si.pstr_desc with
+  | Pstr_primitive vd -> { si with pstr_desc = Pstr_primitive (value_description ~in_sig:false vd) }
+  | _ -> si
+let signature_item (si : signature_item) = match si.psig_desc with
+  | Psig_value vd -> { si with psig_desc = Psig_value (value_description ~in_sig:true vd) }
+  | _ -> si
+
 let mapper =
   { default_mapper with
+    structure_item = (fun m s -> default_mapper.structure_item m (structure_item s));
+    signature_item = (fun m s -> default_mapper.signature_item m (signature_item s));
     structure = (fun m s -> default_mapper.structure m (structure s));
     signature = (fun m s -> default_mapper.signature m (signature s)) }

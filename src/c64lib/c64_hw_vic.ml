@@ -17,8 +17,8 @@
 
 external peek : int -> int = "caml_nonstd_hw_vic_peek"
 external poke : int -> int -> unit = "caml_nonstd_hw_vic_poke"
-external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8"
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8"
+external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8" "caml_nonstd_hw_vic_peek"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8" "caml_nonstd_hw_vic_poke"
 let mx8 = 0x10 and cr1 = 0x11 and raster = 0x12 and lpx = 0x13
 and lpy = 0x14 and me = 0x15 and cr2 = 0x16 and mye = 0x17
 and vmcb = 0x18 and irqst = 0x19 and irqen = 0x1A and mdp = 0x1B

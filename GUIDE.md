@@ -897,6 +897,20 @@ Do not rely on the order of blocks in memory after an allocation, even though
 mark-and-compact preserves it: the program may be built with the other
 collector. `TMP` is never touched by either of them.
 
+
+Two per-declaration attributes complete the section. `[@@prim_in ("bcamlopt", "%identity")]`
+on an `external` replaces its primitive when the backend matches. It is needed only for the
+`%` primitives (`%identity`, `%bytes_safe_get/set`, used by `Smallint` and `CamlinternalVec`),
+which OCaml recognises only as the first name; to rename an ordinary primitive for bcamlopt
+the two-name form of OCaml is enough: the first name is for the bytecode compilers, the second
+for bcamlopt (the `c64_hw_*` modules use it: `"caml_nonstd_hw_vic_poke8" "caml_nonstd_hw_vic_poke"`,
+so that the 8-bit `peek8`/`poke8` become the plain-int `peek`/`poke`).
+`[@@val_in "bcamlopt"]` in an interface turns the `external` into a `val`, so that the
+implementation can define it as an ordinary (inlinable) function. In bcamlopt a
+`Smallint.t` is thus an ordinary int in 0..255 and no `caml_nonstd_smallint_*` primitive
+is linked; the interface is unchanged. A difference: `Vec.get` out of bounds raises
+`Invalid_argument` in bcamlopt, while the bytecode primitive does not check.
+
 ### 8.1 The root set
 
 The collector updates the following locations (the *roots*):

@@ -16,9 +16,9 @@
 
 external peek : int -> int = "caml_nonstd_hw_sid_peek"
 external poke : int -> int -> unit = "caml_nonstd_hw_sid_poke"
-external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8"
+external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8" "caml_nonstd_hw_sid_peek"
 (** Like [peek], the result is a smallint. *)
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8" "caml_nonstd_hw_sid_poke"
 (** Like [poke], the value is a smallint. *)
 val voice : int -> int  (** [voice n]: offset of voice [n] (1..3); add
                             [fl], [fh], [pwl], [pwh], [cr], [ad], [sr]. *)

@@ -17,5 +17,5 @@
 
 external peek : int -> int = "caml_nonstd_hw_cia1_peek"
 external poke : int -> int -> unit = "caml_nonstd_hw_cia1_poke"
-external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia1_peek8"
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia1_poke8"
+external peek8 : int -> Smallint.t = "caml_nonstd_hw_cia1_peek8" "caml_nonstd_hw_cia1_peek"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_cia1_poke8" "caml_nonstd_hw_cia1_poke"

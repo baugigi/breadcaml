@@ -14,7 +14,7 @@
 
 (** This is the module {!Smallint.Vec}: use it with that name. *)
 
-type elt
+type elt [@@immediate]
 (** The type of the elements, that is {!Smallint.t} (which is defined as
     this one). *)
 
@@ -25,10 +25,12 @@ external length : t -> int = "%bytes_length"
 (** The number of elements. *)
 
 external get : t -> int -> elt = "caml_nonstd_smallint_vec_get" [@@noalloc]
+  [@@prim_in ("bcamlopt", "%bytes_safe_get")]
 (** [get v i] is the element of index [i] of [v].
     @raise Invalid_argument if [i] is not a valid index of [v]. *)
 
 external set : t -> int -> elt -> unit = "caml_nonstd_smallint_vec_set"
+  [@@prim_in ("bcamlopt", "%bytes_safe_set")]
   [@@noalloc]
 (** [set v i x] replaces the element of index [i] of [v] with [x].
     @raise Invalid_argument if [i] is not a valid index of [v]. *)

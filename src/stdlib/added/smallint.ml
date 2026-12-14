@@ -20,6 +20,78 @@
    in assembly that work on the high byte. *)
 
 type t = CamlinternalVec.elt
+[@@@if backend = "bcamlopt"]
+(* bcamlopt: a smallint is an ordinary int in 0..255 (the word [$01+2n] as any
+   int), so its operations are inline int operations and no primitive of
+   stdlib_smallint.asm is linked. The bytes of the hardware and of the vectors
+   are read and written as ints (see CamlinternalVec and the hw modules of C64),
+   which is why the interface of the other compilers is kept unchanged.
+   Semantics as in the primitives: arithmetic modulo 256; the count of a shift is
+   min 8 (it is 8 if negative); [div] and [rem] by zero raise Division_by_zero. *)
+external raw : t -> int = "%identity"
+external unraw : int -> t = "%identity"
+external of_char : char -> t = "%identity" [@@noalloc]
+external to_char : t -> char = "%identity" [@@noalloc]
+external to_int : t -> int = "%identity" [@@noalloc]
+let[@inline] of_int (x : int) : t = unraw (x land 255)
+let[@inline] to_signed_int (a : t) : int =
+  let x = raw a in if x >= 128 then x - 256 else x
+
+let zero  = of_int 0
+let one   = of_int 1
+let max_value = of_int 255
+
+module Vec = CamlinternalVec
+
+let[@inline] add (a : t) (b : t) : t = unraw ((raw a + raw b) land 255)
+let[@inline] sub (a : t) (b : t) : t = unraw ((raw a - raw b) land 255)
+let[@inline] mul (a : t) (b : t) : t = unraw ((raw a * raw b) land 255)
+let[@inline] div (a : t) (b : t) : t = unraw (raw a / raw b)
+let[@inline] rem (a : t) (b : t) : t = unraw (raw a mod raw b)
+let[@inline] neg (a : t) : t = unraw ((- (raw a)) land 255)
+let[@inline] succ (a : t) : t = unraw ((raw a + 1) land 255)
+let[@inline] pred (a : t) : t = unraw ((raw a - 1) land 255)
+let incr r = r := succ !r
+let decr r = r := pred !r
+let[@inline] logand (a : t) (b : t) : t = unraw (raw a land raw b)
+let[@inline] logor (a : t) (b : t) : t = unraw (raw a lor raw b)
+let[@inline] logxor (a : t) (b : t) : t = unraw (raw a lxor raw b)
+let[@inline] lognot (a : t) : t = unraw (raw a lxor 255)
+let[@inline] shift_left (a : t) n : t =
+  if n < 0 || n >= 8 then unraw 0 else unraw ((raw a lsl n) land 255)
+let[@inline] shift_right (a : t) n : t =
+  if n < 0 || n >= 8 then unraw 0 else unraw (raw a lsr n)
+let[@inline] shift_right_signed (a : t) n : t =
+  unraw ((to_signed_int a asr (if n < 0 || n > 8 then 8 else n)) land 255)
+let[@inline] msb (a : t) = raw a >= 128
+let[@inline] equal (a : t) (b : t) = raw a = raw b
+let[@inline] compare (a : t) (b : t) = Stdlib.compare (raw a) (raw b)
+let[@inline] compare_signed (a : t) (b : t) =
+  Stdlib.compare (to_signed_int a) (to_signed_int b)
+let[@inline] ( = ) (a : t) (b : t) = Stdlib.( = ) (raw a) (raw b)
+let[@inline] ( <> ) (a : t) (b : t) = Stdlib.( <> ) (raw a) (raw b)
+let[@inline] ( < ) (a : t) (b : t) = Stdlib.( < ) (raw a) (raw b)
+let[@inline] ( > ) (a : t) (b : t) = Stdlib.( > ) (raw a) (raw b)
+let[@inline] ( <= ) (a : t) (b : t) = Stdlib.( <= ) (raw a) (raw b)
+let[@inline] ( >= ) (a : t) (b : t) = Stdlib.( >= ) (raw a) (raw b)
+let min (a : t) (b : t) = if a <= b then a else b
+let max (a : t) (b : t) = if a >= b then a else b
+
+let[@inline] ( ~- ) a = neg a
+let[@inline] ( + ) a b = add a b
+let[@inline] ( - ) a b = sub a b
+let[@inline] ( * ) a b = mul a b
+let[@inline] ( / ) a b = div a b
+let[@inline] ( mod ) a b = rem a b
+let[@inline] ( land ) a b = logand a b
+let[@inline] ( lor ) a b = logor a b
+let[@inline] ( lxor ) a b = logxor a b
+let[@inline] lnot a = lognot a
+let[@inline] ( lsl ) a n = shift_left a n
+let[@inline] ( lsr ) a n = shift_right a n
+let[@inline] ( asr ) a n = shift_right_signed a n
+[@@@else]
+
 
 external of_int : int -> t = "caml_nonstd_smallint_of_int" [@@noalloc]
 external to_signed_int : t -> int = "caml_nonstd_smallint_to_signed" [@@noalloc]
@@ -84,3 +156,4 @@ external lnot : t -> t = "caml_nonstd_smallint_not" [@@noalloc]
 external ( lsl ) : t -> int -> t = "caml_nonstd_smallint_shl" [@@noalloc]
 external ( lsr ) : t -> int -> t = "caml_nonstd_smallint_shr" [@@noalloc]
 external ( asr ) : t -> int -> t = "caml_nonstd_smallint_asr" [@@noalloc]
+[@@@endif]

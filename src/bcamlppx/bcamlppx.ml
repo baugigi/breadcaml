@@ -55,6 +55,8 @@ let ppx ~nodb _argv =
     (* conditional compilation: before everything else *)
     structure = (fun m s -> default_mapper.structure m (CondPPX.structure s));
     signature = (fun m s -> default_mapper.signature m (CondPPX.signature s));
+    structure_item = (fun m s -> default_mapper.structure_item m (CondPPX.structure_item s));
+    signature_item = (fun m s -> default_mapper.signature_item m (CondPPX.signature_item s));
     expr = (fun mapper expr' ->
         m3.expr m3 (m2.expr m2 (m1.expr m1 (m0.expr m0 expr'))));
     pat  = (fun mapper pat'  -> m2.pat  m2 (m1.pat  m1 pat'));

@@ -16,9 +16,9 @@
 
 external peek : int -> int = "caml_nonstd_hw_vic_peek"
 external poke : int -> int -> unit = "caml_nonstd_hw_vic_poke"
-external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8"
+external peek8 : int -> Smallint.t = "caml_nonstd_hw_vic_peek8" "caml_nonstd_hw_vic_peek"
 (** Like [peek], the result is a smallint. *)
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_vic_poke8" "caml_nonstd_hw_vic_poke"
 (** Like [poke], the value is a smallint. *)
 val mx : int -> int   (** offset of the X position of sprite [n] (0..7) *)
 val my : int -> int   (** offset of the Y position of sprite [n] *)

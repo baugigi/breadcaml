@@ -17,8 +17,8 @@
 
 external peek : int -> int = "caml_nonstd_hw_sid_peek"
 external poke : int -> int -> unit = "caml_nonstd_hw_sid_poke"
-external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8"
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8"
+external peek8 : int -> Smallint.t = "caml_nonstd_hw_sid_peek8" "caml_nonstd_hw_sid_peek"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_sid_poke8" "caml_nonstd_hw_sid_poke"
 let fl = 0 and fh = 1 and pwl = 2 and pwh = 3 and cr = 4 and ad = 5
 and sr = 6
 let voice n = 7 * (n - 1)

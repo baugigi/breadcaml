@@ -25,22 +25,22 @@ external poke_at : int -> int -> int -> unit = "caml_nonstd_hw_poke_at"
 external unsafe_poke_at : int -> int -> int -> unit
   = "caml_nonstd_hw_unsafe_poke_at"
 
-external peek8_view : int -> Smallint.t = "caml_nonstd_hw_peek8"
-external peek8_ram : int -> Smallint.t = "caml_nonstd_hw_peek_ram8"
-external peek8_at_view : int -> int -> Smallint.t = "caml_nonstd_hw_peek_at8"
+external peek8_view : int -> Smallint.t = "caml_nonstd_hw_peek8" "caml_nonstd_hw_peek"
+external peek8_ram : int -> Smallint.t = "caml_nonstd_hw_peek_ram8" "caml_nonstd_hw_peek_ram"
+external peek8_at_view : int -> int -> Smallint.t = "caml_nonstd_hw_peek_at8" "caml_nonstd_hw_peek_at"
 external peek8_at_ram : int -> int -> Smallint.t
-  = "caml_nonstd_hw_peek_at_ram8"
-external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_poke8"
+  = "caml_nonstd_hw_peek_at_ram8" "caml_nonstd_hw_peek_at_ram"
+external poke8 : int -> Smallint.t -> unit = "caml_nonstd_hw_poke8" "caml_nonstd_hw_poke"
 external unsafe_poke8 : int -> Smallint.t -> unit
-  = "caml_nonstd_hw_unsafe_poke8"
+  = "caml_nonstd_hw_unsafe_poke8" "caml_nonstd_hw_unsafe_poke"
 external poke8_at : int -> int -> Smallint.t -> unit
-  = "caml_nonstd_hw_poke_at8"
+  = "caml_nonstd_hw_poke_at8" "caml_nonstd_hw_poke_at"
 external unsafe_poke8_at : int -> int -> Smallint.t -> unit
-  = "caml_nonstd_hw_unsafe_poke_at8"
+  = "caml_nonstd_hw_unsafe_poke_at8" "caml_nonstd_hw_unsafe_poke_at"
 external fill8_at : int -> int -> int -> Smallint.t -> unit
-  = "caml_nonstd_hw_fill_at8"
+  = "caml_nonstd_hw_fill_at8" "caml_nonstd_hw_fill_at"
 external unsafe_fill8_at : int -> int -> int -> Smallint.t -> unit
-  = "caml_nonstd_hw_unsafe_fill_at8"
+  = "caml_nonstd_hw_unsafe_fill_at8" "caml_nonstd_hw_unsafe_fill_at"
 
 external fill_at : int -> int -> int -> int -> unit
   = "caml_nonstd_hw_fill_at"
