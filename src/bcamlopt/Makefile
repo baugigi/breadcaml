@@ -29,6 +29,7 @@ config.ml: $(CONF)
 	{ echo '(* created by make: do not edit *)'; \
 	  echo 'let libdir  = "$(LIBDIR)"'; \
 	  echo 'let acme    = "$(ACME)"'; \
+	  echo 'let crossdir = "$(CROSS_DIR)"'; \
 	} > $@
 
 .PHONY: clean

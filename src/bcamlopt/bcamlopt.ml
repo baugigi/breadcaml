@@ -28,7 +28,14 @@ let exe_dir = Filename.dirname (absolute Sys.executable_name)
 (* ---- options ---- *)
 
 let o_out = ref "a.prg"
-let o_ocamlopt = ref (env_default "BCAMLNAT_OCAMLOPT" "ocamlopt")
+(* the 6502 ocamlopt: absolute path (installed directory, or build/cross in the
+   source tree before the installation), so that the user's PATH is not needed *)
+let default_ocamlopt =
+  let usable d = Sys.file_exists (Filename.concat d "ocamlrun") && Sys.file_exists (Filename.concat d "ocamlopt") in
+  let tree = Filename.concat (Filename.dirname exe_dir) "build/cross" in
+  let d = if usable Config.crossdir then Config.crossdir else if usable tree then tree else Config.crossdir in
+  Filename.quote (Filename.concat d "ocamlrun") ^ " " ^ Filename.quote (Filename.concat d "ocamlopt")
+let o_ocamlopt = ref (env_default "BCAMLNAT_OCAMLOPT" default_ocamlopt)
 let o_flags = ref (env_default "BCAMLNAT_FLAGS" "")
 let o_libdir = ref (env_default "BCAMLNAT_LIBDIR" Config.libdir)
 let o_acme = ref (env_default "ACME" Config.acme)
