@@ -19,6 +19,59 @@
 !zone caml_ARRAYS {
 
         
+        ;; Allocation of a block of 255 fields, called by the code of bcamlopt
+        ;; (Cmm_helpers.make_alloc_generic) when the block has more words than
+        ;; Config.max_young_wosize (254 in the 6502: the inline allocation,
+        ;; caml_alloc_h, takes the size with the header in a byte). It cannot be
+        ;; the caml_alloc routine of the runtime, that takes A = tag and
+        ;; X = size, because the compiled code passes the arguments of an
+        ;; external as ACCU = first, SP[0] = second (here raw, not tagged):
+        ;;   ACCU = number of fields, SP[0] = tag; returns the block in ACCU.
+        ;; The fields are initialized to $0101 (an integer for the GC), since
+        ;; the code that follows evaluates the values to store, and that may
+        ;; allocate and collect. More than 255 fields cannot be: the header
+        ;; has a byte for the size.
+!ifdef caml_PRIM__caml_alloc_big {
+caml_alloc_big
+        LDA ACCU + 1
+        BNE @toobig
+        LDX ACCU                        ;X = size
+        LDA (SP),Y                      ;A = tag (Y = 0)
+        PHA
+        LDA # 1                         ;ACCU and SP[0] are roots of the GC:
+        STA ACCU                        ; make them integers
+        LDA # 0
+        STA ACCU + 1
+        PLA
+        JSR caml_alloc                  ;BLK = block, X = size
+        LDA BLK
+        STA TMP + 2
+        LDA BLK + 1
+        STA TMP + 3
+        TXA
+        ASL                             ;C:A = 2 * size (bytes of the fields)
+        STA TMP
+        LDA # 0
+        ROL
+        STA TMP + 1                     ;TMP+1 = 1 if more than 255 bytes
+        LDY # 0
+        LDA # 1
+        LDX TMP + 1
+        BEQ @tail
+-       STA (TMP + 2),Y                 ;the first page
+        INY
+        BNE -
+        INC TMP + 3
+@tail   CPY TMP
+        BEQ @filled
+        STA (TMP + 2),Y
+        INY
+        BNE @tail
+@filled LDY # 0
+        JMP caml_load_newblk            ;ACCU = BLK
+@toobig +caml_raise Invalid_argument, "block too large"
+}
+
 !ifdef caml_PRIM__caml_make_vect {
 caml_make_vect
         ;; allocate and initialize an array
@@ -167,11 +220,14 @@ caml_sort_ofs = TMP + 3
         STA @FLD
         INY
         LDA (ACCU),Y
-        CMP # > caml_glob_data
+        CMP # > caml_atom0
         BCC @exit0                      ;exit if out_of_heap(Field0): only the
                                         ; high byte is compared; the blocks
-                                        ; (global data and heap) all lie at or
-                                        ; above caml_glob_data
+                                        ; (heap, global data of the bytecode and
+                                        ; static data of bcamlopt, e.g. the
+                                        ; constant floats) all lie at or above
+                                        ; caml_atom0, the loader area is below
+                                        ; (as in caml_obj_tag)
         STA @FLD + 1
         LDY # -2
         DEC @FLD + 1
