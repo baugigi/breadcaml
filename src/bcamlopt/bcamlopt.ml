@@ -379,6 +379,10 @@ let () =
   (match !heap_end with Some h -> wf "caml_heap_end = $%04x" h; wf "caml_prot_end = $%04x" h | None -> ());
   wf "!source \"%s/c64defs.asm\"" !o_libdir;
   SS.iter (fun n -> wf "caml_PRIM__%s = 1" n) !used;
+  (* [%irq "label"] (C64.Irq): the primitive caml_irq__label registers the routine
+     "label" of an assembly file of the program (see c64_irq.mli) *)
+  let irqs = List.sort_uniq compare (List.filter (fun n -> String.length n > 10 && String.sub n 0 10 = "caml_irq__") (called_names texts)) in
+  if irqs <> [] then w "!set caml_IRQ_ANY = 1";
   SS.iter (fun k -> wf "caml_NF__%s = 1" k) !nf_used;
   (* float helpers and error routines of bcamlopt.asm, only if referenced *)
   if List.exists (fun t -> let r = ref false in iter_words (fun x _ -> if starts_with "caml_nf_" x && String.length x > 8 then r := true) t; !r) texts
@@ -433,6 +437,9 @@ let () =
     w ";; ---- primitives of the user";
     List.iter (fun p -> wf "!source \"%s\"" p) !user_asm
   end;
+  List.iter (fun n ->
+      let l = String.sub n 10 (String.length n - 10) in
+      wf "%s\n\tLDX # <%s\n\tLDY # >%s\n\tJMP caml_irq_install" n l l) irqs;
   w "!align 1, 0";
   w "caml_exec_name";
   w "\t!byte String_tag, (++ - +) / 2";

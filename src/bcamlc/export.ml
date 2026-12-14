@@ -172,6 +172,11 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
     let dropped = Peephole.dropped_prims icode prim in
     let notable = Peephole.notable_prims icode prim dropped in
     Primitives.export_used_prims ch prim dropped notable;
+    (* [%irq "label"] (C64.Irq): the primitive caml_irq__label registers the routine
+       "label" of an assembly file of the program (see c64_irq.mli) *)
+    let irqs = List.filteri (fun p _ -> not dropped.(p)) (Array.to_list prim)
+               |> List.filter (fun n -> String.length n > 10 && String.sub n 0 10 = "caml_irq__") in
+    if irqs <> [] then output_string ch "!set caml_IRQ_ANY = 1\n";
     let globals = Globals.collect gdata in
     if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
     (* kernalout.asm (Kernal ROM banked out) follows the loader, as in bcamlopt *)
@@ -200,6 +205,10 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
       ~prim_map:(Array.get idx) ~extra_ptrs ch icode;
     fprintf ch "\n";
     Includes.source ch ~dir:"" externs;
+    List.iter (fun n ->
+        fprintf ch "%s\n\tLDX # <%s\n\tLDY # >%s\n\tJMP caml_irq_install\n"
+          n (String.sub n 10 (String.length n - 10)) (String.sub n 10 (String.length n - 10)))
+      irqs;
     Includes.source ch Config.post_code_includes;
     fprintf ch "!align $01, $00\n";
     Primitives.export_jumptable ch prim notable;

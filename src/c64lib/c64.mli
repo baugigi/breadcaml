@@ -67,6 +67,9 @@ module Sprite = C64_sprite
     [Hw.Sid.poke] on the same registers. *)
 module Sound = C64_sound
 
+(** Interrupt handlers written in assembly. *)
+module Irq = C64_irq
+
 (** {1 Microcontroller layer}
 
     Arduino-like services built on {!Hw.Userport}: GPIO, delays, pulses, SPI,

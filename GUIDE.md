@@ -88,6 +88,7 @@ with that number.
     * [10.3 Purity and `ocamlclean`](#103-purity-and-ocamlclean)
     * [10.4 Polymorphic comparison is expensive](#104-polymorphic-comparison-is-expensive)
     * [10.5 Primitives that do not return](#105-primitives-that-do-not-return)
+    * [10.6 Interrupt handlers in assembly (`C64.Irq`)](#106-interrupt-handlers-in-assembly-c64irq)
 * **[11. Symbol namespace](#11-symbol-namespace)**
     * [11.1 Zero-page registers of the abstract machine (ZAM2)](#111-zero-page-registers-of-the-abstract-machine-zam2)
     * [11.2 Other zero-page symbols](#112-other-zero-page-symbols)
@@ -438,8 +439,8 @@ data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
 
 **User primitives and libraries.** The `.asm` files given on the command line
 are included as they are, with the same symbols as for `bcamlc` (chapters 8-11);
-`-lib` and `-asmlib` link the `C64` and SQL libraries. User interrupt handlers
-are not yet supported.
+`-lib` and `-asmlib` link the `C64` and SQL libraries. Interrupt handlers
+written in assembly are registered with `C64.Irq` (section 10.6).
 
 ### 3.10 Writing code that compiles small: avoiding throw-away allocations
 
@@ -1513,6 +1514,58 @@ exit code in `C64_SAREG/C64_SXREG`, restore the CPU stack pointer
 (`LDX caml_hw_stack_ptr : TXS`) and `JMP caml_end`. Do the same for a primitive
 that must abandon the current computation; anything left on the hardware stack
 is discarded.
+
+### 10.6 Interrupt handlers in assembly (`C64.Irq`)
+
+An interrupt handler is an assembly routine of the program; OCaml only tells the
+runtime which routine serves which source. There is no way to call an OCaml
+function from an interrupt: the interpreter, the collector and the compiled
+code are not reentrant, and a handler that allocates or raises cannot be made
+safe. So the handler is a plain `JSR`/`RTS` routine, as fast as you write it, the
+same on `bcamlc`, `bcamlnat` and `bcamlopt`.
+
+```ocaml
+let () = [%irq "my_irq"] C64.Irq.Raster      (* handler: label my_irq *)
+```
+
+`[%irq "label"]` is an extension of the BreadCaml preprocessor (`bcamlppx`): it
+stands for a function `C64.Irq.source -> unit` that registers the routine `label`.
+The compiler adds a small routine, `caml_irq__label`, that gives the address of
+`label` to the runtime, and the assembler resolves it: `label` must be a global
+label of an `.asm` file on the command line (not in a `!zone`'s local namespace,
+so not starting with `.` or `@`). With `bcamlc`/`bcamlnat` the `[%irq "..."]` must
+be in a `.ml` file given on the command line (the compiler looks for them there to
+give the host linker a dummy definition). The name is limited to letters, digits
+and `_`.
+
+`C64.Irq.clear s` removes the routine from the source `s`. The sources are
+`Cia1_a` (timer A of the CIA 1, that is the system tick at 60/50 Hz), `Cia1_b`,
+`Raster`, `Sprite_bg`, `Sprite_sprite`, `Light_pen` (all IRQ) and `Cia2_a`, `Cia2_b`
+(NMI). One routine per source.
+
+The runtime chains a stub to the IRQ vector (`$0314`) and, if a CIA 2 source is
+used, to the NMI vector (`$0318`): it reads (and so acknowledges) the ICR of the CIA,
+acknowledges the bits of `$D019` that it serves, calls the routines of the sources
+that have fired, and goes on to the Kernal handler, so the keyboard scan and the
+clock keep working. The RESTORE key still goes to the Kernal. The vectors are put
+back when the program ends. The stub does **not** program the hardware: the timer,
+the ICR mask of the CIA (`C64.Hw.Cia1`, `C64.Hw.Cia2`), `$D01A` and the raster line
+of the VIC (`C64.Hw.Vic`) are set by the program. An interrupt that is enabled with
+no routine registered is not acknowledged and blocks the machine; the other way
+round, mask the interrupt before `clear`.
+
+The routine runs in interrupt context, with the I flag set, and may change A, X
+and Y. It must not use the heap or OCaml values, nor the memory of the runtime
+(see the zero page map of the compiler in use), and must be short: it delays the
+main program and the other interrupts. Data for the program go in an area of the
+routine's own, read by the program with a primitive of yours (chapter 8), that
+masks the interrupts (`SEI` ... `PLP`) during a multi-byte reading; a flag byte
+can serve as a semaphore. In a program that does not allocate memory in an
+interrupt there is nothing else to worry about: the GC never sees the routine.
+
+Cost: about 470 bytes (`bcamlopt`) or 680 bytes (`bcamlc`) for the stubs and the
+registration, a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
+not used.
 
 ## 11. Symbol namespace
 

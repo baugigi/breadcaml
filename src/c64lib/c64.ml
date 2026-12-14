@@ -22,6 +22,7 @@ module Screen = C64_screen
 module Gfx = C64_gfx
 module Sprite = C64_sprite
 module Sound = C64_sound
+module Irq = C64_irq
 module Mcu = C64_mcu
 module Disk = C64_disk
 module Sd2iec = C64_sd2iec
