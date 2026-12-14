@@ -288,6 +288,25 @@ let make_float_comparison cmp x y =
      | CFnge -> not (x >= y))
 
 let make_const_float n = make_const_ref (Uconst_float n)
+(*++ *)
+(* The 6502 floats (MFLP of the BASIC ROM) have a 32 bit mantissa and a range
+   of 2.93873588e-39 .. 1.70141183e+38. Folding with the IEEE doubles of the
+   host would give results that the program running on the C64 cannot have
+   (1e38 *. 10.0 is not infinity, 1.0 +. 1e-12 is not 1.0): the result of
+   every folded operation is brought to MFLP: rounded to 32 bits of mantissa,
+   overflow gives +-infinity and underflow 0 (as the run-time routines do).
+   nan and the infinities stay as they are. *)
+let mflp x =
+  if x <> x || x = infinity || x = neg_infinity || x = 0.0 then x
+  else begin
+    let m, e = frexp x in
+    let r = ldexp (Float.round (ldexp m 32)) (e - 32) in
+    let a = abs_float r in
+    if a > 1.70141183e+38 then (if r < 0.0 then neg_infinity else infinity)
+    else if a < 2.93873588e-39 then 0.0
+    else r
+  end
+(* ++*)
 let make_const_natint n = make_const_ref (Uconst_nativeint n)
 let make_const_int32 n = make_const_ref (Uconst_int32 n)
 let make_const_int64 n = make_const_ref (Uconst_int64 n)
@@ -354,10 +373,18 @@ let simplif_arith_prim_pure ~backend fpc p (args, approxs) dbg =
   | [Value_const(Uconst_ref(_, Some (Uconst_float n1)));
      Value_const(Uconst_ref(_, Some (Uconst_float n2)))] when fpc ->
       begin match p with
+(*--
       | Paddfloat -> make_const_float (n1 +. n2)
       | Psubfloat -> make_const_float (n1 -. n2)
       | Pmulfloat -> make_const_float (n1 *. n2)
       | Pdivfloat -> make_const_float (n1 /. n2)
+--*)
+(*++ *)
+      | Paddfloat -> make_const_float (mflp (n1 +. n2))
+      | Psubfloat -> make_const_float (mflp (n1 -. n2))
+      | Pmulfloat -> make_const_float (mflp (n1 *. n2))
+      | Pdivfloat -> make_const_float (mflp (n1 /. n2))
+(* ++*)
       | Pfloatcomp c  -> make_float_comparison c n1 n2
       | _ -> default
       end
