@@ -528,6 +528,10 @@ caml_alloc
         RTS
 
 !ifdef caml_BCAMLOPT {
+        ;; The segments are the module blocks of the units (bcamlopt, see
+        ;; Size.data_segments): each one is read as a sequence of blocks
+        ;; (header, fields), so it must begin at a header and end at a block
+        ;; boundary.
         ;; Next data segment of the compiled code: RP := begin, GEND := end;
         ;; C = 1 at the end of the table (caml_data_segments: pairs of
         ;; addresses, closed by a 0).

@@ -1581,8 +1581,11 @@ let fundecl f =
 
 (* Data *)
 
-(* The data of the unit is emitted together at the end, so that the GC can
-   walk it as a contiguous sequence of blocks (caml_data_segments) *)
+(* The data of the unit is emitted together at the end.  It is not always a
+   contiguous sequence of blocks (there are tables without a header, ";;T"),
+   so the GC does not scan it all: bcamlopt (Size.data_segments) reduces
+   caml_data_segments to the module block of each unit, the only static data
+   that points into the heap. *)
 let pending_data : Cmm.data_item list list ref = ref []
 
 let data_now items =

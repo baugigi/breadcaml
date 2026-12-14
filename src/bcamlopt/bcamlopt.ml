@@ -318,13 +318,13 @@ let () =
     dump "bit_stubs" !texts;
     if on "data" then texts := Size.data_dedup ~verbose !texts;
     dump "data_dedup" !texts;
-    if on "seg" then texts := Size.data_segments ~verbose !texts;
-    dump "data_segments" !texts;
     if on "gcr" then texts := Size.gc_retry ~verbose !texts;
     dump "gc_retry" !texts;
     if on "relax" then texts := Size.relax_branches ~verbose !texts;
     dump "relax_branches" !texts
   end;
+  (* GC root areas of the data: the module blocks (both -O size and time) *)
+  if not osize || on "seg" then (texts := Size.data_segments ~verbose !texts; dump "data_segments" !texts);
   if olax then (texts := Size.lax ~verbose !texts; dump "lax" !texts);
   let texts = !texts in
   (* primitives: every name called by the code that has a caml_PRIM__ guard *)

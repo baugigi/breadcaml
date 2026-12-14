@@ -862,58 +862,84 @@ let data_dedup ?(verbose = false) texts =
   end
 
 (* ---------------------------------------------------------------------------
-   caml_data_segments: only the segments that can hold GC roots
+   caml_data_segments: the module blocks, the only GC root areas of the data
    --------------------------------------------------------------------------- *)
 
-(* A unit whose data section is empty, or holds only immutable constants
-   (labels caml..__N, which never point into the heap), is not a root area:
-   its pair of addresses is removed from caml_data_segments.  The units that
-   have a module block or any other label stay. *)
+(* The GC scans every segment of caml_data_segments as a contiguous sequence of
+   blocks (header, fields).  The data section of a unit is not one: it can
+   hold tables without a header (";;T" items, e.g. the table of string
+   constants of a match), and reading it as blocks loses the alignment, so
+   that the bytes of a string are taken for fields (and the GC loops on a
+   "pointer" to a block of size 0).  Only the module block of each unit holds
+   pointers into the heap: all the rest is immutable static data (strings,
+   floats, static closures, constants), which never points into it.  So the
+   segment of a unit is reduced to its module block, from its header to its
+   last field, and the units that have none (no data, or the module block was
+   removed by the dead code elimination) and the startup file (predefined
+   exceptions, no pointer into the heap) are left out.  The header of the
+   module block is the word before the label of the unit symbol, and gives
+   its size (size << 8 | tag).  When it cannot be read, the whole data
+   section stays, as before. *)
 let data_segments ?(verbose = false) texts =
-  let droppable = Hashtbl.create 16 in
+  let re_pair = "__data_begin" in
+  (* the units that have a pair in a caml_data_segments table *)
+  let wanted = Hashtbl.create 16 in
   List.iter (fun t ->
-      let inside = ref None in
-      let info : (string, bool) Hashtbl.t = Hashtbl.create 4 in
-      List.iter (fun l ->
-          match caml_suffixed "__data_begin" l with
-          | Some nm -> inside := Some nm; Hashtbl.replace info nm true
-          | None ->
-            if caml_suffixed "__data_end" l <> None then inside := None
-            else match !inside with
-              | Some ins_ when not (starts_with "\t" l) && not (starts_with ";" l) && strip l <> "" ->
-                (* the label of a constant: <inside>__\d+ *)
-                let s = rstrip l in
-                let p = ins_ ^ "__" in
-                if not (starts_with p s && all_digits (String.sub s (String.length p) (String.length s - String.length p)))
-                then Hashtbl.replace info ins_ false
-              | _ -> ()) (split_lines t);
-      Hashtbl.iter (fun k v -> if v && k <> "caml_startup" then Hashtbl.replace droppable k ()) info) texts;
-  if Hashtbl.length droppable = 0 then texts
-  else begin
-    let n = ref 0 in
-    let out = List.map (fun t ->
-        let has_segments = List.exists (fun l -> rstrip l = "caml_data_segments") (split_lines t) in
-        if not has_segments then t
-        else begin
-          let l = Array.of_list (split_lines t) in
-          let len = Array.length l in
-          let res = ref [] in
-          let i = ref 0 in
-          while !i < len do
-            let skip =
-              if starts_with "\t!word " l.(!i) then
-                match caml_suffixed "__data_begin" (String.sub l.(!i) 7 (String.length l.(!i) - 7)) with
-                | Some nm when Hashtbl.mem droppable nm && !i + 1 < len
-                               && strip l.(!i + 1) = "!word " ^ nm ^ "__data_end" -> true
-                | _ -> false
-              else false in
-            if skip then (i := !i + 2; incr n) else (res := l.(!i) :: !res; incr i)
-          done;
-          join_lines (List.rev !res)
-        end) texts in
-    verbose_msg verbose "data segments dropped: %d\n" !n;
-    out
-  end
+      let l = split_lines t in
+      if List.exists (fun x -> rstrip x = "caml_data_segments") l then
+        List.iter (fun x ->
+            if starts_with "\t!word " x then
+              match caml_suffixed re_pair (String.sub x 7 (String.length x - 7)) with
+              | Some nm -> Hashtbl.replace wanted nm ()
+              | None -> ()) l) texts;
+  (* label of the unit symbol -> Some size in words of its module block (None:
+     the label exists but the header cannot be read) *)
+  let blocks : (string, int option) Hashtbl.t = Hashtbl.create 16 in
+  List.iter (fun t ->
+      let l = Array.of_list (split_lines t) in
+      Array.iteri (fun i x ->
+          let nm = rstrip x in
+          if Hashtbl.mem wanted nm && x <> "" && not (starts_with "\t" x) then begin
+            let sz =
+              if i >= 1 && starts_with "\t!word " l.(i - 1) then
+                match int_of_string_opt (strip (String.sub l.(i - 1) 7 (String.length l.(i - 1) - 7))) with
+                | Some h when h land 0xFFFF = h -> Some (h lsr 8)
+                | _ -> None
+              else None in
+            Hashtbl.replace blocks nm sz
+          end) l) texts;
+  let n_narrow = ref 0 and n_drop = ref 0 in
+  let out = List.map (fun t ->
+      let l = Array.of_list (split_lines t) in
+      if not (Array.exists (fun x -> rstrip x = "caml_data_segments") l) then t
+      else begin
+        let len = Array.length l in
+        let res = ref [] in
+        let i = ref 0 in
+        while !i < len do
+          let pair =
+            if starts_with "\t!word " l.(!i) && !i + 1 < len then
+              match caml_suffixed re_pair (String.sub l.(!i) 7 (String.length l.(!i) - 7)) with
+              | Some nm when strip l.(!i + 1) = "!word " ^ nm ^ "__data_end" -> Some nm
+              | _ -> None
+            else None in
+          (match pair with
+           | Some nm when nm = "caml_startup" || not (Hashtbl.mem blocks nm) ->
+             incr n_drop; i := !i + 2
+           | Some nm ->
+             (match Hashtbl.find blocks nm with
+              | Some sz ->
+                res := Printf.sprintf "\t!word %s + %d" nm (2 * sz)
+                       :: Printf.sprintf "\t!word %s - 2" nm :: !res;
+                incr n_narrow
+              | None -> res := l.(!i + 1) :: l.(!i) :: !res);
+             i := !i + 2
+           | None -> res := l.(!i) :: !res; incr i)
+        done;
+        join_lines (List.rev !res)
+      end) texts in
+  verbose_msg verbose "data segments: %d reduced to the module block, %d dropped\n" !n_narrow !n_drop;
+  out
 
 (* ---------------------------------------------------------------------------
    outlined routines: dead ones and the ones that are not worth a call
