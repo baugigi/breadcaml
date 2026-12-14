@@ -415,6 +415,11 @@ negligible for the Kernal wrappers, while the BASIC wrapper adds about 6.5% on
 float-intensive code. The RAM is not contiguous because of the I/O area at
 `$D000-$DFFF`: the heap ends at `$D000` (or at `-mem`).
 
+**`-kernal-off`** and **`-stack-hi`** are accepted by `bcamlc` and `bcamlnat` too,
+with both garbage collectors (`-gc stop_and_copy` too: its heap ends at `$D000`
+with `-stack-hi`). In them `-stack N` gives the pages of the stack (at most 31 with
+`-stack-hi`), and `-mem` must stay below `$D000`.
+
 **`-stack-hi`** (requires `-kernal-off`) puts the stack in `$E000-$FFF9`
 (`-stack-pages` pages from `$FFFA` down), leaving the heap everything below
 `$D000`. With `Sys.heap_start`, `Sys.heap_end`, `Sys.stack_start` and

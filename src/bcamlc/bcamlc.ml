@@ -59,7 +59,7 @@ let () = match Cmdline.parse () with
   | Compileonly { ocamlc_cmdline; verbose } ->
     ocamlc ocamlc_cmdline ~verbose
   | Fullprocess { ocamlc_cmdline; acme_cmdline; prgfile;
-                  top_of_mem; stack_pages; externs; verbose; keep_asm } ->
+                  top_of_mem; stack_pages; kernal_off; stack_hi; mem_given; externs; verbose; keep_asm } ->
     let asmfile  = Filename.temp_file ~temp_dir:"." prgfile ".asm~" in
     let bytefile = Filename.temp_file ~temp_dir:"." prgfile ".bc~" in
     let rm files = List.iter sys_remove files in
@@ -68,7 +68,7 @@ let () = match Cmdline.parse () with
     try 
       ocamlc ~bytefile ~verbose ocamlc_cmdline;
       Export.export
-        ~bytefile ~asmfile ~stack_pages ~top_of_mem ~prgfile ~externs;
+        ~bytefile ~asmfile ~stack_pages ~top_of_mem ~kernal_off ~stack_hi ~mem_given ~prgfile ~externs;
       if verbose then sys_command ~verbose ~command:("cat '" ^ asmfile ^ "'");
       acme ~asmfile ~verbose acme_cmdline;
       rm_all ()

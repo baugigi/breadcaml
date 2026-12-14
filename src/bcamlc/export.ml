@@ -117,16 +117,29 @@ let export_exec_name ch prgfile =
      +\t+caml_string \"%s\"\n\
      ++\n" (Buffer.contents esc)
 
-let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
+let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
+    ~kernal_off ~stack_hi ~mem_given =
   let stack_end = top_of_mem + (top_of_mem land 1) in
+  (* -stack-hi (as in bcamlopt): the stack lies in $E000-$FFF9, the heap
+     below the I/O area: it ends at $D000, or at the -mem limit if given *)
+  let heap_end = if stack_hi then Some (if mem_given then min stack_end 0xD000 else 0xD000)
+    else None in
+  let stack_end = if stack_hi then 0xFFFA else stack_end in
   let stack_start = 256 * ((stack_end lsr 8) - stack_pages) in
+  let stack_start = if stack_hi then stack_end - 256 * stack_pages else stack_start in
   try
     let ch = open_out_bin asmfile in
     fprintf ch
       "!to \"%s\", cbm\n\
        caml_stack_start = $%04x\n\
-       caml_stack_end = $%04x\n\n"
+       caml_stack_end = $%04x\n"
       prgfile stack_start stack_end;
+    if kernal_off then
+      output_string ch "caml_kernal_off = 1\ncaml_basic_rom_overlap = 1\n";
+    (match heap_end with
+     | Some h -> fprintf ch "caml_heap_end = $%04x\ncaml_prot_end = $%04x\n" h h
+     | None -> ());
+    output_string ch "\n";
     Optim.export ch;
     output_string ch "\n";
     Includes.source ch Config.header_includes;
@@ -161,7 +174,12 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages =
     Primitives.export_used_prims ch prim dropped notable;
     let globals = Globals.collect gdata in
     if !Globals.has_custom then output_string ch "!set caml_AUX__caml_i_custom = 1\n";
-    Includes.source ch Config.pre_code_includes;
+    (* kernalout.asm (Kernal ROM banked out) follows the loader, as in bcamlopt *)
+    let pre = if not kernal_off then Config.pre_code_includes
+      else List.concat_map (fun f ->
+          if f = "loader.asm" then [f; "kernalout.asm"] else [f])
+          Config.pre_code_includes in
+    Includes.source ch pre;
     if Array.exists (fun p -> p = "caml_nonstd_get_exec_name"
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;

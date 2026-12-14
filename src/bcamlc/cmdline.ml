@@ -17,6 +17,7 @@
    command -c [OCAMLC_OPTIONS] FILE...
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
+            [-kernal-off] [-stack-hi]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
    OPT for bcamlnat: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
@@ -36,6 +37,9 @@ and fullprocess_t =
     prgfile        : string;
     top_of_mem     : int;
     stack_pages    : int;
+    kernal_off     : bool;
+    stack_hi       : bool;
+    mem_given      : bool;
     externs        : string list;
     verbose        : bool;
     keep_asm       : bool }
@@ -52,6 +56,9 @@ let acme_opts    = ref []
 let o_arg        = ref ""
 let db_arg       = ref ""
 let mem_arg      = ref 0x9FFF
+let mem_given    = ref false  (* -mem explicitly given *)
+let kernal_off   = ref false
+let stack_hi     = ref false
 let stack_arg    = ref 4
 let gc_arg       = ref "mark_and_compact"
 let o_args       = ref []   (* -O arguments, last first *)
@@ -185,7 +192,7 @@ let speclist = Arg.(
       ^+ "with its extension replaced by '.prg'."); 
      ("-c", Set compile_only,
       " Compile only. Run ocamlc with OCAMLC_OPTS on the given FILEs.");
-     ("-mem", Int (set_once "-mem" mem_arg),
+     ("-mem", Int (fun v -> mem_given := true; set_once "-mem" mem_arg v),
       "<address>"
       ^ " Set the maximum available memory address for the executable;"
       ^+ "default: " ^ (Printf.sprintf "%#4x (%5d)." !mem_arg !mem_arg));
@@ -194,6 +201,12 @@ let speclist = Arg.(
       ^ Printf.sprintf
           " Define the stack size, in 256-byte pages; default: %d pages."
           !stack_arg);
+     ("-kernal-off", Set kernal_off,
+      " Run with the Kernal and BASIC ROMs banked out (RAM in $A000-$BFFF and"
+      ^+ "$E000-$FFFF); ROM routines are wrapped. As in bcamlopt.");
+     ("-stack-hi", Set stack_hi,
+      " Put the stack in $E000-$FFF9 (requires -kernal-off); the heap ends at"
+      ^+ "$D000, or at -mem. As in bcamlopt.");
      ("-gc", String (set_once "-gc" gc_arg),
       "<gc_algo>"
       ^ " Select the garbage collector algorithm: 'stop_and_copy' or"
@@ -252,6 +265,10 @@ let check_args () =
        match o_err with Some e -> e | None -> "");
       (List.mem !gc_arg ["mark_and_compact"; "stop_and_copy"],
        "the argument to the -gc option is invalid.");
+      (!stack_hi ==> !kernal_off,
+       "the -stack-hi option requires -kernal-off.");
+      (!stack_hi ==> (!stack_arg <= 0x1FFA / 0x100),
+       "the -stack option: at most 31 pages with -stack-hi.");
       (0x1000 <= !mem_arg && !mem_arg < 0xD000,
        "the argument to the -mem option is out of range.");
       (!compile_only ==> not !asm,
@@ -311,5 +328,6 @@ let parse () =
         ^ " " ^ String.concat " " !acme_opts in
       Fullprocess
         { ocamlc_cmdline; acme_cmdline; prgfile; externs; top_of_mem = !mem_arg;
-          stack_pages = !stack_arg; verbose = !verbose;
+          stack_pages = !stack_arg; kernal_off = !kernal_off;
+          stack_hi = !stack_hi; mem_given = !mem_given; verbose = !verbose;
           keep_asm = !keep_asm }

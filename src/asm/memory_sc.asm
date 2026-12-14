@@ -47,7 +47,9 @@ caml_memory
   .hs = caml_glob_data
 }
   .heap_start = .hs                     ;start of heap
-  .heap_end = caml_stack_start          ;end of heap + 1
+  .heap_end = caml_heap_end             ;end of heap + 1 (the loader sets it to
+                                        ; caml_stack_start unless the stack is
+                                        ; elsewhere: -stack-hi)
   .halfsz = ((.heap_end-.hs) div 4) * 2 ;heap halfsize; ensure it's even
 
 ;; VARIABLE DATA
