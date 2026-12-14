@@ -208,7 +208,8 @@ type backend_type =
 val backend_type : backend_type
 (** Backend type  currently executing the OCaml program.
 
-    {i {b BreadCaml Note} Return [Other "BreadCaml"]. }
+    {i {b BreadCaml Note} Return [Bcamlc], [Bcamlnat] or [Bcamlopt], according
+    to the compiler that built the program. }
 
     @since 4.04.0
  *)

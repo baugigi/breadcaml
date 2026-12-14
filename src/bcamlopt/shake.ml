@@ -89,7 +89,9 @@ let match_at re ngroups txt pos =
 
 (* ---- units and their nodes ---- *)
 
-let re_label = Str.regexp ("^\\(caml" ^ w ^ "*\\)[ \t\r\n]*$")
+(* also the alias "label = caml_atom0" that the back end emits for the empty
+   array literal [||] (the one atom of the runtime): a data node without body *)
+let re_label = Str.regexp ("^\\(caml" ^ w ^ "*\\)\\([ \t]*=[ \t]*caml_atom0\\)?[ \t\r\n]*$")
 let label_of_line l = if re_match re_label l then Some (Str.matched_group 1 l) else None
 
 (* kind: 'f' function, 'd' data, 'x' other text *)

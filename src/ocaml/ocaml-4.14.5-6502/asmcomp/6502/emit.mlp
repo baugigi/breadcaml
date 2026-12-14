@@ -1621,6 +1621,14 @@ let pending_raw : Cmm.data_item list list ref = ref []
 
 let data items =
   match items with
+  (* Empty array literal [||]: a static block of size 0 (header 0, then the
+     label).  The runtime has one atom, caml_atom0, which is what Array.make 0,
+     Array.sub, Array.append, ... return, and the programs compare empty arrays
+     with (==).  Instead of defining a second empty block, the label becomes an
+     alias of caml_atom0 (the GC cannot reach the block anyway: no field). *)
+  | [Cmm.Cint 0n; Cmm.Cdefine_symbol s]
+  | [Cmm.Cglobal_symbol _; Cmm.Cint 0n; Cmm.Cdefine_symbol s] ->
+      pr (";;T\n" ^ sym s ^ " = caml_atom0\n")
   | _ when items <> [] && List.for_all
         (function Cmm.Csymbol_address _ -> true | _ -> false) items ->
       ()   (* reference(s) to external symbols (primitive table) *)

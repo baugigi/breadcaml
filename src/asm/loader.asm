@@ -206,7 +206,15 @@ caml_loader
 ;; |252¦_3_|_'C'_¦_'='_|_'6'_¦_'4'_|__0__¦__1__| "C=64"  length=2*3-1-1=4
 
 !macro  caml_string .str {              ;Assemble the string .str with proper
-        !text .str, 0                   ; trailing byte(s)
+        ;; The underscore is PETSCII $A4 in the strings of the programs (the
+        ;; ppx and the OCaml literals), whereas "!convtab pet" leaves it as
+        ;; ASCII $5F: convert it here, or the messages of the exceptions raised
+        ;; by the runtime ("float_of_string", "Int32.of_string"...) would differ
+        ;; from the same literals of the program.
+        !for .i, 0, len(.str) - 1 {
+            !if .str[.i] = $5F { !byte $A4 } else { !text .str[.i] }
+        }
+        !byte 0                         ; trailing byte(s)
         !if len(.str) % 2 = 0 { !byte 1 }
 }
 
