@@ -166,8 +166,7 @@ val unsigned_to_int : int32 -> int option
     @since 4.08.0 *)
 
 external of_float : float -> int32
-  = "caml_int32_of_float" "caml_int32_of_float_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int32_of_float"
 (** Convert the given floating-point number to a 32-bit integer,
    discarding the fractional part (truncate towards 0).
    If the truncated floating-point number is outside the range
@@ -175,8 +174,7 @@ external of_float : float -> int32
    an unspecified, platform-dependent integer is returned. *)
 
 external to_float : int32 -> float
-  = "caml_int32_to_float" "caml_int32_to_float_unboxed"
-  [@@unboxed] [@@noalloc]
+  = "caml_int32_to_float"
 (** Convert the given 32-bit integer to a floating-point number.
    The conversion is exact (a BreadCaml float has a 32-bit mantissa), so
    [of_float (to_float n) = n] for every [n]. *)
