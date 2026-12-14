@@ -1568,6 +1568,12 @@ Cost: about 470 bytes (`bcamlopt`) or 680 bytes (`bcamlc`) for the stubs and the
 registration, a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
 not used.
 
+A complete example, with a raster routine timed to the cycle (split screen: bitmap
+on top, text below), is in `examples/irq/`: `splitscreen.asm` and `splitscreen.ml`.
+It shows how to wait for a raster line inside the routine, why the CIA 1 timer
+interrupt must be switched off in such a program, and how long the stub takes to
+call the routine (about 2 raster lines on VICE).
+
 ### 10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)
 
 The REC chip of the Commodore REU 1700/1750/1764 and of the compatible units

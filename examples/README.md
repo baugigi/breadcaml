@@ -10,6 +10,7 @@ say how to compile it.
 | `games/snake_bare` | Snake | the same game with its own screen routines written in assembly (`iOtools.asm`), to show how to link user primitives | `bcamlnat` |
 | `games/briscola.ml` | Briscola | cards in PETSCII, Monte Carlo and minimax for the computer player | `bcamlopt`, `bcamlnat` |
 | `games/spaceinv.ml` | Space Invaders | multicolor bitmap, hardware sprites, SID effects | `bcamlnat` |
+| `irq/splitscreen.ml`, `irq/splitscreen.asm` | Split screen | raster interrupt routine in assembly (`C64.Irq`): hires bitmap on top, text prompt below (adventure game style), switch timed to the cycle | all |
 | `math/derive.ml` | symbolic derivative | parser (recursive descent), simplifier, printer, evaluation with floats | all |
 | `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
 | `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |
