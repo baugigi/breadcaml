@@ -254,3 +254,54 @@ gli errori; i `try` sono pochi (35 in sqllib); i `compare` sono su tipi noti
 (specializzati); restano 111 accessi con controllo dei limiti in sqllib
 (`-unsafe` sulle sole librerie: -1,2%, ma toglie l'eccezione `Invalid_argument`
 e quindi non è stato applicato).
+
+## Quarto giro (patch154-155): runtime e allocazione
+
+- **`alloc_d`** (patch154, vedi sopra): `t_sql01` 37884 → 36429 B (−1455 B, −3,8%),
+  `t_sql02` 42591 → 41463 B (−1128 B), suite −0,61%.
+- **Zero page salvata a `$02A7`** (`loader.asm`, patch155): l'area in cui il runtime
+  salva la pagina zero all'avvio non è più dentro il `.prg` ma in `$02A7-$02FF` (89 B;
+  servono 78 B con `bcamlopt`, 35 con `bcamlc`; un `!error` controlla che stiano sotto
+  `$0300`). Risparmio: −78 B per programma (`hello` 5367 → 5285 B). L'area diventa
+  riservata: i programmi utente non devono usarla. Vale anche per `bcamlc` (il loader è
+  condiviso).
+- **`caml_syserr` condizionale** (solo `bcamlopt`): il gestore degli errori delle routine
+  float della ROM BASIC (174 B) e l'installazione del vettore `IERROR` sono inclusi solo se
+  il programma linka una routine che usa `+caml_JSR_BASROM` (float, formattazione, FOUT
+  per i float, confronto float), usa una parola `caml_nf_*` o ha assembly dell'utente
+  (marcatore di dipendenza `caml_AUX__caml_JSR_BASROM` in `stdlib_aux_tools.asm`; il
+  driver scrive `caml_no_syserr = 1` dopo `depends.asm` se il flag non c'è). Verificato che
+  nessun'altra chiamata alla ROM può dare un errore da gestire (la stampa degli interi nel
+  loader usa `GIVAYF`/`FOUT` su interi a 16 bit; il Kernal non usa `IERROR`). Risparmio
+  −182 B nei programmi senza float; con la modifica precedente `hello` 5367 → 5081 B
+  (−286 B). Suite: −22.474 B (−1,38%) rispetto a `alloc_d`.
+- **Correzione dell'header delle costanti Int32 statiche** (non è un'ottimizzazione):
+  `boxedint32_header` aveva dimensione 2 parole ma il blocco ne occupa 3 (puntatore alle
+  operazioni + 4 byte); il GC, scandendo i segmenti dati blocco per blocco, si
+  sfasava e poteva entrare in un ciclo di centinaia di milioni di cicli a seconda del
+  layout del codice (es. `t99m_int_divrem`). Ora 3 parole (`cmm_helpers.ml`).
+  Suite: 92 OK prima e dopo; `t99m_int_divrem` passa in tutti i layout provati.
+
+## Riepilogo cumulativo
+
+| Fase | Misura |
+|---|---|
+| Serie iniziale (snake `-O size`) | 19103 → 18275 B (−4,3%); suite 1.473.630 → 1.447.532 B (−1,8%) |
+| Marker di frame (patch144) | 6 esempi 106090 → 105736 B (−0,33%) |
+| `-inline 0` con `-O size` | `t_sql02` 45347 → 43403 B (−4,3%); suite −0,6% |
+| `alloc_d` | `t_sql01` −3,8%; `t_sql02` −2,6%; suite −0,61% |
+| Zero page a `$02A7` + `syserr` condizionale | −78 B per programma; −182 B senza float; suite −1,38% |
+
+Le percentuali hanno basi diverse e non si sommano.
+
+Valutati e scartati con numeri: outlining con immediati parametrici (≤ circa 400 B,
+miglior schema circa 150 B); lambda lifting (pareggio); `comballoc` riattivato (+330 B);
+`-unsafe` (−526 B su `sqllib`, ma cambia la semantica: escluso); tokenizzazione delle
+sequenze di `jsr` (416 B stimati contro 510 B di tabella).
+
+## `-kernal-off` e `-stack-hi` in `bcamlc`/`bcamlnat` (patch156)
+
+Le due opzioni sono accettate anche dai compilatori bytecode e nativo proprio, con
+entrambi i GC (con `-stack-hi` lo heap di `stop_and_copy` finisce in `caml_heap_end`,
+cioè `$D000`, e non più in `caml_stack_start`). Provato con `t_bk03_stack_io` (24 e 31
+pagine di stack), `t13_gc_stress` e `t09a_exn`.
