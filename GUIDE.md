@@ -528,6 +528,21 @@ Whole programs, same function with two forms (the difference includes the librar
 | optional argument `?(k = 1)` | plain argument | 98 |
 | `fun ... -> ...` capturing a local `ref` | the loop inline (`ref` stays in a register) | 0 |
 
+**Options of `ocamlopt` and their effect.** Measured on the 92 programs of the test suite compiled with `-O size` (sum of the sizes and of the cycles), and on `sqllib` (`-unsafe` only). `-inline 0` is the default of `-O size`; the others can be added with `-ocamlopt-flags`:
+
+| option | size | time | note |
+|---|---|---|---|
+| `-inline 0` (default with `-O size`) | reference | reference | |
+| `-inline 3` | +1.3% | -0.4% | |
+| `-inline 10` (the `ocamlopt` default is 10) | +4.5% | -0.5% | not worth it |
+| `-unsafe` | -0.6% (sqllib: -1.2%) | -2.6% | no bounds checks: an out-of-range index is no longer `Invalid_argument`; 4 tests of the suite that rely on it fail |
+| `-noassert` | the 40 bytes of each `assert` | | `assert` disappears |
+| `-compact`, `-no-insn-sched`, `-nodynlink`, `-opaque`, `-inline-toplevel` | none | none | the generated assembly is identical |
+| `-no-float-const-prop` | +0.1% | +0.1% | |
+| `-linscan` | | | breaks 14 tests: do not use |
+
+The options for `flambda` (`-O2`, `-O3`, `-rounds`, `-inline-*-cost`) have no effect: the 6502 compiler is the classic one.
+
 **Rules that follow, in order of the saving they give in `sqllib`-sized programs:**
 
 * **Do not use `Printf` where `print_string`/`print_int` do** (6.5 KB for six calls; most of it is the `Printf` code itself, which one call is enough to link).

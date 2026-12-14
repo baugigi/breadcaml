@@ -229,3 +229,11 @@ trovato è l'inlining di `ocamlopt`: `-inline 0` sulle librerie e sul programma 
 `bcamlopt -O size` ora aggiunge `-inline 0` alle opzioni di `ocamlopt` (se non c'è
 già un `-inline`); le librerie vanno compilate con la stessa opzione. I costi dei
 singoli costrutti sono nella GUIDE, §3.11.
+
+### Opzioni di `ocamlopt` (suite, `-O size`, 92 programmi)
+
+`-inline 3`: +1,3% size, -0,4% cicli; `-inline 10` (default di ocamlopt): +4,5% size,
+-0,5% cicli; `-unsafe`: -0,6% size (sqllib -1,2%), -2,6% cicli, ma cambia la
+semantica (4 test falliscono); `-compact`, `-no-insn-sched`, `-nodynlink`,
+`-opaque`, `-inline-toplevel`: assembly identico; `-no-float-const-prop`: +0,1%;
+`-linscan`: rompe 14 test. `-inline 0` resta il default di `-O size`.
