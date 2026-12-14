@@ -549,12 +549,25 @@ let neg_base b d =
   ins "lda %s+1" b; ins "sbc #0"; ins "sta %s+1" acc2;
   acc2
 
+(* A displacement d >= 0 that does not fit in Y with the [n] bytes of the
+   access (d + n > 256: the fields from the 129th of a block, or the last
+   bytes of a page, as the stores that initialise a big record after its
+   allocation) cannot be a `ldy #d`: it would not assemble (d > 255), or the
+   `iny` to the second byte would wrap Y to 0 and the byte would go to the
+   start of the block.  The access goes through a copy of the base plus d in
+   ACC2, with Y from 0 (as neg_base does for the negative displacements). *)
+let big_base b d =
+  ins "clc"; ins "lda %s" b; ins "adc #%d" (d land 255); ins "sta %s" acc2;
+  ins "lda %s+1" b; ins "adc #%d" (d lsr 8); ins "sta %s+1" acc2;
+  acc2
+
 (* Negative displacement d of a [size]-byte access (d <= -size): instead of
    a displaced copy of the base (13 bytes), lower the high byte of the base by
    one and index with Y = 256 + d; [fin] gives it back afterwards. A copy in
    a scratch cell (not a register of the program) needs no restore. *)
 let neg_access b d size ~is_scratch ~safe =
-  if d < 0 && d + size <= 0 && (is_scratch || safe) then begin
+  if d >= 0 && d + size > 256 then (big_base b d, 0, (fun () -> ()))
+  else if d < 0 && d + size <= 0 && (is_scratch || safe) then begin
     ins "dec %s+1" b;
     (b, 256 + d, (fun () -> if not is_scratch then ins "inc %s+1" b))
   end else if d < 0 then (neg_base b d, 0, (fun () -> ()))
@@ -571,7 +584,9 @@ let emit_load chunk addr arg res =
     | Reg i when res.(0).typ <> Cmm.Float -> Printf.sprintf "$%02X" (Arch.zp_pair.(i)) = b | _ -> false) in
   let b, d, fin =
     if chunk = Cmm.Double then
-      (if d < 0 then (neg_base b d, 0, (fun () -> ())) else (b, d, (fun () -> ())))
+      (if d < 0 then (neg_base b d, 0, (fun () -> ()))
+       else if d + 6 > 256 then (big_base b d, 0, (fun () -> ()))
+       else (b, d, (fun () -> ())))
     else neg_access b d size0 ~is_scratch ~safe:(not res_is_b) in
   if chunk = Cmm.Double then begin
     let off = fresult res.(0) in
@@ -619,7 +634,10 @@ let emit_store chunk addr arg =
   if chunk = Cmm.Double then begin
     let c = fcell arg.(0) 0 in
     let b = base_zp ~scratch:acc2 arg.(1) in
-    let b, d = if d < 0 then (neg_base b d, 0) else (b, d) in
+    let b, d =
+      if d < 0 then (neg_base b d, 0)
+      else if d + 6 > 256 then (big_base b d, 0)
+      else (b, d) in
     for k = 0 to 5 do
       ins "lda %s+%d" c k; ins "ldy #%d" (d + k); ins "sta (%s),y" b
     done
