@@ -93,7 +93,11 @@ let encode t row =
   Bytes.to_string b
 
 let decode t s =
-  Array.mapi (fun i (_, ty) -> dec_col ty (String.sub s t.offs.(i) (tsize ty))) t.cl
+  (* Array.init instead of Array.mapi: same order (indices 0..n-1) and same
+     result, but Array.init is linked anyway, so Array.mapi (339 B of code,
+     used nowhere else) drops out of the program: -408 B on t_sql02 *)
+  Array.init (Array.length t.cl)
+    (fun i -> let (_, ty) = t.cl.(i) in dec_col ty (String.sub s t.offs.(i) (tsize ty)))
 
 let key_of t ix s =
   String.concat "" (List.map (fun c -> String.sub s t.offs.(c) (tsize (snd t.cl.(c)))) ix.cols)
