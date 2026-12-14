@@ -126,7 +126,6 @@ caml_memory
 .AREAHI !word 0
 .BCNT   !byte 0
 !ifdef caml_BCAMLOPT {
-.SPMINH !byte 0                 ;lowest page reached by SP since the last GC
 .SEGI   !byte 0                 ;index in caml_data_segments
 .GEND   !word 0                 ;end of the data segment being scanned
 }
@@ -196,17 +195,6 @@ caml_heap_init
         INC TMP + 1
         BNE @next_caml_heap_init        ;BNE = JMP
 @done_caml_heap_init
-!ifdef caml_BCAMLOPT {
-        LDA # <caml_stack_end           ;the whole stack starts as integers
-        STA .AREAHI
-        LDA # >caml_stack_end
-        STA .AREAHI + 1
-        STA .SPMINH                     ;(no page reached yet)
-        LDA # >caml_stack_start
-        STA .FP + 1
-        LDY # <caml_stack_start
-        JSR caml_bcamlopt_fillstack
-}
         LDA # <.DS
         STA HEAP
         LDA # >.DS
@@ -1611,8 +1599,11 @@ caml_alloc
 ;; Nothing is assumed about the dead part of the stack: the GC also scans the slots
 ;; of a frame that the function has not written yet, so the prologue fills the
 ;; frame with $01 (caml_sp_subz, caml_enter in bcamlopt.asm) when it has slots that
-;; the GC scans (Val slots, or raw slots without a marker). The GC itself also
-;; fills the dead part of the stack with $01 at the end of every collection.
+;; the GC scans (Val slots, or raw slots without a marker). The words that are
+;; pushed outside a frame (arguments of a call, trap frame) are written before
+;; anything can allocate, so the dead part of the stack is never scanned and
+;; need not be cleaned: the collector does not fill it (it used to, with $01,
+;; at the end of every collection and at the start of the program).
 
         ;; Scratch cells of the allocation: ACC2 (free, since the compiled code
         ;; uses it only inside a single operation) and TMP (the same).
@@ -1682,43 +1673,13 @@ caml_alloc_h
 +       LDY TMP + 1
         RTS
 
-        ;; Fill with $01 the bytes from page FP+1, offset Y, up to AREAHI - 1
-        ;; (every word is an odd number, i.e. an OCaml integer, for the GC).
-        ;; The compiled code calls caml_spmin each time SP enters a lower page,
-        ;; so everything below the page .SPMINH is still $01.
-caml_bcamlopt_fillstack
-        LDA # 0
-        STA .FP
-        LDA # 1
-@pages_caml_bcamlopt_fillstack
-        LDX .FP + 1
-        CPX .AREAHI + 1
-        BEQ @tail_caml_bcamlopt_fillstack ;last page: up to AREAHI
--       STA (.FP),Y
-        INY
-        BNE -
-        INC .FP + 1
-        BNE @pages_caml_bcamlopt_fillstack ;(always)
-@tail_caml_bcamlopt_fillstack
-        CPY .AREAHI
-        BEQ @done_caml_bcamlopt_fillstack
-        STA (.FP),Y
-        INY
-        BNE @tail_caml_bcamlopt_fillstack
-@done_caml_bcamlopt_fillstack
-        RTS
-
         ;; Called by the compiled code each time that SP passes to a lower page
-        ;; (right after the DEC SP+1): record the lowest page reached and check
-        ;; for stack overflow, with a margin of one page. Clobbers A only.
+        ;; (right after the DEC SP+1): check for stack overflow, with a margin of
+        ;; one page. Clobbers A only.
 caml_spmin
         LDA SP + 1
-        CMP .SPMINH
-        BCS @ret_caml_spmin
-        STA .SPMINH
         CMP # (>caml_stack_start) + 1
         BCC @ovf_caml_spmin
-@ret_caml_spmin
         RTS
 @ovf_caml_spmin
         JMP caml_bcamlopt_stack_overflow
@@ -1734,21 +1695,6 @@ caml_gc
         LDA # >Val_unit                 ; a scratch register: make it valid
         STA ACCU + 1
         JSR .caml_garbage_collect
-        ;; fill with $01 the dead part of the stack that SP has reached since
-        ;; the last collection: from the page .SPMINH up to SP
-        LDA SP
-        STA .AREAHI
-        LDA SP + 1
-        STA .AREAHI + 1
-        LDA .SPMINH
-        STA .FP + 1
-        LDY # 0
-        CMP # >caml_stack_start
-        BNE +
-        LDY # <caml_stack_start
-+       JSR caml_bcamlopt_fillstack
-        LDA SP + 1
-        STA .SPMINH                     ;from now on, the dead area is all $01
         ;; is there room for ASZ words?
         LDX .ASZ
         JSR caml_alloc_n
