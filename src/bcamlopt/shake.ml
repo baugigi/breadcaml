@@ -335,6 +335,9 @@ let re_lab_a = Str.regexp "^\\.A[0-9]+[ \t\r\n]*$"
 let re_lab_l = Str.regexp "^\\.L[0-9]+[ \t\r\n]*$"
 let re_bcc = Str.regexp ("^\tbcc \\(\\." ^ w ^ "+\\)")
 let re_jmp_a2 = Str.regexp "^\tjmp \\.A[0-9]+"
+(* the allocation of the time mode (no inline collection stub): `bcs .Gn` right
+   after the call; the stub `.Gn: jsr caml_gcm ...` is after the entry code *)
+let re_bcs_g = Str.regexp "^\tbcs \\.G[0-9]+[ \t\r\n]*$"
 let re_lab_p = Str.regexp "^\\.P[0-9]+$"
 let re_incdec = Str.regexp ("^\t\\(inc\\|dec\\) \\(" ^ zpc ^ "\\)[ \t\r\n]*$")
 
@@ -358,13 +361,26 @@ let dce_entry (lines : string array) prefix (field_live : int -> bool) ?(intfold
        if not (starts_with "\t" l) then begin
          if re_match re_lab_a (strip l) then incr j
          else if re_match re_lab_l (strip l)
-              && (match last_ins () with Some (_, "call", "caml_enter") -> true | _ -> false) then incr j
+              && (match last_ins () with Some (_, "call", ("caml_enter" | "caml_sp_sub")) -> true | _ -> false) then incr j
          else (end_ := !j; raise Exit)
        end else begin
          let t = strip (nocomment l) in
          let op, arg = partition_sp t in
          let arg = strip arg in
          let handled = ref false in
+         if op = "ldy" && arg = "#1" && !j + 7 < n
+            && List.for_all2 (fun k e -> strip (nocomment lines.(!j + k)) = e) [ 1; 2; 3; 4; 5; 7 ]
+                 [ "lda (SP),y"; "pha"; "dey"; "lda (SP),y"; "pha"; "jmp caml_sp_add" ]
+            && starts_with "lda #" (strip (nocomment lines.(!j + 6))) then (end_ := !j; raise Exit);
+         let sp8 = [ "jsr caml_sp_sub"; "pla"; "ldy #0"; "sta (SP),y"; "pla"; "iny"; "sta (SP),y" ] in
+         if op = "lda" && starts_with "#" arg && !j + 7 < n
+            && List.for_all2 (fun k e -> strip (nocomment lines.(!j + k)) = e) [ 1; 2; 3; 4; 5; 6; 7 ] sp8 then begin
+           (* -O time: the prologue of an entry with calls (the frame holding
+              the return address, `lda #N / jsr caml_sp_sub / pla ...`) as one
+              instruction with an effect: before, the analysis ended right
+              there and the entry code of the time mode was never reduced *)
+           ins := (!j, "call", "caml_sp_sub") :: !ins; j := !j + 8; handled := true
+         end else
          if op = "jsr" then begin
            handled := true;
            let alloc = ref false in
@@ -377,6 +393,14 @@ let dce_entry (lines : string array) prefix (field_live : int -> bool) ?(intfold
                end else if starts_with "\tjmp .G" lines.(!j + 2) && strip lines.(!j + 3) = tl then begin
                  ins := (!j, "alloc", arg) :: !ins; j := !j + 4; alloc := true
                end
+             end
+             else if re_match re_bcs_g lines.(!j + 1) then begin
+               (* -O time: the peephole turned `bcc ok / jmp .Gn` into `bcs .Gn`
+                  and the stub is placed after the code of the entry.  Before
+                  this case the analysis stopped at the first allocation, so
+                  the rest of the entry was never reduced (dead copies of
+                  fields read as live, with their closures). *)
+               ins := (!j, "alloc", arg) :: !ins; j := !j + 2; alloc := true
              end
            end;
            if not !alloc then (ins := (!j, "call", arg) :: !ins; incr j)
@@ -535,7 +559,15 @@ let dce_entry (lines : string array) prefix (field_live : int -> bool) ?(intfold
     (* backward liveness *)
     let all_cells = let s = ref RS.empty in for c = 0 to 255 do s := RS.add (RCell c) !s done; !s in
     let live = ref (RS.union (RS.of_list [ RA; RX; RY; RC ]) all_cells) in
-    if end_ < n && strip (nocomment lines.(end_)) = "rts" then
+    (* -O time: the entry gives the frame back with `ldy #1 / lda (SP),y / pha /
+       dey / lda (SP),y / pha / lda #N / jmp caml_sp_add`: it returns to the
+       startup code as well, so the same cells are live at that point *)
+    let exit_seq =
+      end_ + 7 < n
+      && List.for_all2 (fun k e -> strip (nocomment lines.(end_ + k)) = e) [ 0; 1; 2; 3; 4; 5; 7 ]
+           [ "ldy #1"; "lda (SP),y"; "pha"; "dey"; "lda (SP),y"; "pha"; "jmp caml_sp_add" ]
+      && starts_with "lda #" (strip (nocomment lines.(end_ + 6))) in
+    if end_ < n && (strip (nocomment lines.(end_)) = "rts" || exit_seq) then
       (* the entry returns to the startup code, which reads nothing but (by
          convention) Y; only the result in ACCU is kept *)
       live := RS.of_list [ RY; RCell 0x2F; RCell 0x30 ];
@@ -972,7 +1004,7 @@ let shake ?(verbose = false) ?prunable ?(icf = false) (texts : string list) (nam
             List.iter (fun o ->
                 let f2 = (s, o land (lnot 1)) in
                 if not (Hashtbl.mem live_fields f2) then begin
-                  Hashtbl.replace live_fields f2 ();
+                        Hashtbl.replace live_fields f2 ();
                   match Hashtbl.find_opt stores f2 with
                   | Some st -> mark_store st.ssym
                   | None -> ()
