@@ -165,8 +165,9 @@ within the 15-bit range, with no leading space for positive numbers.
 
 ### 2.3 Floats
 
-Floats use the _C64 "MFLP" representation_, with a 24-bit mantissa and an 8-bit
-exponent, and rely on the BASIC ROM routines for most operations. `nan`, `inf`
+Floats use the _C64 "MFLP" representation_, with a 32-bit mantissa (about 9
+decimal digits, relative precision about 1e-10) and an 8-bit exponent (range
+2.9e-39 to 1.7e+38), and rely on the BASIC ROM routines for most operations. `nan`, `inf`
 and `-inf` exist; `erf`, `erfc`, `next_after`, `succ`, `pred` and `expm1` are
 written in assembly, as are the conversions from and to `Int32` and `Int64`;
 `Int64.div` and `rem` are primitives. A float overflow is raised as the OCaml
@@ -179,6 +180,26 @@ exponent as in `1e+10`, `0.5` instead of `.5`, and `inf`, `-inf` and `nan` for
 the special values. `float_of_string` accepts only leading blanks (not blanks
 inside a number) and works also on strings in any part of the memory, as the
 text is first copied where the ROM can read it (see chapter 9).
+
+Some consequences of the 32-bit mantissa and of `FOUT` that differ from OCaml:
+
+* `string_of_float` prints at most 9 significant digits, and the last one may be
+  an artifact of the rounding to 32 bits (`string_of_float 3.14159265358979` is
+  `"3.14159266"`).
+* The exponent form is used for non-zero values with `x >= 1e9` or `abs x < 0.01`
+  (`1e+09`, `1.23456789e+09`, `1e-03`, `1.5e-05`), and the exponent has at
+  least two digits. OCaml switches at `1e15` and does not print `1e-03` but
+  `0.001`. Values below `1e9` are printed in positional form (`999999999.`).
+* Two floats whose relative difference is below about 1e-10 are equal: `1.0 +.
+  1e-12 = 1.0` and `0.1 +. 0.2 = 0.3` are both `true`. Comparisons with a
+  tolerance should use values well above that.
+* An operation whose result is out of the range gives `infinity` (overflow) or
+  `0.` (underflow), also when it is folded at compile time (`bcamlopt`).
+* `float_of_string` accepts a lowercase `e` for the exponent only (`"1E3"` raises
+  `Failure`), and accepts `"1e"` as 1 (OCaml raises `Failure`); it does not accept
+  `_` or hexadecimal floats.
+* `Random.float bound` and `Random.State.float` return `0 <= x < bound` with 28
+  random bits, from the same fast generator as `Random.int`.
 
 ### 2.4 Chars and strings
 

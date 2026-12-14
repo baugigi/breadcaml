@@ -63,7 +63,18 @@ let int bound =
   if bound <= 0 then invalid_arg "Random.int"
   else bits () mod bound
 let full_int = int
+(*--
 let float (_n : float) = failwith "Random.float non implemented yet"
+--*)
+(*++ *)
+(* BreadCaml Note: 0 <= x < bound. Two draws of 14 bits (random_int land 0x3FFF,
+   always >= 0) give a fraction of 28 bits, exact in the 32 bit mantissa of the
+   floats, so the fraction is always < 1 (with more bits it would be rounded to 1.0). *)
+let float bound =
+  let c1 = random_int () land 0x3FFF in
+  let c2 = random_int () land 0x3FFF in
+  ((float_of_int c1 /. 16384.0 +. float_of_int c2) /. 16384.0) *. bound
+(* ++*)
 let bool () = random_int () land 1 = 1
 
   type t = bytes ref

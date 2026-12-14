@@ -102,7 +102,8 @@ val float : float -> float
 (** [Random.float bound] returns a random floating-point number
    between 0 and [bound] (inclusive).  If [bound] is
    negative, the result is negative or zero.  If [bound] is 0,
-   the result is 0. *)
+   the result is 0.
+   {i {b BreadCaml Note} the result is 0 <= x < [bound] and has 28 random bits.} *)
 
 val bool : unit -> bool
 (** [Random.bool ()] returns [true] or [false] with probability 0.5 each. *)
