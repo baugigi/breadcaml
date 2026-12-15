@@ -192,7 +192,7 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
     (match pre with
      | dep :: rest when dep = "depends.asm" ->
        Includes.source ch [dep];
-       if externs <> [] then output_string ch "!set caml_AUX__caml_JSR_BASROM = 1\n";
+       if externs <> [] then output_string ch "!set caml_AUX__caml_JSR_BASROM = 1\n!set caml_AUX__caml_hw_exit = 1\n";
        output_string ch
          "!ifndef caml_AUX__caml_JSR_BASROM {\n  caml_no_syserr = 1\n}\n";
        Includes.source ch rest

@@ -292,6 +292,12 @@ caml_loader
 ;;      INITIALIZATION
 ;; -----------------------------------------------------------------------------
 
+!ifdef  caml_kernal_off {               ;The hardware cleanup at exit is also needed
+        !set caml_AUX__caml_hw_exit = 1 ; when the Kernal is banked out
+}
+!ifdef  caml_IRQ_ANY {                  ; or there are IRQ handlers.
+        !set caml_AUX__caml_hw_exit = 1
+}
 caml_init
         LDX # .zpend - .zpbase          ;Save: used ZP area,
 -       LDA .zpbase - 1,X
@@ -309,18 +315,19 @@ caml_init
         LDA .zpacc2 + 1
         STA .zpsave2acc + 1
 }
+!ifdef  caml_AUX__caml_hw_exit {        ;  (only if caml_end resets the hardware)
         LDA C64_VIC_VMCB                ;  VIC memory control,
         STA .vicctl + 1
         LDA C64_VIC_EC                  ;  border color,
         STA .bdcol + 1
         LDA C64_VIC_B0C                 ;  background color,
         STA .bgcol + 1
-        LDA C64_COLOR                   ;  character color,
+}
+        LDA C64_COLOR                   ;  character color.
         STA .chcol + 1
-        LDA C64_CHRPTR                  ;  BASIC program pointer.
-        STA .bptrl + 1
-        LDA C64_CHRPTR + 1
-        STA .bptrh + 1
+        ;; The BASIC program pointer (C64_CHRPTR) is not saved: the only code that
+        ;; changes it, caml_float_of_string (FIN), restores it by itself on every
+        ;; path (also when caml_float_overflow raises or returns).
         TSX                             ;Save the CPU stack ptr; see caml_RAISE
         STX caml_hw_stack_ptr           ; in runtime.asm.
 !ifndef caml_no_syserr {
@@ -402,11 +409,8 @@ caml_end
         JSR caml_krn_exit               ; own interrupt vectors)
 }
 !ifndef caml_no_syserr {
-        LDA # <C64_ERROR                ;Restore IERROR vector.
-        STA C64_IERROR
-        LDA # >C64_ERROR
-        STA C64_IERROR + 1
-}
+        JSR C64_INITV                   ;Restore IERROR vector (INITV sets all the
+}                                       ; BASIC vectors $0300-$030B to default).
         LDX # .zpend - .zpbase          ;Restore ZP values.
 -       LDA .zpsave - 1,X
         STA .zpbase - 1,X
@@ -423,6 +427,13 @@ caml_end
         LDA .zpsave2acc + 1
         STA .zpacc2 + 1
 }
+        ;; Hardware cleanup: needed only if the program can change the hardware or
+        ;; the vectors, i.e. if it links a routine of the C64 library (CIA, SID, VIC,
+        ;; IRQ, NMI; flag set by tools/mkdepends), an assembly file of the user, or
+        ;; -kernal-off. A program that uses only the standard library changes none
+        ;; of them (CHROUT cannot): then VIC colors and memory control stay as
+        ;; they were, and these 50 bytes of code (and the save of them) are saved.
+!ifdef  caml_AUX__caml_hw_exit {
         JSR C64_RESTOR                  ;Restore system vectors.
         JSR C64_IOINIT                  ;Reset I/O devices.
         LDA C64_CIA2_ICR                ;Acknowledge a pending CIA2 NMI
@@ -439,15 +450,12 @@ caml_end
 .vicctl LDA # <.dummy
         STA C64_VIC_VMCB                ;Restore VIC memory control,
 .bdcol  LDA # <.dummy
-        STA C64_VIC_EC                  ; border color,
+        STA C64_VIC_EC                  ; border color, and
 .bgcol  LDA # <.dummy
-        STA C64_VIC_B0C                 ; background color, and
+        STA C64_VIC_B0C                 ; background color.
+}
 .chcol  LDA # <.dummy
-        STA C64_COLOR                   ; character color.
-.bptrl  LDA # <.dummy
-        STA C64_CHRPTR                  ;Reset BASIC program pointer.
-.bptrh  LDA # >.dummy
-        STA C64_CHRPTR + 1
+        STA C64_COLOR                   ;Restore the character color.
         JSR C64_CLRCHN                  ;Reset I/O channels.
         LDA # 0
         STA C64_NDX                     ;Clear keyboard buffer.
@@ -455,14 +463,12 @@ caml_end
         STA C64_RVS                     ; reverse mode, and
         STA C64_INSRT                   ; insert mode.
         LDA C64_BLNON
-        BEQ +                           ;If cursor is inverted,
-        LDA C64_GDBLN                   ; get the character under it
-        LDY C64_PNTR                    ; and its position,
-        STA (C64_PNT),Y                 ; print it on screen, and
-        LDA C64_GDCOL
-        STA (C64_USER),Y                ; restore its background color;
-        LDA # 0         
-        STA C64_BLNON                   ; then adjust the blink flag.
+        BEQ +                           ;If cursor is inverted, put the character
+        LDA C64_GDBLN                   ; under it and its color back on screen
+        LDX C64_GDCOL                   ; (Kernal routine) and adjust the blink
+        LDY # 0                         ; flag.
+        STY C64_BLNON
+        JSR C64_DSPP
 +       LDA # $FF                       ;Set blinking off (BASIC will
         STA C64_BLNSW                   ; reactivate it by itself).
 !ifdef  caml_basic_rom_overlap {

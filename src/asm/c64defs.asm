@@ -374,6 +374,7 @@ C64_GETBYTC     = $B79B ;CHRGET uint8 to X (range checking)
 C64_LINPRT      = $BDCD ;Print uint16 as a decimal, A=hi byte, X=lo byte
 C64_COMINT      = $E200 ;Skip comma and get int8 in X
 C64_ERROR       = $E38B ;Print an error string (error code in A).
+C64_INITV       = $E453 ;Set the BASIC vectors $0300-$030B to their default values
 C64_DSPP        = $EA13 ;Put char(A) and color(X) onto screen, set blink delay=2
 C64_RESET       = $FCE2 ;Reset routine, see C64_HW_RESET
 

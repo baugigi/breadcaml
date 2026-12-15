@@ -111,4 +111,16 @@ done
             echo ""
         fi
     done
+    # Programs that use a routine of the C64 library (c64lib_*.asm) may change the
+    # hardware (CIA, SID, VIC, vectors): flag for the cleanup done by caml_end (see
+    # loader.asm). Same for the assembly files of the user, set by the compilers.
+    HWSRC=(); for F in "${INFILE[@]}"; do [[ $F == */c64lib_*.asm || $F == c64lib_*.asm ]] && HWSRC+=("$F"); done
+    if (( ${#HWSRC[@]} )); then
+        for P in $(sed -snE "$SEDPROGRAM" "${HWSRC[@]}" | sed -nE 's/^PRIM:([^ ]+) .*/\1/p' | sort -u); do
+            echo "!ifdef caml_PRIM__$P {"
+            echo "  !set caml_AUX__caml_hw_exit=1"
+            echo "}"
+            echo ""
+        done
+    fi
 } > "$OUTFILE"

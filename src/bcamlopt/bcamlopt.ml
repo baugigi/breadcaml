@@ -369,6 +369,8 @@ let () =
      the compiled code, or an assembly primitive of the user (unknown calls). *)
   let any_nf = List.exists (fun t -> let r = ref false in iter_words (fun x _ -> if starts_with "caml_nf_" x && String.length x > 8 then r := true) t; !r) texts in
   if any_nf || !user_asm <> [] then w "!set caml_AUX__caml_JSR_BASROM = 1";
+  (* and the hardware cleanup of caml_end (loader.asm) is needed if it has assembly files too *)
+  if !user_asm <> [] then w "!set caml_AUX__caml_hw_exit = 1";
 
   w "caml_gc_mark_and_compact = 1";
   (* no infix closures (mutually recursive functions) in the program: the
