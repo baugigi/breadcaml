@@ -1,16 +1,16 @@
 # The BreadCaml Guide
 
-Reference guide of the BreadCaml Project (version 0.3.0-alpha): how the
+Reference guide of the BreadCaml Project (version 0.3.1-alpha): how the
 compilers `bcamlc`, `bcamlnat` and `bcamlopt` differ from standard OCaml, their
 options and optimizations, the libraries, the preprocessor, how to write
-primitives in 6502 assembly, and the development environment. Chapters 1 to 4 are
-for every user, chapters 5 to 7 for the users of the libraries and of the
-preprocessor, chapters 8 to 11 for the authors of primitives, chapter 12 for
-those who build BreadCaml or set up an editor.
-
-The guide has three levels of headings: chapters (`##`), sections (`###`), and
-the paragraphs inside them. A reference such as "see 3.9" is to the section
-with that number.
+primitives in 6502 assembly, and the development environment. Chapters
+[1](#1-overview) to [4](#4-the-standard-library) are for every user, chapters
+[5](#5-the-c64-hardware-library) to [7](#7-the-preprocessor-bcamlppx) for the
+users of the libraries and of the preprocessor, chapters
+[8](#8-writing-primitives-heap-allocation-and-gc-safety) to
+[11](#11-symbol-namespace) for the authors of primitives,
+[chapter 12](#12-development-environment) for those who build BreadCaml or set
+up an editor.
 
 ## Index
 
@@ -128,23 +128,23 @@ manual pages (`man bcamlc`, `man 3bc module-name`...).
 ### 1.2 Choosing a compiler
 
 All three compile the same language and use the same library, with the
-differences in section 2 and the options in section 3. As a rule of thumb:
+differences in [section 2](#2-differences-from-standard-ocaml) and the options in [section 3](#3-compilers-and-optimization). As a rule of thumb:
 `bcamlc` for the smallest program, `bcamlnat` for speed with a mature code
 generator, `bcamlopt` when the generated code must be as good as the back end
 allows and the program's own code size matters (the program's code is 3-4 times
 smaller with `-O size`, and the whole `.prg` 7-10% smaller than with the default
 mode on the benchmarks). `bcamlopt` does not yet have all the features of the
-others (see 3.8). The options of each compiler are listed by `-help`.
+others (see [3.8](#38-limits-of-bcamlopt)). The options of each compiler are listed by `-help`.
 
 ### 1.3 Building a program
 
 `bcamlc` and `bcamlnat` take the source files and produce the `.prg` (with
 `-keep-asm` the assembly given to the ACME cross-assembler is kept). They also
 write a database of polymorphic variant tags, `<output>.db`, used by the
-preprocessor (see 7.4). `bcamlopt` compiles each unit with the 6502 `ocamlopt`,
+preprocessor (see [7.4](#74-polymorphic-variants)). `bcamlopt` compiles each unit with the 6502 `ocamlopt`,
 shakes the library units that the program does not use, and assembles
 the result. A program started with `RUN:REM arg1, "arg 2"` finds its arguments
-in `Sys.argv` (see 4.10); `Sys.executable_name` is the name of the output file.
+in `Sys.argv` (see [4.10](#410-sys-arguments-and-configuration)); `Sys.executable_name` is the name of the output file.
 
 ## 2. Differences from standard OCaml
 
@@ -160,7 +160,7 @@ cycle count, an address) that is shifted into an `int` silently wraps: the
 library functions return scaled values or split them in two (for instance
 `Sound.frame_cycles` returns half the cycles of a frame). Addresses of the
 upper half of the memory therefore cannot be written as `int` literals: see
-`Hw.Mem.peek_at` (page and offset) and the constant folding of 7.3.
+`Hw.Mem.peek_at` (page and offset) and the constant folding of [7.3](#73-constant-folding).
 `string_of_int`, `Int.to_string` and the integers of `Printf` are as in OCaml,
 within the 15-bit range, with no leading space for positive numbers.
 
@@ -180,7 +180,7 @@ like OCaml's: no leading space, a final `.` for integral values (`3.`), the
 exponent as in `1e+10`, `0.5` instead of `.5`, and `inf`, `-inf` and `nan` for
 the special values. `float_of_string` accepts only leading blanks (not blanks
 inside a number) and works also on strings in any part of the memory, as the
-text is first copied where the ROM can read it (see chapter 9).
+text is first copied where the ROM can read it (see [chapter 9](#9-calling-basic-rom-routines-floating-point-and-others)).
 
 Some consequences of the 32-bit mantissa and of `FOUT` that differ from OCaml:
 
@@ -211,7 +211,7 @@ too; the original OCaml definitions are provided by the modules `Char.Ascii`,
 `Bytes.Ascii` and `String.Ascii` (useful for serial links with other systems).
 In format strings (`printf`, ...) the directives (`%d`, `%5.2f`, `@[<hov 2>`...)
 are *not* converted, so that the OCaml compiler can still parse the format;
-`[%petscii "..."]` and `[%ascii "..."]` change this (see 7.1). The names of the
+`[%petscii "..."]` and `[%ascii "..."]` change this (see [7.1](#71-petscii-and-ascii-literals)). The names of the
 exceptions, which are ASCII in the object code, are converted by
 `Printexc.to_string`; a `\n` in a message of the library is a `\r`, so that a
 newline is shown on the screen.
@@ -236,7 +236,7 @@ them to tags whose hash is a 15-bit integer; a global database keeps this
 transformation consistent across all the compilation units. At most `32768`
 distinct polymorphic variant tags can be used across all compilation units.
 `bcamlopt` hashes the labels to 15 bits itself, so it needs no database (see
-7.4).
+[7.4](#74-polymorphic-variants)).
 
 ### 2.7 Functions and recursive definitions
 
@@ -262,7 +262,7 @@ slot); if the program needs more, refactor them by parameterization. The
 all the arguments but the first are pushed; the result is left in the
 accumulator by the primitive. The primitive must leave the pushed arguments on
 the stack: it is `C_CALL` itself that pops them after the primitive returns (so
-a primitive must never adjust `SP`). Chapters 8 to 11 explain how to write a
+a primitive must never adjust `SP`). Chapters [8](#8-writing-primitives-heap-allocation-and-gc-safety) to [11](#11-symbol-namespace) explain how to write a
 primitive.
 
 ### 2.9 Program termination
@@ -292,7 +292,7 @@ two sets of flags, and only the flags that exist for the compiler are kept.
   `fused-for`, `ccall-direct` and `fast-sort` in `-O time`; `static-init`,
   `fused-instr`, `small-sort`, `cmn-growstk`, `cmn-stk2blk` and `cmn-frame` in
   `-O size`.
-* **`bcamlopt`**: `-O size` (see 3.7).
+* **`bcamlopt`**: `-O size` (see [3.7](#37-options-of-bcamlopt)).
 
 `bcamlc -help` and `bcamlnat -help` list the flags of each compiler.
 
@@ -361,7 +361,7 @@ has set it (that is not valid OCaml) finds the value anyway.
 
 * **Mark-and-compact** garbage collector (the default) or the Cheney
   **stop-and-copy** one, selected with `-gc mark_and_compact|stop_and_copy`;
-  the globals stay out of the heap. Chapter 8 describes both from the point of
+  the globals stay out of the heap. [Chapter 8](#8-writing-primitives-heap-allocation-and-gc-safety) describes both from the point of
   view of a primitive writer, and the header comment of `memory_mc.asm` the
   phases of the first.
 * **Custom literals**: `Int32` and `Int64` constants are supported, and the
@@ -376,7 +376,7 @@ has set it (that is not valid OCaml) finds the value anyway.
 
 `bcamlopt` is a driver written in OCaml (`src/bcamlopt/`, built by the main Makefile) and uses a 6502 port of `ocamlopt`,
 built by the BreadCaml build from the bundled OCaml 4.14.5 sources with the files of
-`src/ocaml/ocaml-4.14.5-6502/` (see 12.1). It compiles every unit to 6502
+`src/ocaml/ocaml-4.14.5-6502/` (see [12.1](#121-building-breadcaml)). It compiles every unit to 6502
 assembly with proper register allocation, with the standard library compiled
 the same way (the library must be built for `-O size` with `OCAML6502_OSIZE=1`),
 runs the tree shaker (functions, data and module fields that the program does not
@@ -384,7 +384,7 @@ use, also in the startup code), the optional size outliner and the register
 promotion, and assembles the result with ACME.
 
 Files on the command line: `.ml` sources, `.mli` interfaces, and `.asm` files
-with the primitives of the program (see 3.9); `.c` files, that the bytecode
+with the primitives of the program (see [3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)); `.c` files, that the bytecode
 compilers need for the prototypes of the primitives, are accepted and ignored.
 The libraries are given with `-lib c64` and `-lib sql` (the units of the `C64`
 library and of `sqllib`, compiled for the 6502 by `make` in `src/natlib` and
@@ -402,18 +402,42 @@ library directories and `-ppx 'bcamlppx -nodb'` to the options of `ocamlopt`.
 
 | Option | Effect |
 |---|---|
-| `-O size` | shared prologues and epilogues, merging of identical functions, outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined), tail merging, and the passes of `src/bcamlopt/size.ml`: copy loops for runs of 6-byte float-cell copies, table search loops for chains of `cmp #K / beq` comparisons, removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`); a peephole pass (`ldy #N` + `iny`s merged, dead or repeated `lda`, `clc / lda / adc #0`, runs of `lsr` and of 16-bit `asl`/`rol` shifts; `BCAMLPEEP_OFF=A..H` disables single rules; 4+ repeated 16-bit shifts become a loop on X when X is free), an allocation site of 5 bytes, `jsr caml_ad0` (or `caml_ad247`, or `lda #tag / jsr caml_ad`) followed by the two descriptor bytes: the routine allocates, calls the collector itself and retries, and returns after the descriptor (`BCAMLSIZE_OFF=ad`; about 40 cycles more per allocation, 4% of the code of the SQL library), and a shared `caml_gcr` stub for the remaining `bcc / jsr caml_gcm / !byte ... / jmp retry` sequences (`BCAMLSIZE_OFF=gcr`), `caml_data_segments` reduced to the module block of each unit, the only static data that points into the heap (`seg`; also in `-O time`; the rest of the data of a unit is not scanned by the GC), and sharing of identical constant `!word` tables (`data`); constant integer fields of a module are also stored statically in its data block. `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M / tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX. The program's own code is 3-4 times smaller |
+| `-O size` | smaller programs, at the cost of speed: the optimizations are listed after the table |
 | `-no-exn-msg` | do not print uncaught exceptions (about 290 bytes less; the exit code is still 2) |
 | `-no-xy` | disable the promotion of short-lived cells to the X/Y registers |
 | `-no-shake` | disable the tree shaker |
 | `-mem ADDR` | address of the last byte of the memory used by the program (the end of the stack), as in `bcamlc` |
 | `-stack-end ADDR`, `-stack-pages N` | memory layout: end of the stack and its size in pages (default 8) |
 | `-gc mark_and_compact` | the garbage collector (the only one for now) |
-| `-showmem` | print the memory map (see 3.5) |
-| `-kernal-off`, `-stack-hi` | banking out of the Kernal and stack in the high RAM (see 3.9) |
+| `-showmem` | print the memory map (see [3.5](#35-garbage-collection-and-runtime-facilities)) |
+| `-kernal-off`, `-stack-hi` | banking out of the Kernal and stack in the high RAM (see [3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)) |
 | `-keep` | keep the temporary files (the assembly given to ACME) |
 | `-ocamlopt-flags FLAGS` | more options for the 6502 `ocamlopt` (also `BCAMLOPT_FLAGS`), e.g. `-ppx 'bcamlppx -nodb'` |
 | `-db FILE` | accepted for compatibility with `bcamlc`, ignored |
+
+With **`-O size`** `bcamlopt` applies:
+
+* shared prologues and epilogues
+* merging of identical functions
+* outlining of repeated instruction sequences (calls to functions that can install an exception handler are never outlined)
+* tail merging
+* the passes of `src/bcamlopt/size.ml` (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`):
+    * copy loops for runs of 6-byte float-cell copies
+    * table search loops for chains of `cmp #K / beq` comparisons
+    * removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs
+* a peephole pass (`BCAMLPEEP_OFF=A..H` disables single rules):
+    * `ldy #N` + `iny`s merged
+    * dead or repeated `lda`
+    * `clc / lda / adc #0`
+    * runs of `lsr` and of 16-bit `asl`/`rol` shifts; 4+ repeated 16-bit shifts become a loop on X when X is free
+* an allocation site of 5 bytes, `jsr caml_ad0` (or `caml_ad247`, or `lda #tag / jsr caml_ad`) followed by the two descriptor bytes: the routine allocates, calls the collector itself and retries, and returns after the descriptor (`BCAMLSIZE_OFF=ad`; about 40 cycles more per allocation, 4% of the code of the SQL library)
+* a shared `caml_gcr` stub for the remaining `bcc / jsr caml_gcm / !byte ... / jmp retry` sequences (`BCAMLSIZE_OFF=gcr`)
+* `caml_data_segments` reduced to the module block of each unit, the only static data that points into the heap (`seg`; also in `-O time`; the rest of the data of a unit is not scanned by the GC)
+* sharing of identical constant `!word` tables (`data`)
+* constant integer fields of a module are also stored statically in its data block
+* `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M / tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX
+
+The program's own code is 3-4 times smaller.
 
 ### 3.8 Limits of `bcamlopt`
 
@@ -460,7 +484,7 @@ with `-stack-hi`). In them `-stack N` gives the pages of the stack (at most 31 w
 **`-stack-hi`** (requires `-kernal-off`) puts the stack in `$E000-$FFF9`
 (`-stack-pages` pages from `$FFFA` down), leaving the heap everything below
 `$D000`. With `Sys.heap_start`, `Sys.heap_end`, `Sys.stack_start` and
-`Sys.stack_end` (see 4.10) a program knows where its memory is.
+`Sys.stack_end` (see [4.10](#410-sys-arguments-and-configuration)) a program knows where its memory is.
 
 **Semantics with `-kernal-off`.** `Hw.Mem.peek_view` reads what the CPU sees: with
 the ROMs off it returns the RAM, not the ROM, above `$A000`; `Sys.kernal_off`
@@ -470,12 +494,12 @@ of the program.
 **Third graphics layout.** With `-kernal-off` the VIC bank 3 can be used:
 `Gfx.bank3` has the screen at `$C000`, the sprite pointers at `$C3F8`, the sprite
 data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
-(see 5.4); build with `-kernal-off -mem 0xBFFF`, not with `-stack-hi`.
+(see [5.4](#54-memory-screen-and-graphics-layouts)); build with `-kernal-off -mem 0xBFFF`, not with `-stack-hi`.
 
 **User primitives and libraries.** The `.asm` files given on the command line
-are included as they are, with the same symbols as for `bcamlc` (chapters 8-11);
+are included as they are, with the same symbols as for `bcamlc` (chapters [8](#8-writing-primitives-heap-allocation-and-gc-safety)-[11](#11-symbol-namespace));
 `-lib` and `-asmlib` link the `C64` and SQL libraries. Interrupt handlers
-written in assembly are registered with `C64.Irq` (section 10.6).
+written in assembly are registered with `C64.Irq` ([section 10.6](#106-interrupt-handlers-in-assembly-c64irq)).
 
 ### 3.10 Writing code that compiles small: avoiding throw-away allocations
 
@@ -535,7 +559,7 @@ The measurements below come from `sqllib` (1560 lines of OCaml: `Pager`, `Btree`
 | `C64` library | 3 000 |
 | runtime and test | 3 500 |
 
-The code of a function is no longer a sequence of `lda`/`sta`: with `-O size` it is mostly a sequence of `jsr` to the shared routines (7200 calls, 3 bytes each, 21 KB in all). A dead store, a redundant load or a bad register choice is therefore not where the bytes go (a global liveness analysis of the zero-page registers found 8 removable stores in 600). The bytes are proportional to the number of *operations written in the source*, and every operation has a price that depends on its kind. That is the reason why the rules of 3.10 pay: they remove operations, not instructions.
+The code of a function is no longer a sequence of `lda`/`sta`: with `-O size` it is mostly a sequence of `jsr` to the shared routines (7200 calls, 3 bytes each, 21 KB in all). A dead store, a redundant load or a bad register choice is therefore not where the bytes go (a global liveness analysis of the zero-page registers found 8 removable stores in 600). The bytes are proportional to the number of *operations written in the source*, and every operation has a price that depends on its kind. That is the reason why the rules of [3.10](#310-writing-code-that-compiles-small-avoiding-throw-away-allocations) pay: they remove operations, not instructions.
 
 **What one statement costs.** Average marginal size of one statement of each kind, repeated ten times with different constants in the same function (the outlining shares what is identical, so a statement repeated verbatim costs less):
 
@@ -626,8 +650,8 @@ PETSCII has no braces; no argument files), `Fun`, `Printexc` (reduced: the
 backtrace is a stub and the printer is kept in a reference), `Stream` (the
 buffer reads one character at a time with `input_char`, as `input` does not
 exist, so a keyboard channel never waits for more than needed), `Genlex`,
-`Lazy`, `Printf` (4.3), `LargeArray` (arrays of up to 16320 elements),
-`Smallint` (4.4), `Int32` and `Int64` (4.8). `exit` and `at_exit` exist (see 2.9).
+`Lazy`, `Printf` ([4.3](#43-printf)), `LargeArray` (arrays of up to 16320 elements),
+`Smallint` ([4.4](#44-smallint)), `Int32` and `Int64` ([4.8](#48-int32-and-int64)). `exit` and `at_exit` exist (see [2.9](#29-program-termination)).
 
 ### 4.3 `Printf`
 
@@ -635,7 +659,7 @@ exist, so a keyboard channel never waits for more than needed), `Genlex`,
 (including `%f`, which uses the BASIC ROM routines where possible). It does not
 support the conversions of `int32`, `int64` and `nativeint`, `%#d`, `%e`, `%E`,
 `%h`, `%H`, `%(` and `%{`, which raise `Invalid_argument`. The precision of `%f`
-can be 100 at most. Messages and escapes use PETSCII (see 2.4).
+can be 100 at most. Messages and escapes use PETSCII (see [2.4](#24-chars-and-strings)).
 
 ### 4.4 `Smallint`
 
@@ -651,7 +675,7 @@ convert from and to `int` once, at the beginning and at the end. The comparison
 operators of the module are monomorphic and unsigned; those of the standard
 library are wrong for the ordering when a smallint is greater than 127, so do not
 use them (`open Smallint` is discouraged: write `Smallint.(a < b)` or
-`module S = Smallint`). The optimizations of 3.2 apply (`-O fused-instr`,
+`module S = Smallint`). The optimizations of [3.2](#32-direct-calls-and-the-peephole-optimizer) apply (`-O fused-instr`,
 `kdiv-smint`, `inline-sm`).
 
 ### 4.5 Sorting
@@ -717,7 +741,7 @@ and `stable_sort` are described in 4.5, `Printf` in 4.3, `Hashtbl.hash` in 4.6.
   `Hw.Mem.peek_at` (an `int` has only 15 bits): the first address of the heap, the
   address that follows its last byte, the lowest address of the stack and the one
   that follows its highest byte. `Sys.kernal_off` is `true` for a program built
-  with `-kernal-off` (3.9). They cost nothing in a program that does not use them.
+  with `-kernal-off` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)). They cost nothing in a program that does not use them.
 
 ## 5. The `C64` hardware library
 
@@ -751,7 +775,7 @@ faster `locate` for the hires and multicolor modes follow from this.
   only for the I/O area `$D000-$DFFF`: use `Mem.unsafe_poke` for other
   addresses. `peek_ram`, `peek_at` and `poke_at` are never inlined. The address
   must be a literal, or an expression on literals that the preprocessor folds
-  (7.3), like `0xD020 - 0x10000`.
+  ([7.3](#73-constant-folding)), like `0xD020 - 0x10000`.
 * **`-O inline-hwvar`** (`-O time`): the same when the address is computed at run
   time, for `Hw.Mem.peek_view`, `peek8_view`, `unsafe_poke`, `unsafe_poke8` and
   for `peek`, `peek8`, `poke`, `poke8` of `Hw.Vic`, `Hw.Sid`, `Hw.Cia1` and
@@ -764,16 +788,16 @@ faster `locate` for the hires and multicolor modes follow from this.
 ### 5.4 Memory, screen and graphics layouts
 
 `Hw.Mem.peek_view` shows the memory as the CPU sees it, `peek_ram` the RAM only;
-with `-kernal-off` (3.9) the two agree above `$A000`, and `Sys.kernal_off` tells
+with `-kernal-off` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)) the two agree above `$A000`, and `Sys.kernal_off` tells
 which case applies. Addresses are given as (page, offset) pairs where an `int`
-cannot hold them (2.2).
+cannot hold them ([2.2](#22-integers)).
 
 The graphics module `Gfx` has the layouts of the VIC-II banks. The third one,
 **`Gfx.bank3`**, uses the VIC bank 3 (`$C000-$FFFF`): the screen at `$C000`, the
 sprite pointers at `$C3F8`, the sprite data in `$C400-$CFFF` (blocks 16 to 63)
 and the bitmap at `$E000-$FF3F`; the I/O area `$D000-$DFFF` is not touched.
 It is incompatible with `-stack-hi`, and the program must be built with
-`-kernal-off -mem 0xBFFF` (3.9). The other layouts are described in the
+`-kernal-off -mem 0xBFFF` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)). The other layouts are described in the
 documentation of `Gfx` (`man 3bc C64`).
 
 ### 5.5 Bytes without conversions (`Smallint`)
@@ -791,7 +815,7 @@ only if used), `Sprite.define_vec` and `Disk.input_smallint`, `input_vec`,
 bits (PAL/NTSC detection); `clamp` does not link the polymorphic comparisons;
 `Pulse.out` rejects values that would wrap to a negative number. These are
 properties of the library, listed because the same pitfalls apply to your own
-primitives (10.1).
+primitives ([10.1](#101-integers-are-15-bits)).
 
 ## 6. The SQL library `sqllib`
 
@@ -800,14 +824,14 @@ a D64/D81 disk image, made of `Pager` (pages with an undo journal), `Btree`,
 `Table` and `Sql`. `Sql` is the abstract syntax of SQL as an OCaml data type
 (`Sql.stmt`; `Sql.Q` has the operators for the conditions): the statements are
 OCaml data, so the program has no lexer and no parser. They can also be written
-in SQL with `[%sql "..."]`, translated at compile time by `bcamlppx` (7.5). The
+in SQL with `[%sql "..."]`, translated at compile time by `bcamlppx` ([7.5](#75-sql-statements-sql-)). The
 limits of the implementation are in the documentation of `Sql`.
 
 ## 7. The preprocessor `bcamlppx`
 
 ### 7.1 PETSCII and ASCII literals
 
-All string and character literals are converted to PETSCII (2.4). The
+All string and character literals are converted to PETSCII ([2.4](#24-chars-and-strings)). The
 directives of format strings are not converted; `[%petscii "..."]` and
 `[%ascii "..."]` force the conversion of the literal they enclose, in either
 direction. `man bcamlppx` has the details. A text such as `"100% done"` or
@@ -835,11 +859,11 @@ negative number, literals with a suffix (`5l`, `5L`, `5n`), and everything insid
 a local open (`M.(...)`, `let open M in ...`), where the operators may be those
 of `M`. The operators must be the `Stdlib` ones: a global `open M` that redefines
 `+` on integers is not seen by the preprocessor. Since the address becomes a
-literal, `-O inline-hw` applies to it (5.3).
+literal, `-O inline-hw` applies to it ([5.3](#53-inline-hardware-access-bcamlnat)).
 
 ### 7.4 Polymorphic variants
 
-The tags are remapped to 15-bit hashes (2.6). `bcamlc` and `bcamlnat` keep the
+The tags are remapped to 15-bit hashes ([2.6](#26-variants-and-polymorphic-variants)). `bcamlc` and `bcamlnat` keep the
 tags already assigned in a database file (`-db FILE`, by default the output name
 with the `.db` suffix) that must be the same for every unit of the program and of
 the libraries it uses; `bcamlppx -nodb` (used with `bcamlopt`) computes the
@@ -916,11 +940,11 @@ GC-safe if, at the moment of each `caml_alloc` call, it follows the rules below,
 which hold for both collectors: they have the same roots and the same view of the
 values in them, and differ only in how they work.
 
-The audience of chapters 8 to 11 is the author of custom primitives (6502
+The audience of chapters [8](#8-writing-primitives-heap-allocation-and-gc-safety) to [11](#11-symbol-namespace) is the author of custom primitives (6502
 assembly, ACME); they apply to all the compilers. Sections 8.1-8.7 are about heap
-allocation and GC safety, chapter 9 about calling BASIC ROM routines (including
-where to copy the data passed to them), chapter 10 collects the remaining
-conventions (integers, primitive table, purity, exit) and chapter 11 the reserved
+allocation and GC safety, [chapter 9](#9-calling-basic-rom-routines-floating-point-and-others) about calling BASIC ROM routines (including
+where to copy the data passed to them), [chapter 10](#10-other-conventions) collects the remaining
+conventions (integers, primitive table, purity, exit) and [chapter 11](#11-symbol-namespace) the reserved
 symbol namespace.
 
 | | mark-and-compact (default) | stop-and-copy |
@@ -955,7 +979,7 @@ The collector updates the following locations (the *roots*):
 |----------------------------------------|---------------------------------------------|
 | `ACCU`                                 | the accumulator                             |
 | `ENV`                                  | the current environment / closure           |
-| Caml stack, from `SP` up to `caml_stack_end` | the **live** part only (see 8.4)        |
+| Caml stack, from `SP` up to `caml_stack_end` | the **live** part only (see [8.4](#84-why-only-the-live-stack-counts))        |
 | Global table and global data           | scanned block by block                      |
 
 Everything else is **not** a root and is **not updated**: `TMP`, `BLK`, `HEAP`,
@@ -1019,7 +1043,7 @@ heap range.
 ```
 
 * It clobbers the zero-page bytes starting at `GC` ($3E-$45; mark-and-compact
-  also uses `$46-$48`, see the table in the introduction).
+  also uses `$46-$47`, see [11.2](#112-other-zero-page-symbols)).
 * `Y` is **not** required to be 0 on entry (e.g. `CLOSURE` calls it with `Y` =
   high byte of the code pointer): `caml_alloc` loads `Y = 0` before starting a
   collection, because the collector's loops rely on it. Anything *you* call
@@ -1372,7 +1396,7 @@ pass the address of the copy (as `caml_compare_val_double_tag` does for
 
 Writing is not a problem: stores always go to the RAM (`MOVMF` into a heap block
 is fine). Remember that the GC may move the block: the copy must be made from
-a pointer reloaded from `ACCU`/`SP[i]` (see sections 8.2-8.7). Where to put the
+a pointer reloaded from `ACCU`/`SP[i]` (see sections [8.2](#82-rules-in-short)-[8.7](#87-checklist-after-jsr-caml_alloc)). Where to put the
 copy is the subject of 9.6.
 
 ### 9.3 Float operands: use `caml_float_unop` / `caml_float_binop`
@@ -1403,7 +1427,7 @@ my_exp
 does not touch FAC/ARG, so allocating between the ROM operation and `MOVMF` is
 safe. Both `unop` and `binop` must be called **directly** from the primitive
 (one `JSR` level): they save the CPU stack pointer that the overflow handler
-will restore (see 9.5), so nothing may be left on the hardware stack between
+will restore (see [9.5](#95-errors-raised-by-the-rom-never-come-back)), so nothing may be left on the hardware stack between
 that call and the ROM call.
 
 ### 9.4 Zero page used by the ROM routines
@@ -1471,7 +1495,7 @@ area in RAM that is always visible and that satisfies all of the following:
 
 1. it is **below `$A000`** and outside the program: zero page and pages 1-3
    qualify, the program starts at `$0801`;
-2. it is **not written by the ROM routine** you are about to call (8.4);
+2. it is **not written by the ROM routine** you are about to call ([8.4](#84-why-only-the-live-stack-counts));
 3. it is **not in use** by the runtime, the standard library or data that must
    survive the call.
 
@@ -1479,12 +1503,11 @@ The areas, from the smallest:
 
 | Area | Size | Use and caveats |
 |---|---|---|
-| zero page cells of `TMP` that the FP routines leave alone (8.4) | a few bytes | enough for one 5-byte float operand. |
+| zero page cells of `TMP` that the FP routines leave alone ([8.4](#84-why-only-the-live-stack-counts)) | a few bytes | enough for one 5-byte float operand. |
 | low page 1, above the ROM's own output | 10-16 bytes | the ROM builds the `FOUT` result at `$0100` and uses the area above it for conversions: use it only when no `FOUT` result is needed (`stdlib_format.asm` keeps two 5-byte floats at `$0110` and `$0115`). This relies on the CPU stack, which grows down from the top of the page, not reaching it: keep `JSR` nesting shallow. |
 | BASIC input buffer, `C64_BUF` (`$0200-$0258`) | 89 bytes | the natural place for strings passed to `FIN`/`STROUT`-like routines (up to 88 characters + the terminating 0). It holds the command line read by `Sys.argv` until module `Sys` is initialised (`caml_nonstd_sys_argv`), so do not overwrite it before that; the float conversions in `stdlib_floats.asm` already use it. |
 | `$02A7-$02FF` | 89 bytes | **in use**: the runtime saves the zero page there at start and restores it at exit (78 bytes with bcamlopt, 35 with bcamlc); do not use it for scratch data. |
 
-A program that uses only the standard library gets a shorter exit: `caml_end` (loader.asm) resets the VIC, SID, CIA and the Kernal vectors (`RESTOR`, `IOINIT`, `VICINIT`) and restores the VIC colors and memory control only if the program can have changed them, i.e. if it links a routine of c64lib (`tools/mkdepends` sets `caml_AUX__caml_hw_exit` from the used primitives), has assembly files of its own or IRQ handlers, or uses `-kernal-off`. The BASIC program pointer (`$7A/$7B`) is not saved: `float_of_string` restores it by itself. An assembly routine of the user that calls `FIN` or `CHRGET` must do the same.
 | cassette buffer, `C64_TBUFFR` (`$033C-$03FB`) | 192 bytes | not used by the runtime, the standard library or c64lib; free unless the program does tape I/O. The best choice for large or long-lived scratch data. |
 
 Procedure: reload the source pointer from a root (`ACCU`, `SP[i]`) *after* any
@@ -1496,7 +1519,7 @@ into it with the pointer reloaded again.
 ### 9.7 Checklist for ROM calls
 
 - [ ] `+caml_JSR_BASROM`, never a bare `JSR`, for BASIC ROM routines.
-- [ ] Memory operands copied to a scratch area (8.6) under
+- [ ] Memory operands copied to a scratch area ([8.6](#86-checklist-before-each-jsr-caml_alloc)) under
       `caml_basic_rom_overlap`, from pointers reloaded after any `caml_alloc`;
       never to the primitive's own code/data area, the heap or the globals.
 - [ ] Float arguments loaded with `caml_float_unop`/`caml_float_binop`, called
@@ -1552,6 +1575,16 @@ exit code in `C64_SAREG/C64_SXREG`, restore the CPU stack pointer
 that must abandon the current computation; anything left on the hardware stack
 is discarded.
 
+A program that uses only the standard library gets a shorter exit: `caml_end`
+(loader.asm) resets the VIC, SID, CIA and the Kernal vectors (`RESTOR`,
+`IOINIT`, `VICINIT`) and restores the VIC colors and memory control only if the
+program can have changed them, i.e. if it links a routine of c64lib
+(`tools/mkdepends` sets `caml_AUX__caml_hw_exit` from the used primitives), has
+assembly files of its own or IRQ handlers, or uses `-kernal-off`. The BASIC
+program pointer (`$7A/$7B`) is not saved: `float_of_string` restores it by
+itself. An assembly routine of the user that calls `FIN` or `CHRGET` must do the
+same.
+
 ### 10.6 Interrupt handlers in assembly (`C64.Irq`)
 
 An interrupt handler is an assembly routine of the program; OCaml only tells the
@@ -1595,7 +1628,7 @@ The routine runs in interrupt context, with the I flag set, and may change A, X
 and Y. It must not use the heap or OCaml values, nor the memory of the runtime
 (see the zero page map of the compiler in use), and must be short: it delays the
 main program and the other interrupts. Data for the program go in an area of the
-routine's own, read by the program with a primitive of yours (chapter 8), that
+routine's own, read by the program with a primitive of yours ([chapter 8](#8-writing-primitives-heap-allocation-and-gc-safety)), that
 masks the interrupts (`SEI` ... `PLP`) during a multi-byte reading; a flag byte
 can serve as a semaphore. In a program that does not allocate memory in an
 interrupt there is nothing else to worry about: the GC never sees the routine.
@@ -1654,7 +1687,7 @@ let () =
   the ROM, and a `fetch` writes there too. The I/O area is visible (`~page:0xD8`
   is the color RAM, whose high nibbles are meaningless); the Kernal ROM is seen
   if it is on, so use `bcamlopt -kernal-off` for a bitmap in bank 3. The
-  chapter on interrupts applies: the CPU is stopped for about one cycle per byte,
+  chapter on interrupts ([10.6](#106-interrupt-handlers-in-assembly-c64irq)) applies: the CPU is stopped for about one cycle per byte,
   so 8000 bytes delay an IRQ by less than half a PAL frame (19656 cycles); move
   the large blocks in the vertical blanking.
 * **`Reu.Store`** reserves `count` consecutive slots of `slot_size` bytes in the
@@ -1724,7 +1757,7 @@ let () =
 * **Fields.** `~filter` is one of `any`, `digits`, `letters`, `alnum`, `hex` or a
   function of yours; `~accept` decides if RETURN is accepted (`input_int` uses it
   for `~min`/`~max`); the field scrolls if `maxlen > width`.
-* **Comparisons.** The module compares only integers (10.4), but remember that
+* **Comparisons.** The module compares only integers ([10.4](#104-polymorphic-comparison-is-expensive)), but remember that
   `= Some (0, 2)` in your own code is a polymorphic comparison.
 
 The module is tested with scripted key presses (the keyboard buffer is filled
@@ -1846,9 +1879,9 @@ self-sufficient: it unpacks and builds the OCaml 4.14.5 release bundled in
 `ocaml-4.14.5.tar.gz.sha256`) and the bundled OByteLib and ocamlclean, so no
 `opam` switch is needed, and later installations of OCaml packages cannot break
 the compilers. The same OCaml release is the reference of the standard library
-(4.1). The files in `src/ocaml/ocaml-4.14.5-6502/` (see `src/ocaml/README.md`) are copied over
+([4.1](#41-reference-version-and-compatibility)). The files in `src/ocaml/ocaml-4.14.5-6502/` (see `src/ocaml/README.md`) are copied over
 that source and add the 6502 back end to it; it only changes code guarded by `Config.architecture = "6502"`, and
-the modified files carry the markers of 4.1 and the library header. See
+the modified files carry the markers of [4.1](#41-reference-version-and-compatibility) and the library header. See
 `INSTALL.md` for the details, the options and the installation.
 
 ### 12.2 Tools
@@ -1857,7 +1890,7 @@ the modified files carry the markers of 4.1 and the library header. See
   generates, so that they can be avoided with type annotations (each one links
   `caml_compare_val`, about 1 KB).
 * `tools/mkproto` generates the C file with the prototypes of the primitives
-  that the bytecode linker needs (see 11).
+  that the bytecode linker needs (see [11](#11-symbol-namespace)).
 * `tools/mkdepends` computes the dependencies among the assembly files.
 * `tools/sync_stdlib_docs` brings the documentation of the standard library in
   line with the reference OCaml release.
