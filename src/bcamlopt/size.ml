@@ -615,35 +615,182 @@ let bit_stubs ?(verbose = false) texts =
   end
 
 (* ---------------------------------------------------------------------------
-   -O lax: stable illegal opcodes of the 6510
+   -O lax: stable illegal opcodes of the 6510  (lda/ldx M : [code] : tax/txa -> lax M)
    --------------------------------------------------------------------------- *)
 
-(* lda M / tax  ->  lax M   (M: zp, abs, zp,y, abs,y, (zp),y; not the
-   immediate form, which is unstable) *)
-let lax_arg a =
+(* lda M : <CODE> : tax   ->   lax M : <CODE>
+   ldx M : <CODE> : txa   ->   lax M : <CODE>
+   (<CODE> may be empty: the plain pair lda M : tax, ldx M : txa).
+
+   M: zp, abs, zp,y, abs,y, and (zp),y only for lda; not the immediate form
+   of lax, which is unstable; not ,x (lax has no such mode).
+
+   The load is done where the first instruction was, with the same flags N and
+   Z of lda/ldx, and the second register is already right when <CODE> starts, so
+   that the transfer at the end can go. This is correct if:
+   - <CODE> is made of instructions of the table `effects` only, and does not
+     touch the registers involved: after lda M, A is the value of M and X is
+     loaded at the same time, so that <CODE> must not read nor write X and must
+     not write A (it may read A); the dual for ldx M (it must not read nor
+     write A and must not write X).  The value is the one of M when the load
+     is done, whatever <CODE> stores into M.
+   - nothing enters <CODE> or the transfer from outside and nothing leaves
+     them: no label inside the span that is referenced from outside the span
+     (or that is not a local `.label`), no `rts`, `rti`, `brk`, `jsr` (the
+     routine could use X or A); each `jmp` and branch goes to a local label
+     that lies inside the span (a branch to the label just before the
+     transfer is fine: the transfer goes with the span, X is right on every
+     path);
+   - the flags: tax/txa set N and Z from the value, and the code that follows
+     may read them.  If <CODE> sets N or Z (any instruction of the table with
+     the flag `nz`) the flags at the end of the span would be the ones of
+     <CODE> and not of the transfer: then the instruction that follows the
+     transfer must be one that sets N and Z without reading them (lda, adc,
+     inx ...), and not a label or anything else.  If <CODE> does not set N and
+     Z the flags at the end are the ones of the load, the same ones. *)
+let lax_arg ~ldx a =
   let n = String.length a in
-  (n >= 5 && a.[0] = '(' && ends_with "),y" a)
-  || (let m = if ends_with ",y" a then n - 2 else n in
-      (* [^#(,]+ (,y)? *)
-      m >= 1 && (let ok = ref true in
-                 for i = 0 to m - 1 do if a.[i] = '#' || a.[i] = '(' || a.[i] = ',' then ok := false done; !ok)
-      && (m = n || true))
+  if ldx && n >= 1 && a.[0] = '(' then false
+  else
+    (n >= 5 && a.[0] = '(' && ends_with "),y" a)
+    || (let m = if ends_with ",y" a then n - 2 else n in
+        (* [^#(,]+ (,y)? *)
+        m >= 1 && (let ok = ref true in
+                   for i = 0 to m - 1 do if a.[i] = '#' || a.[i] = '(' || a.[i] = ',' then ok := false done; !ok))
+
+(* effects of an instruction on the registers: reads A, writes A, reads X, writes
+   X, sets N and Z (and does not read them); `ctl` for the jumps and branches.
+   None: not allowed inside the span (unknown instruction, jsr, rts, rti, brk) *)
+type effect = { ra : bool; wa : bool; rx : bool; wx : bool; nz : bool; ctl : bool }
+let e0 = { ra = false; wa = false; rx = false; wx = false; nz = false; ctl = false }
+
+let effects op arg =
+  let la = String.lowercase_ascii arg in
+  (* an index register in the operand: abs,x  zp,x  (zp,x) *)
+  let rx_arg = contains ",x" la in
+  let acc = (la = "" || la = "a") in
+  let e =
+    match op with
+    | "lda" -> Some { e0 with wa = true; nz = true }
+    | "ldx" -> Some { e0 with wx = true; nz = true }
+    | "ldy" -> Some { e0 with nz = true }
+    | "sta" -> Some { e0 with ra = true }
+    | "stx" -> Some { e0 with rx = true }
+    | "sty" -> Some e0
+    | "adc" | "sbc" | "and" | "ora" | "eor" -> Some { e0 with ra = true; wa = true; nz = true }
+    | "cmp" | "bit" -> Some { e0 with ra = true; nz = true }
+    | "cpx" -> Some { e0 with rx = true; nz = true }
+    | "cpy" -> Some { e0 with nz = true }
+    | "tax" -> Some { e0 with ra = true; wx = true; nz = true }
+    | "txa" -> Some { e0 with rx = true; wa = true; nz = true }
+    | "tay" -> Some { e0 with ra = true; nz = true }
+    | "tya" -> Some { e0 with wa = true; nz = true }
+    | "tsx" -> Some { e0 with wx = true; nz = true }
+    | "txs" -> Some { e0 with rx = true }
+    | "inx" | "dex" -> Some { e0 with rx = true; wx = true; nz = true }
+    | "iny" | "dey" | "inc" | "dec" -> Some { e0 with nz = true }
+    | "asl" | "lsr" | "rol" | "ror" ->
+      if acc then Some { e0 with ra = true; wa = true; nz = true } else Some { e0 with nz = true }
+    | "clc" | "sec" | "cld" | "sed" | "cli" | "sei" | "clv" | "nop" -> Some e0
+    | "pha" -> Some { e0 with ra = true }
+    | "pla" -> Some { e0 with wa = true; nz = true }
+    | "php" -> Some e0
+    | "plp" -> Some { e0 with nz = true }
+    | "bcc" | "bcs" | "beq" | "bne" | "bmi" | "bpl" | "bvc" | "bvs" | "jmp" -> Some { e0 with ctl = true }
+    | _ -> None in
+  match e with
+  | Some e when rx_arg && not e.ctl -> Some { e with rx = true }
+  | e -> e
+
+(* the local labels `.name` of the words of a line: all the words that begin
+   with a dot *)
+let dot_words line f =
+  let n = String.length line in
+  let i = ref 0 in
+  while !i < n do
+    if line.[!i] = '.' && (!i = 0 || not (is_word line.[!i - 1])) then begin
+      let j = ref (!i + 1) in
+      while !j < n && is_word line.[!j] do incr j done;
+      if !j > !i + 1 then f (String.sub line !i (!j - !i));
+      i := !j
+    end else incr i
+  done
 
 let lax ?(verbose = false) texts =
-  let n = ref 0 in
+  let n = ref 0 and n_code = ref 0 in
+  (* the references to each local label in all the program (the definition
+     counts, and also any mention, in data or in a comment: more is safe) *)
+  let total = Hashtbl.create 4096 in
+  List.iter (fun t ->
+      List.iter (fun line -> dot_words line (fun w ->
+          Hashtbl.replace total w (1 + (try Hashtbl.find total w with Not_found -> 0))))
+        (split_lines t)) texts;
+  let max_span = 40 in
   let out = List.map (fun t ->
       let l = Array.of_list (split_lines t) in
       let res = ref [] in
-      let i = ref 0 in
       let len = Array.length l in
+      let i = ref 0 in
+      (* the end of the span that begins at line i, or None *)
+      let try_span i =
+        match ins l.(i) with
+        | Some (("lda" | "ldx") as ld, a) when lax_arg ~ldx:(ld = "ldx") a && not (contains ",x" a) ->
+          let ldx = ld = "ldx" in
+          let tr = if ldx then "txa" else "tax" in
+          let labels = Hashtbl.create 8 and targets = ref [] in
+          let sets_nz = ref false in
+          let j = ref (i + 1) and fin = ref None and bad = ref false in
+          while !fin = None && not !bad && !j < len && !j - i <= max_span do
+            let line = l.(!j) in
+            (match ins line with
+             | Some (op, arg) when op = tr && arg = "" -> fin := Some !j
+             | Some (op, arg) ->
+               (match effects op arg with
+                | None -> bad := true
+                | Some e ->
+                  if ldx then (if e.ra || e.wa || e.wx then bad := true)
+                  else (if e.rx || e.wx || e.wa then bad := true);
+                  if e.nz then sets_nz := true;
+                  if e.ctl then targets := arg :: !targets;
+                  incr j)
+             | None ->
+               let s = strip line in
+               if s = "" || s.[0] = ';' then incr j
+               else if line.[0] = '.' && String.for_all is_word (String.sub s 1 (String.length s - 1))
+                       && String.length s > 1 then (Hashtbl.replace labels s !j; incr j)
+               else bad := true)
+          done;
+          (match !fin with
+           | Some f when not !bad ->
+             (* the jumps and the branches stay inside; the labels are not referenced from outside *)
+             let inside = Hashtbl.create 8 in
+             for q = i to f do dot_words l.(q) (fun w ->
+                 Hashtbl.replace inside w (1 + (try Hashtbl.find inside w with Not_found -> 0))) done;
+             let ok_targets = List.for_all (fun x -> Hashtbl.mem labels x) !targets in
+             let ok_labels = Hashtbl.fold (fun lab _ acc ->
+                 acc && (try Hashtbl.find inside lab = Hashtbl.find total lab with Not_found -> false)) labels true in
+             let ok_flags =
+               not !sets_nz
+               || (f + 1 < len
+                   && (match ins l.(f + 1) with
+                       | Some (op, arg) -> (match effects op arg with Some e -> e.nz && not e.ctl | None -> false)
+                       | None -> false)) in
+             if ok_targets && ok_labels && ok_flags then Some f else None
+           | _ -> None)
+        | _ -> None in
       while !i < len do
-        match ins l.(!i), (if !i + 1 < len then ins l.(!i + 1) else None) with
-        | Some ("lda", a), Some ("tax", "") when lax_arg a && not (contains ",x" a) ->
-          res := ("\tlax " ^ a) :: !res; incr n; i := !i + 2
-        | _ -> res := l.(!i) :: !res; incr i
+        match try_span !i with
+        | Some f ->
+          (match ins l.(!i) with
+           | Some (_, a) -> res := ("\tlax " ^ a) :: !res
+           | None -> ());
+          for q = !i + 1 to f - 1 do res := l.(q) :: !res done;
+          incr n; if f > !i + 1 then incr n_code;
+          i := f + 1
+        | None -> res := l.(!i) :: !res; incr i
       done;
       join_lines (List.rev !res)) texts in
-  verbose_msg verbose "lax: %d\n" !n;
+  verbose_msg verbose "lax: %d (%d with code between)\n" !n !n_code;
   out
 
 (* ---------------------------------------------------------------------------

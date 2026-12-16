@@ -435,7 +435,7 @@ With **`-O size`** `bcamlopt` applies:
 * `caml_data_segments` reduced to the module block of each unit, the only static data that points into the heap (`seg`; also in `-O time`; the rest of the data of a unit is not scanned by the GC)
 * sharing of identical constant `!word` tables (`data`)
 * constant integer fields of a module are also stored statically in its data block
-* `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M : tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX
+* `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M : tax` and `ldx M : txa` -> `lax M`; also with code in between, `lda M : <code> : tax` -> `lax M : <code>`, and dually for `ldx`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX. The code in between must be straight code of the common instructions, with no `jsr`, `rts`, `rti` or `brk`, it may branch or jump only to local labels inside it that nothing else refers to, it must not write `A` nor read or write `X` (for `ldx`: not read or write `A`, not write `X`), and, if it changes the flags `N` or `Z`, the instruction after the transfer must be one that sets them without reading them (`lda`, `adc`, `inx`, ...); `M` is a zero page or absolute address, with `,y` or `(zp),y` (`lda` only), never an immediate value
 
 The program's own code is 3-4 times smaller.
 
