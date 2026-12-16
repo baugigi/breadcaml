@@ -423,19 +423,19 @@ With **`-O size`** `bcamlopt` applies:
 * tail merging
 * the passes of `src/bcamlopt/size.ml` (each can be disabled for bisecting with `BCAMLSIZE_OFF=copy,chain,alias,bit`):
     * copy loops for runs of 6-byte float-cell copies
-    * table search loops for chains of `cmp #K / beq` comparisons
+    * table search loops for chains of `cmp #K : beq` comparisons
     * removal of `caml_ol*` single-`jmp` trampolines and BIT-chained `caml_enter_N` prologue stubs
 * a peephole pass (`BCAMLPEEP_OFF=A..H` disables single rules):
     * `ldy #N` + `iny`s merged
     * dead or repeated `lda`
-    * `clc / lda / adc #0`
+    * `clc : lda : adc #0`
     * runs of `lsr` and of 16-bit `asl`/`rol` shifts; 4+ repeated 16-bit shifts become a loop on X when X is free
-* an allocation site of 5 bytes, `jsr caml_ad0` (or `caml_ad247`, or `lda #tag / jsr caml_ad`) followed by the two descriptor bytes: the routine allocates, calls the collector itself and retries, and returns after the descriptor (`BCAMLSIZE_OFF=ad`; about 40 cycles more per allocation, 4% of the code of the SQL library)
-* a shared `caml_gcr` stub for the remaining `bcc / jsr caml_gcm / !byte ... / jmp retry` sequences (`BCAMLSIZE_OFF=gcr`)
+* an allocation site of 5 bytes, `jsr caml_ad0` (or `caml_ad247`, or `lda #tag : jsr caml_ad`) followed by the two descriptor bytes: the routine allocates, calls the collector itself and retries, and returns after the descriptor (`BCAMLSIZE_OFF=ad`; about 40 cycles more per allocation, 4% of the code of the SQL library)
+* a shared `caml_gcr` stub for the remaining `bcc : jsr caml_gcm : !byte ... : jmp retry` sequences (`BCAMLSIZE_OFF=gcr`)
 * `caml_data_segments` reduced to the module block of each unit, the only static data that points into the heap (`seg`; also in `-O time`; the rest of the data of a unit is not scanned by the GC)
 * sharing of identical constant `!word` tables (`data`)
 * constant integer fields of a module are also stored statically in its data block
-* `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M / tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX
+* `-O lax` (combinable: `-O size,lax`) additionally uses the stable illegal 6510 opcode `lax` (`lda M : tax` -> `lax M`, `!cpu 6510` around the units): the program no longer runs on a 65C02 or 65816 and needs an emulator with LAX
 
 The program's own code is 3-4 times smaller.
 
@@ -503,7 +503,7 @@ written in assembly are registered with `C64.Irq` ([section 10.6](#106-interrupt
 
 ### 3.10 Writing code that compiles small: avoiding throw-away allocations
 
-On a 6502 an allocation is not only a runtime cost: every allocation site in the code costs bytes. Each one is a bump of the heap pointer, a test, a call to the GC stub (`jsr caml_gcrN` followed by a two-byte descriptor of the live registers) and the stores that fill the new block, one `ldy #n / sta (z),y` group per word. A tuple, a cons cell, a closure, a `Some`, a boxed float or a partial application costs a few tens of bytes of code each time it is written in the source, not once. The compiler cannot undo this: it never turns a data structure built at run time into a loop. So, when size or speed matters, write the code so that the intermediate data never exists.
+On a 6502 an allocation is not only a runtime cost: every allocation site in the code costs bytes. Each one is a bump of the heap pointer, a test, a call to the GC stub (`jsr caml_gcrN` followed by a two-byte descriptor of the live registers) and the stores that fill the new block, one `ldy #n : sta (z),y` group per word. A tuple, a cons cell, a closure, a `Some`, a boxed float or a partial application costs a few tens of bytes of code each time it is written in the source, not once. The compiler cannot undo this: it never turns a data structure built at run time into a loop. So, when size or speed matters, write the code so that the intermediate data never exists.
 
 **Example: `near_wall` of the `snake` program.** The first version checks the eight neighbours of a cell by building a list of eight pairs and walking it:
 
@@ -671,7 +671,7 @@ The measurements below come from `sqllib` (1560 lines of OCaml: `Pager`, `Btree`
 | `C64` library | 3 000 |
 | runtime and test | 3 500 |
 
-The code of a function is no longer a sequence of `lda`/`sta`: with `-O size` it is mostly a sequence of `jsr` to the shared routines (7200 calls, 3 bytes each, 21 KB in all). A dead store, a redundant load or a bad register choice is therefore not where the bytes go (a global liveness analysis of the zero-page registers found 8 removable stores in 600). The bytes are proportional to the number of *operations written in the source*, and every operation has a price that depends on its kind. That is the reason why the rules of [3.10](#310-writing-code-that-compiles-small-avoiding-throw-away-allocations) pay: they remove operations, not instructions.
+The code of a function is no longer a sequence of `lda`:`sta`: with `-O size` it is mostly a sequence of `jsr` to the shared routines (7200 calls, 3 bytes each, 21 KB in all). A dead store, a redundant load or a bad register choice is therefore not where the bytes go (a global liveness analysis of the zero-page registers found 8 removable stores in 600). The bytes are proportional to the number of *operations written in the source*, and every operation has a price that depends on its kind. That is the reason why the rules of [3.10](#310-writing-code-that-compiles-small-avoiding-throw-away-allocations) pay: they remove operations, not instructions.
 
 **What one statement costs.** Average marginal size of one statement of each kind, repeated ten times with different constants in the same function (the outlining shares what is identical, so a statement repeated verbatim costs less):
 
