@@ -26,6 +26,10 @@ module Key = C64_key
     screen RAM), not PETSCII: see {!code_of_char} and {!char_of_code}. *)
 module Screen = C64_screen
 
+(** Character user interface: windows, menus, dialog boxes, pop-ups and
+    input fields. *)
+module Ui = C64_ui
+
 (** Hires / multicolor bitmap graphics (VIC-II), 320x200 (hires) or 160x200
     (multicolor, 4 colors per 4x8 cell). Origin (0,0) is the top left.
 

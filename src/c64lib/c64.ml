@@ -19,6 +19,7 @@
 module Hw = C64_hw
 module Key = C64_key
 module Screen = C64_screen
+module Ui = C64_ui
 module Gfx = C64_gfx
 module Sprite = C64_sprite
 module Sound = C64_sound

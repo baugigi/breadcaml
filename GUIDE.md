@@ -90,6 +90,7 @@ with that number.
     * [10.5 Primitives that do not return](#105-primitives-that-do-not-return)
     * [10.6 Interrupt handlers in assembly (`C64.Irq`)](#106-interrupt-handlers-in-assembly-c64irq)
     * [10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)](#107-ram-expansion-reu-rad-and-clones-c64reu)
+    * [10.8 Character user interface (`C64.Ui`)](#108-character-user-interface-c64ui)
 * **[11. Symbol namespace](#11-symbol-namespace)**
     * [11.1 Zero-page registers of the abstract machine (ZAM2)](#111-zero-page-registers-of-the-abstract-machine-zam2)
     * [11.2 Other zero-page symbols](#112-other-zero-page-symbols)
@@ -1675,6 +1676,59 @@ the unit (`detect` is `false`, `banks` is 0, `Store.create` raises `Failure`), o
 `bcamlc`, `bcamlnat` and `bcamlopt`. Not verified on real hardware: the contents
 of the registers after a verify error, the latch behaviour of units without
 DRAM at the probed address, and the color RAM transfers.
+
+### 10.8 Character user interface (`C64.Ui`)
+
+`C64.Ui` builds text mode interfaces on the 40x25 screen: windows that overlap,
+a single row menu (`bar`), a pull down menu (`pull`), a menu bar with pull downs
+(`menu`), dialog boxes (`dialog`, `confirm`), pop-ups (`popup`, `message`) and
+input fields with a controlled content (`input`, `input_int`). It is small on
+purpose: four assembly primitives work on rectangles of the screen RAM and of
+the color RAM (fill, reverse video, save, restore); everything else is OCaml on
+top of them and of `C64.Screen.print_at`. From the ROM it takes the line graphics
+of the frames (screen codes `$40 $5D $70 $6E $6D $7D`, present in both character
+sets) and the keyboard (`C64.Key.wait`, that is Kernal GETIN).
+
+```ocaml
+open C64
+let () =
+  Screen.clear ();
+  match Ui.menu [| "File", [| "New"; "Open"; "Quit" |];
+                   "Help", [| "About" |] |] with
+    Some (0, 2) -> ()                                 (* File / Quit *)
+  | Some (1, 0) -> Ui.message ~title:"About" "BreadCaml\nUi demo"
+  | _ ->
+      if Ui.confirm "Delete the file?" then begin
+        match Ui.input_int ~min:1 ~max:99 ~init:10 10 12 4 with
+          Some n -> ignore n
+        | None -> ()
+      end
+```
+
+* **Overlapping windows.** `open_` saves the rectangle under the window
+  (`2 * w * h` bytes of heap: text and colors) and `close` puts it back, so the
+  windows are a stack: `close` of a window that is not the last one raises
+  `Invalid_argument`. Menus, dialogs, messages and input fields open and close
+  their own windows, or save and restore their rectangle, before returning.
+* **Rectangles.** Every rectangle must lie within the screen, else
+  `Invalid_argument` (the primitives themselves do not check: the checks are in
+  `c64_ui.ml`). A string longer than the window is cut.
+* **Keys.** Cursors, RETURN, RUN/STOP; also the first letter of an item (or of a
+  button) selects it. In the fields DEL erases to the left, INST under the
+  cursor, HOME goes to the start. Keys are PETSCII codes: an unshifted letter
+  is `65..90` (what the literal `"a"` is after the preprocessor) so the strings
+  returned by `input` are in the same case as the literals of the program.
+* **Fields.** `~filter` is one of `any`, `digits`, `letters`, `alnum`, `hex` or a
+  function of yours; `~accept` decides if RETURN is accepted (`input_int` uses it
+  for `~min`/`~max`); the field scrolls if `maxlen > width`.
+* **Comparisons.** The module compares only integers (10.4), but remember that
+  `= Some (0, 2)` in your own code is a polymorphic comparison.
+
+The module is tested with scripted key presses (the keyboard buffer is filled
+before each call) on VICE, with `bcamlc` and `bcamlopt`
+(`testsuite/c64lib/tests/t_c64_20..23`). Not provided on purpose: shadows,
+windows that are raised without being closed, mouse or joystick input, 80
+columns.
 
 ## 11. Symbol namespace
 

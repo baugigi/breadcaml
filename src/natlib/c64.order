@@ -18,6 +18,7 @@ c64_mcu_spi
 c64_mcu_time
 c64_mcu_uart
 c64_screen
+c64_ui
 c64_sound
 c64_irq
 c64_disk
