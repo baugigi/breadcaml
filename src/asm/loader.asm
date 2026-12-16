@@ -211,8 +211,10 @@ caml_loader
         ;; ASCII $5F: convert it here, or the messages of the exceptions raised
         ;; by the runtime ("float_of_string", "Int32.of_string"...) would differ
         ;; from the same literals of the program.
-        !for .i, 0, len(.str) - 1 {
-            !if .str[.i] = $5F { !byte $A4 } else { !text .str[.i] }
+        !if len(.str) > 0 {             ;(!for would count backwards if empty)
+            !for .i, 0, len(.str) - 1 {
+                !if .str[.i] = $5F { !byte $A4 } else { !text .str[.i] }
+            }
         }
         !byte 0                         ; trailing byte(s)
         !if len(.str) % 2 = 0 { !byte 1 }
