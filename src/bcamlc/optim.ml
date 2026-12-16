@@ -77,8 +77,9 @@ let cmn_growstk = make "cmn-growstk" "caml_O_CMNGROWSTK" false
 let cmn_stk2blk = make "cmn-stk2blk" "caml_O_CMNSTK2BLK" true
 
 (* cmn-frame: loops for the transfer of the return frame and of the trap frame
-   between the registers and the stack (they are adjacent in the zero page) *)
-let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" false
+   between the registers and the stack (they are adjacent in the zero page);
+   bytecode too: the frames are moved by the same code *)
+let cmn_frame = make "cmn-frame" "caml_O_CMNFRAME" true
 
 let all = [static_init; fast_path; direct_call; fused_instr; kdiv_smint; inline_hw; inline_hwvar; inline_sm; fused_for; ccall_direct;
            fast_sort; small_sort; cmn_growstk; cmn_stk2blk; cmn_frame]

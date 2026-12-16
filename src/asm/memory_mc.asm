@@ -73,8 +73,9 @@
 ;; pointer is restored in the field PP designates, PP is popped and the scan of
 ;; the parent resumes from the field before it. The root has no parent (PP=0).
 ;;
-;; ZERO PAGE: GC .. GC+8, BLK, HEAP and $47-$48 are used as scratch (HEAP is
-;; restored at the end); TMP is NOT touched.
+;; ZERO PAGE: GC .. GC+9 ($3E-$47), BLK, HEAP are used as scratch (HEAP is
+;; restored at the end); TMP is NOT touched. $48 and up are NOT used: that is
+;; where TRAPSP, ENV and XARGS are (loader.asm).
 
 !zone caml_MEMORY {
 caml_memory
@@ -105,7 +106,7 @@ caml_memory
 .PP     = GC + 4                                ;2 by. inverted-pointer chain
 .WP     = GC + 6                                ;2 by. working pointer
 .EBP    = BLK                                   ;2 by. BAM byte (work)
-.IBP    = $47                                   ;2 by. misc. pointer
+.IBP    = GC + 8                                ;2 by. misc. pointer ($46-$47)
 .RP     = HEAP                                  ;2 by. root pointer (HEAP saved)
 
 ;; Variables (RAM)

@@ -25,8 +25,8 @@ let cx = 1000
 let cy = 1001
 let xy_set = IS.of_list [ cx; cy ]
 
-let names = [ "ACCU", 0xFB; "SP", 0xFD; "ENV", 0x2B; "TRAPSP", 0x2D;
-              "HEAP", 0x49; "BLK", 0x4B; "TMP", 0x4D ]
+let names = [ "ACCU", 0xFB; "SP", 0xFD; "ENV", 0x4A; "TRAPSP", 0x48;
+              "HEAP", 0x2B; "BLK", 0x2D; "TMP", 0x4D ]
 
 let args = IS.of_list (List.init 8 (fun i -> 0x2F + i))
 

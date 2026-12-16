@@ -54,29 +54,29 @@ caml_loader
 !addr {
 	ACCU	= C64_FREKZP     	; 	  2 by. Accumulator
         SP      = C64_FREKZP + 2 	; 	  2 by. Stack Pointer
-  !ifndef caml_BCAMLC {
-        ;; TRAPSP, ENV and XARGS are adjacent, in the same order of the trap frame
-        ;; and of the return frame on the stack, so that the frames can be moved
-        ;; with a loop (-O cmn-frame).
-        TRAPSP  = $2B 			;-$2C     2 by. Trap Pointer
-        ENV     = $2D 			;-$2E     2 by. Environment
-        XARGS   = $2F 			; 	  1 by. Extra_args
-  } else {
-        XARGS   = C64_UNUSZP     	; 	  1 by. Extra_args
-        ENV     = $2B 			;-$2C     2 by. Environment
-        TRAPSP  = $2D 			;-$2E     2 by. Trap Pointer
+        ;; HEAP and BLK are the first ones: in bcamlc the loop that fetches and
+        ;; executes the bytecode follows them ($2F-$3D), in bcamlopt the registers
+        ;; of the compiled code (see asmcomp/6502/arch.ml).
+        HEAP    = $2B 			;-$2C     2 by. Heap Pointer
+        BLK     = $2D 			;-$2E     2 by. caml_alloc: New Block
+  !ifdef caml_BCAMLC {
         caml_interp_fetch = $2F 	;-$3D    15 by. FETCH-EXEC LOOP
         PC                = $30 	;-$31           Program Counter
   }
         GC      = $3E 			;-$46     9 by. caml_alloc
-					;($47-$48       Used by C64_FOUT)
-        HEAP    = $49 			;-$4A     2 by. Heap Pointer
-        BLK     = $4B 			;-$4C     2 by. caml_alloc: New Block
+					;($47           Used by C64_FOUT, and by the
+					; compacting collector as GC+9)
+        ;; TRAPSP, ENV and XARGS are adjacent, in the same order of the trap frame
+        ;; and of the return frame on the stack, so that the frames can be moved
+        ;; with a loop (-O cmn-frame). $48 is not used by the BASIC ROM routines.
+        TRAPSP  = $48 			;-$49     2 by. Trap Pointer
+        ENV     = $4A 			;-$4B     2 by. Environment
+        XARGS   = $4C 			; 	  1 by. Extra_args
         TMP     = $4D 			;Temp.area, towards the BASIC FLPT zone.
                                 	;See stdlib_floats.asm for more info.
 
-;; All ZP memory locations, except for C64_FREKZP (4 by.), C64_UNUSZP (1 by.),
-;; and the FLPT area, must be saved and restored upon exit.
+;; All ZP memory locations, except for C64_FREKZP (4 by.) and the FLPT area,
+;; must be saved and restored upon exit.
         .zpbase = $2B		;start
         .zpend  = $4E		;end + 1
   !ifdef caml_BCAMLOPT {

@@ -286,7 +286,7 @@ an ACME symbol `caml_O_*` in the generated assembly. `-O time` and `-O size` are
 two sets of flags, and only the flags that exist for the compiler are kept.
 
 * **`bcamlc`** (default `-O size`): `static-init` and `fast-sort` in `-O time`;
-  `static-init`, `small-sort` and `cmn-stk2blk` in `-O size`.
+  `static-init`, `small-sort`, `cmn-stk2blk` and `cmn-frame` in `-O size`.
 * **`bcamlnat`** (default `-O time`): `static-init`, `fast-path`, `direct-call`,
   `fused-instr`, `kdiv-smint`, `inline-hw`, `inline-hwvar`, `inline-sm`,
   `fused-for`, `ccall-direct` and `fast-sort` in `-O time`; `static-init`,
@@ -924,7 +924,7 @@ symbol namespace.
 |---|---|---|
 | heap | one space, about 8/9 of the area between the globals and the stack holds data (the rest is the block map and a table)[^3] | two semi-spaces: only half of the area is usable |
 | moving | live blocks slide down, **keeping their order** in memory | live blocks are copied to the other half in the order they are reached |
-| zero page used by the collector | `GC`..`GC+8` (`$3E-$46`), `$47-$48`, `BLK`, `HEAP` (restored) | `GC`..`GC+7` (`$3E-$45`), `BLK`, `HEAP` |
+| zero page used by the collector | `GC`..`GC+9` (`$3E-$47`), `BLK`, `HEAP` (restored) | `GC`..`GC+7` (`$3E-$45`), `BLK`, `HEAP` |
 
 Do not rely on the order of blocks in memory after an allocation, even though
 mark-and-compact preserves it: the program may be built with the other
@@ -1406,7 +1406,7 @@ that call and the ROM call.
 ### 9.4 Zero page used by the ROM routines
 
 The FP routines of the ROM clobber, besides FAC/ARG: `$12`, `$22-$2A`, `$47`
-(`FOUT` overwrites it, and `$48`), and the whole area from `TMP + 9` (`$56`)
+(`FOUT` overwrites it), and the whole area from `TMP + 9` (`$56`)
 to `TMP + 37` (`$72`): `FAC` is at `TMP + 20 .. TMP + 26`, `ARG` at
 `TMP + 28 .. TMP + 34`. The table at the top of `stdlib_floats.asm` lists every
 location. Consequently:
@@ -1416,7 +1416,7 @@ location. Consequently:
   PETSCII conversion routines, `FIN`/`FOUT`, use `TMP + 15 .. 19`);
 - the runtime registers (`ACCU`, `SP`, `ENV`, `TRAPSP`, `XARGS`, `GC`, `HEAP`,
   `BLK`) are not used by the ROM FP routines, with the sole exception of
-  `FOUT`, which overwrites `$47-$48`.
+  `FOUT`, which overwrites `$47`.
 
 ### 9.5 Errors raised by the ROM never come back
 
@@ -1749,9 +1749,9 @@ expect it to keep a value of yours).
 |---|---|---|---|
 | `ACCU` `ACCU+1` | `C64_FREKZP` (`$FB-$FC`) | RW | accumulator: on entry the first argument (a value), on exit the result (a value); a GC root (updated if a GC runs) |
 | `SP` `SP+1` | `C64_FREKZP + 2` (`$FD-$FE`) | RO | Caml stack pointer: `(SP),Y` reads the following arguments (`SP[0]` = second argument, at `Y = 0` and `1`, `SP[1]` at `Y = 2` and `3`, ...); the call glue pops them, the primitive must not change `SP` |
-| `ENV` `ENV+1` | `$2B-$2C` | RO | environment / current closure; a GC root, must be left as found |
-| `XARGS` | `C64_UNUSZP` (`$02`) | N/A | number of extra arguments of an application in progress |
-| `TRAPSP` `TRAPSP+1` | `$2D-$2E` | N/A | trap pointer (exception handlers) |
+| `ENV` `ENV+1` | `$4A-$4B` | RO | environment / current closure; a GC root, must be left as found |
+| `XARGS` | `$4C` | N/A | number of extra arguments of an application in progress |
+| `TRAPSP` `TRAPSP+1` | `$48-$49` | N/A | trap pointer (exception handlers) |
 | `PC` `PC+1` | `$30-$31` | N/A | program counter (bytecode build only, `-Dcaml_BCAMLC`) |
 | `caml_interp_fetch` | `$2F-$3D` | N/A | fetch-execute loop, copied into zero page (bytecode build only) |
 

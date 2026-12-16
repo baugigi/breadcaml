@@ -663,7 +663,7 @@ let emit_store chunk addr arg =
   fin ()
 
 (* Allocation. caml_alloc_n (runtime, shared): X = size in words including
-   the header; on success C=0 and BLK ($4B) = address of field 0 (the header,
+   the header; on success C=0 and BLK = address of field 0 (the header,
    written by the compiled code, is at BLK-2); if there is no room C=1 and
    nothing has changed. The out-of-line stub saves the live registers in the
    stack (4 bytes each, Val as is, Int in the odd-padded form) so that the GC
@@ -738,7 +738,7 @@ let emit_alloc i bytes =
       ins "!byte %d,%d,%d,%d,%d" words (m land 255) ((m lsr 8) land 255) ((m lsr 16) land 255) ((m lsr 24) land 255);
       ins "jmp %s" retry) :: !stubs
   end;
-  ins "lda $4B"; sta res 0; ins "lda $4C"; sta res 1
+  ins "lda BLK"; sta res 0; ins "lda BLK+1"; sta res 1
   end
 
 let reload_retaddr () =

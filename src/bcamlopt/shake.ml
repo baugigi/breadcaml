@@ -221,7 +221,7 @@ let canon_body sym (lines : string array) =
 
 (* ---- zero page cells ---- *)
 
-let names_zp = [ "ACCU", 0xFB; "ACC2", 0xBE; "SP", 0xFD; "TMP", 0x4D; "HEAP", 0x49; "BLK", 0x4B ]
+let names_zp = [ "ACCU", 0xFB; "ACC2", 0xBE; "SP", 0xFD; "TMP", 0x4D; "HEAP", 0x2B; "BLK", 0x2D ]
 
 let re_cz = Str.regexp "^\\$\\([0-9A-Fa-f][0-9A-Fa-f]\\)\\(\\+\\([0-9]+\\)\\)?$"
 let re_cn = Str.regexp "^\\([A-Z0-9]+\\)\\(\\+\\([0-9]+\\)\\)?$"
@@ -523,9 +523,9 @@ let dce_entry (lines : string array) prefix (field_live : int -> bool) ?(intfold
               header is written through BLK by caml_alloc_h *)
            r := RS.add RX !r;
            if arg = "caml_alloc_h" then r := RS.add RA !r;
-           wr := RS.union !wr (RS.of_list [ RA; RC; RCell 0x4B; RCell 0x4C ]);
+           wr := RS.union !wr (RS.of_list [ RA; RC; RCell 0x2D; RCell 0x2E ]);
            eff := true;
-           Hashtbl.replace reg 'A' U; Hashtbl.remove cellv 0x4B; Hashtbl.remove cellv 0x4C
+           Hashtbl.replace reg 'A' U; Hashtbl.remove cellv 0x2D; Hashtbl.remove cellv 0x2E
          | "call" ->
            (* unknown routine: reads and writes anything *)
            r := RS.union !r (RS.of_list [ RA; RX; RY; RC; RAllCells ]);

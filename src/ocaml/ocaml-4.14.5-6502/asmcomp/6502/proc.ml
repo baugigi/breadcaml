@@ -47,8 +47,8 @@ let word_addressed = false
    Register 0..3: arguments/results (first [num_arg_regs] arguments).
    All registers are caller-saved.
 
-   Fixed (not allocatable): ACCU $FB-$FC, SP $FD-$FE, TRAPSP $2D-$2E,
-   HEAP $49-$4A, BLK $4B-$4C, ENV $2B-$2C. *)
+   Fixed (not allocatable): ACCU $FB-$FC, SP $FD-$FE, HEAP $2B-$2C,
+   BLK $2D-$2E, TRAPSP $48-$49, ENV $4A-$4B. *)
 
 let num_int_regs = Array.length Arch.zp_pair
 let num_float_regs = 4

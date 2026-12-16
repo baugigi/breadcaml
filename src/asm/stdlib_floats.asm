@@ -20,18 +20,19 @@
 
 ;; Breadcaml Address BASIC float routines
 ;; --------- ------- ----------------------------------------------------------
-;; XARGS     $02      <UNUSED>
+;; <UNUSED>  $02-$11 <UNUSED>
 ;; <UNUSED>  $12     used by tan and, preparing tan, by sin/cos routines
 ;; <UNUSED>  $22-$23 used to move variables into FAC/ARG and back to memory
 ;; <UNUSED>  $24-$25 used during FP comparisons and PETSCII to FP conversion
 ;; <UNUSED>  $26-$2A result of multiplication or division
-;; ENV       $2B-$2C  <UNUSED>
-;; TRAPSP    $2D-$2E  <UNUSED>
+;; HEAP      $2B-$2C  <UNUSED>
+;; BLK       $2D-$2E  <UNUSED>
 ;; Interpr.  $2F-$3D  <UNUSED>
-;; GC        $3E-$45  <UNUSED>
-;; <UNUSED>  $47     used by FOUT
-;; HEAP      $49-$4A  <UNUSED>
-;; BLK       $4B-$4C  <UNUSED>
+;; GC        $3E-$46  <UNUSED>
+;; <UNUSED>  $47     used by FOUT (and by the mark-and-compact collector)
+;; TRAPSP    $48-$49  <UNUSED>
+;; ENV       $4A-$4B  <UNUSED>
+;; XARGS     $4C      <UNUSED>
 ;; TMP+0,8   $4D-$55  <UNUSED>
 ;; TMP+9     $56     used in addition, subtraction, and by the exp function
 ;; TMP+10,14 $57-$5B  <UNUSED>
