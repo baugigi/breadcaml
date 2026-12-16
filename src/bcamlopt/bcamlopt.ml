@@ -470,7 +470,10 @@ let () =
   w "!if caml_stack_start < caml_glob_end {";
   w "\t!serious \"ERROR: Not enough memory for stack.\"";
   w "}";
-  let asm = absolute (out_prefix ^ ".asm") in
+  (* in the work directory (removed without -keep): a file next to the output would overwrite the
+     assembly file of the program that has the same name as the output (splitscreen.asm for
+     splitscreen.prg) and would include itself *)
+  let asm = Filename.concat work "prog.asm" in
   (* the Python wrote '\n'.join(out) + '\n': one line per w *)
   write_file asm (Buffer.contents out);
   (* Branch relaxation: the back end emits short conditional branches to local

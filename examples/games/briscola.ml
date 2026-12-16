@@ -24,7 +24,7 @@
    - when the stock is empty the human's hand is known exactly, and the best
      card is found by a complete minimax search.
    Keys: 1, 2, 3 to play a card.
-   Compile with:  bcamlopt -mem 0xCFFF briscola.ml
+   Compile with:  bcamlopt -lib c64 -mem 0xCFFF briscola.ml
    or             bcamlnat -O time c64lib.cma -mem 0xCFFF briscola.ml *)
 open C64
 module Scr = Screen

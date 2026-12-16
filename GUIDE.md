@@ -533,7 +533,7 @@ The program shrinks from 17525 to 17193 bytes with `-O size` (332 bytes, with th
 
 **Rules of thumb:**
 
-* **Look at where the allocations are.** In the `.asm` file (option `-keep` of `bcamlopt`) every allocation site has a `.A<n>` label followed by `jsr caml_ad0` / `caml_ad247` / `caml_ad` (or `jsr caml_gcr<N>`): counting them per function shows where the code is spent.
+* **Look at where the allocations are.** In the `.asm` file (option `-keep` of `bcamlopt`, which leaves it in `<output>.bcamlopt/prog.asm`) every allocation site has a `.A<n>` label followed by `jsr caml_ad0` / `caml_ad247` / `caml_ad` (or `jsr caml_gcr<N>`): counting them per function shows where the code is spent.
 * **Do not build a list or an array only to iterate over it.** Use `for` loops or a tail-recursive function with integer counters, as above. A list or tuple whose elements are all constants is different: it is emitted once as static data and costs nothing at run time (arrays are mutable, so they are always allocated).
 
     **Wrong**

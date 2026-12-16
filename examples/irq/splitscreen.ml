@@ -2,7 +2,7 @@
 
    The raster interrupt routine is in splitscreen.asm (see the comments there).
 
-     bcamlopt -O size -mem 0x7FFF -o splitscreen.prg splitscreen.ml splitscreen.asm
+     bcamlopt -O size -mem 0x7FFF -lib c64 -o splitscreen.prg splitscreen.ml splitscreen.asm
      bcamlnat -O size -mem 0x7FFF -o splitscreen.prg c64lib.cma splitscreen.ml splitscreen.asm
      bcamlc   -mem 0x7FFF -o splitscreen.prg c64lib.cma splitscreen.ml splitscreen.asm
 
