@@ -536,123 +536,123 @@ The program shrinks from 17525 to 17193 bytes with `-O size` (332 bytes, with th
 * **Look at where the allocations are.** In the `.asm` file (option `-keep` of `bcamlopt`) every allocation site has a `.A<n>` label followed by `jsr caml_ad0` / `caml_ad247` / `caml_ad` (or `jsr caml_gcr<N>`): counting them per function shows where the code is spent.
 * **Do not build a list or an array only to iterate over it.** Use `for` loops or a tail-recursive function with integer counters, as above. A list or tuple whose elements are all constants is different: it is emitted once as static data and costs nothing at run time (arrays are mutable, so they are always allocated).
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let sum_to n =
-  let l = List.init n (fun i -> i + 1) in      (* n cons cells and a closure *)
-  List.fold_left (+) 0 l
-```
+    ```ocaml
+    let sum_to n =
+      let l = List.init n (fun i -> i + 1) in      (* n cons cells and a closure *)
+      List.fold_left (+) 0 l
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let sum_to n =
-  let s = ref 0 in
-  for i = 1 to n do s := !s + i done;           (* nothing allocated *)
-  !s
-```
+    ```ocaml
+    let sum_to n =
+      let s = ref 0 in
+      for i = 1 to n do s := !s + i done;           (* nothing allocated *)
+      !s
+    ```
 
 * **Do not return tuples or records from small functions.** The caller allocates, the callee fills it and the caller takes it apart again. Return one integer (two small values can be packed with shifts), split the function in two, or write the results in a mutable record or in global `ref`s that already exist.  A tuple that is built and immediately taken apart in the same function may be optimized away by `ocamlopt`, but one that crosses a function call is not.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let divmod a b = (a / b, a mod b)              (* the caller gets a pair *)
-let () = let q, r = divmod 17 5 in print_int (q + r)
-```
+    ```ocaml
+    let divmod a b = (a / b, a mod b)              (* the caller gets a pair *)
+    let () = let q, r = divmod 17 5 in print_int (q + r)
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let div_mod_sum a b = a / b + a mod b           (* only what is needed *)
-let () = print_int (div_mod_sum 17 5)
-```
+    ```ocaml
+    let div_mod_sum a b = a / b + a mod b           (* only what is needed *)
+    let () = print_int (div_mod_sum 17 5)
+    ```
 
 * **Avoid closures and partial applications in the hot paths.** A local function that uses variables of the enclosing function, `List.iter (fun ...)`, `Array.iter`, `List.map` and the like allocate a closure at each call, and a partial application (`f x` when `f` takes two arguments) allocates one too. A top-level function with the free variables as extra parameters, or a loop, does not. Passing the needed values as arguments of a local `let rec` that never escapes (as `dx` and `dy` above) is the cheapest form.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let add_all n l = List.map (fun x -> x + n) l   (* closure on n, at each call *)
-let inc = (+) 1                                  (* partial application *)
-```
+    ```ocaml
+    let add_all n l = List.map (fun x -> x + n) l   (* closure on n, at each call *)
+    let inc = (+) 1                                 (* partial application *)
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let rec add_all n = function                     (* n is an argument: no closure *)
-  | [] -> []
-  | x :: r -> (x + n) :: add_all n r
-let inc x = x + 1
-```
+    ```ocaml
+    let rec add_all n = function                     (* n is an argument: no closure *)
+      | [] -> []
+      | x :: r -> (x + n) :: add_all n r
+    let inc x = x + 1
+    ```
 
 * **Do not capture a `ref` in a closure.** A `ref` that stays inside a function is kept in a register; if a closure uses it, it becomes a heap block. Pass the value and return the new one, or use a mutable field of a record that exists anyway.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let count l =
-  let n = ref 0 in
-  List.iter (fun x -> if x > 0 then incr n) l;  (* n is a heap block *)
-  !n
-```
+    ```ocaml
+    let count l =
+      let n = ref 0 in
+      List.iter (fun x -> if x > 0 then incr n) l;  (* n is a heap block *)
+      !n
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let rec count_pos acc = function                (* the value is passed along *)
-  | [] -> acc
-  | x :: r -> count_pos (if x > 0 then acc + 1 else acc) r
-let count l = count_pos 0 l
-```
+    ```ocaml
+    let rec count_pos acc = function                (* the value is passed along *)
+      | [] -> acc
+      | x :: r -> count_pos (if x > 0 then acc + 1 else acc) r
+    let count l = count_pos 0 l
+    ```
 
 * **Optional arguments allocate.** `?color` receives a `Some c` that the caller builds at each call: in a hot path use a plain argument.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let repeat ?(times = 1) c = for _ = 1 to times do print_char c done
-let () = repeat ~times:3 'a'                    (* builds Some 3 *)
-```
+    ```ocaml
+    let repeat ?(times = 1) c = for _ = 1 to times do print_char c done
+    let () = repeat ~times:3 'a'                    (* builds Some 3 *)
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let repeat times c = for _ = 1 to times do print_char c done
-let () = repeat 3 'a'
-```
+    ```ocaml
+    let repeat times c = for _ = 1 to times do print_char c done
+    let () = repeat 3 'a'
+    ```
 
 * **Strings are allocated by `^`, `string_of_int`, `String.sub`, `Printf`, `Bytes.to_string`.** Print the pieces with several `print_string` calls instead of concatenating them, and use `Bytes` in place of repeated `^` when building a text.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let show n = print_string ("n = " ^ string_of_int n ^ "\n")
-```
+    ```ocaml
+    let show n = print_string ("n = " ^ string_of_int n ^ "\n")
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let show n = print_string "n = "; print_int n; print_newline ()
-```
+    ```ocaml
+    let show n = print_string "n = "; print_int n; print_newline ()
+    ```
 
 * **Constant constructors and small integers do not allocate.** An enumeration (`type dir = Up | Down | ...`), a `bool`, a `char` or an `int` is a single tagged word. Representing a pair of small values as two arguments or as one integer (`x + 40 * y`) is almost always smaller than a pair.
 * **Annotate the types of integers in comparisons** (`(x : int) = y`): `compare` and `=` on a type the compiler does not know go through the polymorphic functions, which are far larger than a `cmp`.
 
-**Wrong**
+    **Wrong**
 
-```ocaml
-let max3 a b c = if a > b then (if a > c then a else c) else if b > c then b else c
+    ```ocaml
+    let max3 a b c = if a > b then (if a > c then a else c) else if b > c then b else c
                                                 (* 'a -> 'a -> 'a -> 'a: polymorphic compare *)
-```
+    ```
 
-**Right**
+    **Right**
 
-```ocaml
-let max3 (a : int) (b : int) (c : int) =
-  if a > b then (if a > c then a else c) else if b > c then b else c
-```
+    ```ocaml
+    let max3 (a : int) (b : int) (c : int) =
+      if a > b then (if a > c then a else c) else if b > c then b else c
+    ```
 
 * **Check the effect.** The compiler is deterministic, so a change can be measured directly: compile with `-O size` before and after and compare the size of the `.prg`.
 
