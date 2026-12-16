@@ -15,8 +15,12 @@
 (* Space Invaders for the C64: multicolor bitmap (aliens, bunkers, score),
    hardware sprites (ship, shots, bombs, UFO), SID sound effects.
    Joystick in port 2, or A / D / SPACE.
-   Compile with:  bcamlnat -O time c64lib.cma -mem 0x7FFF -stack 8 spaceinv.ml
-   (C64.Gfx and C64.Sprite compile with bcamlopt too; not tested with it) *)
+   Compile with:
+     bcamlnat -O time c64lib.cma -kernal-off -mem 0x7FFF -stack-hi -stack 8 spaceinv.ml
+   (with the ROMs on there is not enough memory for the stack: -kernal-off and
+   -stack-hi are needed).  With bcamlopt it compiles with
+     bcamlopt -lib c64 -kernal-off -stack-hi -stack 8 spaceinv.ml
+   (not tested with it) *)
 open C64
 module G = Gfx
 module S = Sprite

@@ -188,6 +188,9 @@ let () =
   let variant = if osize then "size" else "time" in
   let native d = Filename.concat (Filename.concat (Filename.concat !o_libdir "native") variant) d in
   if !o_stdlib = "" then o_stdlib := native "std";
+  (* the assembly primitives of the libraries given by name (c64lib_*.asm, sqllib_*.asm) are in the
+     library directory: -lib c64 is enough, without -asmlib *)
+  let named_libs = List.filter (fun d -> (d = "c64" || d = "sql") && not (Sys.file_exists d)) !o_lib in
   o_lib := List.map (fun d -> if (d = "c64" || d = "sql") && not (Sys.file_exists d) then native d else d) !o_lib;
   let has_flag f = List.mem f (String.split_on_char ' ' !o_flags) in
   if not (has_flag "-nostdlib") then o_flags := !o_flags ^ " -nostdlib";
@@ -397,6 +400,15 @@ let () =
   let lsd d = Array.to_list (Sys.readdir d) in
   let srcs = List.sort compare
       (List.filter_map (fun f -> if starts_with "stdlib_" f && Filename.check_suffix f ".asm" then Some (Filename.concat !o_libdir f) else None) (lsd !o_libdir)) in
+  (* ... unless a file of the same name comes from an -asmlib directory (the source tree) *)
+  let asmlib_names = List.concat_map (fun ad -> lsd ad) (List.tl asm_dirs) in
+  let named_asm =
+    List.concat_map (fun d ->
+        let pre = if d = "c64" then "c64lib_" else "sqllib_" in
+        List.sort compare (List.filter_map (fun f ->
+            if starts_with pre f && Filename.check_suffix f ".asm" && not (List.mem f asmlib_names)
+            then Some (Filename.concat !o_libdir f) else None) (lsd !o_libdir))) named_libs in
+  let srcs = srcs @ named_asm in
   let srcs = srcs @ List.concat_map (fun ad ->
       List.sort compare (List.filter_map (fun f -> if Filename.check_suffix f ".asm" then Some (Filename.concat ad f) else None) (lsd ad)))
       (List.tl asm_dirs) in

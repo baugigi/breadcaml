@@ -228,7 +228,7 @@ val is_randomized : unit -> bool
 (** Return [true] if the tables are currently created in randomized mode
     by default, [false] otherwise.
 
-    {i {b BreadCaml Note} Randomization is not supported; [is_randomized ()]
+    {i {b BreadCaml Note} Randomization is not supported; [is_randomize ()]
     returns always [false].}
     
     @since 4.03.0 *)
@@ -503,7 +503,7 @@ module MakeSeeded (H : SeededHashedType) : SeededS with type key = H.t
     or if randomization is globally on (see {!Hashtbl.randomize}).
 
     {i {b BreadCaml Note} This functor is provided for compatibility only,
-    as randomization and seeding hashing are not supported. Passing
+    as randomization and seeding hashing are not supported. Passsing
     [~random:true] to [create] has no effect and a call to [H.hash seed x]
     is treated as [H.hash 0 x].}
 
