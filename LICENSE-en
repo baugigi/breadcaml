@@ -16,34 +16,63 @@ version 2, the full text of which  is included at the end of this file
   The  following license  terms  apply to  third-party components  and
 libraries:
   
-  1. The  file "acme-crossass-code.tar.bz2"  in the root  directory of
-     the BreadCaml Project is a  mere aggregation of a distribution of
-     the   ACME   cross-assembler   authored  by   Marco   Baye   (see
-     https://sourceforge.net/projects/acme-crossass)  and is  released
-     under the terms  of the GNU GENERAL PUBLIC  LICENSE (GPL) version
-     2;  a  copy  of  that   license  is  also  available  within  the
-     aforementioned    bzip2-compressed    tar   archive,    in    the
+  1. The  file  "acme-crossass-code-0-r454-trunk.tar.bz2" in  the root
+     directory of  the BreadCaml  Project is a  mere aggregation  of a
+     distribution of the  ACME cross-assembler authored by  Marco Baye
+     (see   https://sourceforge.net/projects/acme-crossass)   and   is
+     released under the terms of the  GNU GENERAL PUBLIC LICENSE (GPL)
+     version 2;  a copy of  that license is also  available within the
+     aforementioned    bzip2-compressed    tar    archive,    in   the
      "docs/COPYING" file.
 
-  2. All  files in the "src/stdlib"  directory are a modified  work by
+  2. All files  in the "src/stdlib"  directory are a  modified work by
      Piero Furiesi of the standard library of the "OCaml Core System",
      (C) 1996 INRIA  - Institut National de  Recherche en Informatique
-     et en Automatique (available  at https://ocaml.org).  These files
-     are distributed under the terms  of the GNU LESSER GENERAL PUBLIC
+     et en  Automatique (available at  https://ocaml.org). These files
+     are distributed under the terms of  the GNU LESSER GENERAL PUBLIC
      LICENSE (LGPL) version 2.1 with the so-called "OCaml LGPL Linking
      Exception", whose text is available  in the "LICENSE" file within
      the aforementioned directory.
-   
-  3. All  files in the  "src/bcamlc/ocamlclean" directory are  part of
-     the   OCamlclean  project   by   Benoît   Vaugon  (available   at
-     https://github.com/bvaugon/ocamlclean),   originally  distributed
+
+  3. All  files  in  the  "src/bcamlc/ocamlclean"  directory,  and the
+     related patches  in the "src/bcamlc/patches"  directory, are part
+     of  the  OCamlclean  project  by   Benoît  Vaugon  (available  at
+     https://github.com/bvaugon/ocamlclean),  originally   distributed
      under the "Contrat de licence de logiciel libre CeCILL" / "CeCILL
-     free software  license agreement" version 2.0  (see "LICENSE-fr",
+     free software  license agreement" version  2.0 (see "LICENSE-fr",
      in French, or "LICENSE-en", in English, within the aforementioned
-     directory);they are incorporated into  the BreadCaml Project and,
+     directory); they are incorporated into the BreadCaml Project and,
      pursuant to  Section 5.3.4  of that License,  redistributed under
      the terms of the GNU GENERAL PUBLIC LICENSE (GPL) version 2.
 
+  4. All files  in the  "src/obytelib/obytelib" directory are  part of
+     the   OByteLib   project   by   Benoît   Vaugon   (available   at
+     https://github.com/bvaugon/obytelib),   originally    distributed
+     under the "Contrat de licence de logiciel libre CeCILL" / "CeCILL
+     free software  license agreement" version  2.0 (see "LICENSE-fr",
+     in French, or "LICENSE-en", in English, within the aforementioned
+     directory); they are incorporated into the BreadCaml Project and,
+     pursuant to  Section 5.3.4  of that License,  redistributed under
+     the terms of the GNU GENERAL PUBLIC LICENSE (GPL) version 2.
+
+  5. The file "src/ocaml/ocaml-4.14.5.tar.gz" is a mere aggregation of
+     a compressed  archive containing  the unmodified  sources of  the
+     "OCaml Core  System" version  4.14.5, (C)  1996 INRIA  - Institut
+     National  de   Recherche  en   Informatique  et   en  Automatique
+     (available at https://ocaml.org), distributed  under the terms of
+     the GNU LESSER GENERAL PUBLIC LICENSE (LGPL) version 2.1 with the
+     so-called "OCaml LGPL Linking Exception" (see the "LICENSE" file,
+     in English, within that archive).
+
+  6. All files  in the  "src/ocaml/ocaml-4.14.5-6502" directory  are a
+     modified work by Piero Furiesi of  the "ocamlopt" compiler of the
+     "OCaml   Core   System"   (the   files   in   the  "asmcomp/6502"
+     subdirectory, the  6502 back  end, are new  but derived  from the
+     corresponding back ends of that system) and are distributed under
+     the terms of the GNU LESSER GENERAL PUBLIC LICENSE (LGPL) version
+     2.1 with the so-called "OCaml LGPL Linking Exception", whose text
+     is  available  in  the  "LICENSE" file  (in  English)  within the
+     "src/ocaml/ocaml-4.14.5.tar.gz" archive mentioned in item 5.
 
 
 		 DISCLAIMER OF WARRANTY AND LIABILITY
