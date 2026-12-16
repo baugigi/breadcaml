@@ -1544,9 +1544,13 @@ caml_POPTRP
 }
 
 caml_RAISE
-!ifdef caml_BCAMLOPT {
-        ;; Code of ocamlopt (asmcomp/6502): the trap frame is
-        ;; [handler address (2)][previous TRAPSP (2)]; the exception is in ACCU
+!ifndef caml_BCAMLOPT {                 ;(the code of bcamlc and of the bytecode
+  !ifdef caml_BCAMLC {                  ; interpreters needs a pointer to the PC)
+                @PC = PC
+  } else {                              ;{}
+        @PC = TMP
+  }
+}
 caml_hw_stack_ptr = * + 1
         LDX # <.dummy
         TXS                             ;Clean exit from all JSRs
@@ -1554,9 +1558,12 @@ caml_hw_stack_ptr = * + 1
         BIT caml_is_block               ;is TRAPSP a pointer?
         BEQ +
         JMP caml_uncaught_exn           ;no: failure - exit
-+       STA SP
++       STA SP                          ;yes: restore stack pointer
         LDA TRAPSP + 1
         STA SP + 1
+!ifdef caml_BCAMLOPT {
+        ;; Code of ocamlopt (asmcomp/6502): the trap frame is
+        ;; [handler address (2)][previous TRAPSP (2)]; the exception is in ACCU
         LDY # 0
         LDA (SP),Y
         STA TMP
@@ -1578,58 +1585,43 @@ caml_hw_stack_ptr = * + 1
 +       LDY # 0
         JMP (TMP)
 } else {
-!ifdef caml_BCAMLC {
-                @PC = PC
-} else {                                ;{}
-        @PC = TMP
-}
-caml_hw_stack_ptr = * + 1
-            LDX # <.dummy
-            TXS                         ;Clean exit from all JSRs
-            LDA TRAPSP
-            BIT caml_is_block           ;is TRAPSP a pointer?
-            BEQ +
-            JMP caml_uncaught_exn       ;no: failure - exit
-+           STA SP                      ;yes: restore stack pointer
-            LDA TRAPSP + 1
-            STA SP + 1
-            LDY # 6                     ;ignore hi byte
+        LDY # 6                         ;ignore hi byte
   !ifdef caml_O_CMNFRAME {
-            LDX # 4                     ;get XARGS, ENV and TRAPSP from stack
--           LDA (SP),Y                  ;  (they are adjacent)
-            STA TRAPSP,X
-            DEY
-            DEX
-            BPL -                       ;{Y = 1}
+        LDX # 4                     ;get XARGS, ENV and TRAPSP from stack
+-       LDA (SP),Y                  ;  (they are adjacent)
+        STA TRAPSP,X
+        DEY
+        DEX
+        BPL -                       ;{Y = 1}
   } else {
-            LDA (SP),Y                  ;get XARGS from stack
-            STA XARGS
-            DEY
-            LDA (SP),Y
-            STA ENV + 1
-            DEY
-            LDA (SP),Y
-            STA ENV                     ;get ENV from stack
-            DEY
-            LDA (SP),Y
-            STA TRAPSP + 1
-            DEY
-            LDA (SP),Y
-            STA TRAPSP                  ;get TRAPSP from stack
-            DEY
+        LDA (SP),Y                  ;get XARGS from stack
+        STA XARGS
+        DEY
+        LDA (SP),Y
+        STA ENV + 1
+        DEY
+        LDA (SP),Y
+        STA ENV                     ;get ENV from stack
+        DEY
+        LDA (SP),Y
+        STA TRAPSP + 1
+        DEY
+        LDA (SP),Y
+        STA TRAPSP                  ;get TRAPSP from stack
+        DEY
   }
-            LDA (SP),Y
-            STA @PC + 1
-            DEY
-            LDA (SP),Y
-            STA @PC                     ;get address from stack
-            CLC
-            LDA # 8                     ;pop 4 elements
-            ADC SP
-            STA SP
-            BCC +
-            INC SP + 1
-+           +caml_JMP_CODEPTR @PC       ;{Y = 0 or HALT}
+        LDA (SP),Y
+        STA @PC + 1
+        DEY
+        LDA (SP),Y
+        STA @PC                     ;get address from stack
+        CLC
+        LDA # 8                     ;pop 4 elements
+        ADC SP
+        STA SP
+        BCC +
+        INC SP + 1
++       +caml_JMP_CODEPTR @PC       ;{Y = 0 or HALT}
 }
 
 caml_CCALL
