@@ -36,7 +36,7 @@
     BASIC ROM is switched off during the transfer, so that a bitmap at
     [$A000-$BFFF] is stashed from the RAM under it. The I/O area is visible:
     [~page:0xD8] reaches the color RAM (only the low nibble of each byte is
-    meaningful). The Kernal ROM is seen if it is on: [bcamlopt -kernal-off]
+    meaningful). The Kernal ROM is seen if it is on: [-kernal-off]
     for a bitmap in bank 3.
 
     {b Timing.} The DMA takes about one cycle per byte and stops the CPU

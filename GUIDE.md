@@ -114,7 +114,7 @@ loader, so that they are loaded and started with the usual `LOAD "NAME",8` and
   interpreter: the smallest programs.
 * **`bcamlnat`** generates native 6502 code from the bytecode (a translator
   from the OCaml virtual machine instructions): faster programs.
-* **`bcamlopt`** (experimental) is a driver (`bcamlopt`, written in OCaml, source in `src/bcamlopt/`) around a
+* **`bcamlopt`** is a driver (`bcamlopt`, written in OCaml, source in `src/bcamlopt/`) around a
   6502 port of `ocamlopt` (OCaml 4.14.5): real 6502 code with register
   allocation, tree shaking of the library and optional size optimizations.
 * **`bcamlppx`** is the preprocessor shared by the three compilers (PETSCII
@@ -1618,7 +1618,7 @@ The areas, from the smallest:
 | zero page cells of `TMP` that the FP routines leave alone ([8.4](#84-why-only-the-live-stack-counts)) | a few bytes | enough for one 5-byte float operand. |
 | low page 1, above the ROM's own output | 10-16 bytes | the ROM builds the `FOUT` result at `$0100` and uses the area above it for conversions: use it only when no `FOUT` result is needed (`stdlib_format.asm` keeps two 5-byte floats at `$0110` and `$0115`). This relies on the CPU stack, which grows down from the top of the page, not reaching it: keep `JSR` nesting shallow. |
 | BASIC input buffer, `C64_BUF` (`$0200-$0258`) | 89 bytes | the natural place for strings passed to `FIN`/`STROUT`-like routines (up to 88 characters + the terminating 0). It holds the command line read by `Sys.argv` until module `Sys` is initialised (`caml_nonstd_sys_argv`), so do not overwrite it before that; the float conversions in `stdlib_floats.asm` already use it. |
-| `$02A7-$02FF` | 89 bytes | **in use**: the runtime saves the zero page there at start and restores it at exit (78 bytes with bcamlopt, 35 with bcamlc); do not use it for scratch data. |
+| `$02A7-$02FF` | 89 bytes | **in use**: the runtime saves the zero page there at start and restores it at exit (78 bytes with bcamlopt, 35 with bcamlc and bcamlnat); do not use it for scratch data. |
 
 | cassette buffer, `C64_TBUFFR` (`$033C-$03FB`) | 192 bytes | not used by the runtime, the standard library or c64lib; free unless the program does tape I/O. The best choice for large or long-lived scratch data. |
 
@@ -1798,7 +1798,7 @@ let () =
   duration of the transfer: a bitmap in `$A000-$BFFF` is stashed from the RAM under
   the ROM, and a `fetch` writes there too. The I/O area is visible (`~page:0xD8`
   is the color RAM, whose high nibbles are meaningless); the Kernal ROM is seen
-  if it is on, so use `bcamlopt -kernal-off` for a bitmap in bank 3. The
+  if it is on, so use `-kernal-off` for a bitmap in bank 3. The
   chapter on interrupts ([10.6](#106-interrupt-handlers-in-assembly-c64irq)) applies: the CPU is stopped for about one cycle per byte,
   so 8000 bytes delay an IRQ by less than half a PAL frame (19656 cycles); move
   the large blocks in the vertical blanking.

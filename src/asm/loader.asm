@@ -103,7 +103,7 @@ caml_loader
 
 !ifndef caml_heap_end {                 ;Heap end + 1: the bottom of the stack,
         caml_heap_end = caml_stack_start; unless the stack is elsewhere
-}                                       ; (bcamlopt -stack-hi)
+}                                       ; (-stack-hi)
 
 !ifndef caml_basic_rom_overlap {
   !if caml_stack_end > C64_BASROM {
@@ -574,7 +574,7 @@ caml_BASROM_on                          ;Activate BASIC ROM
 }
 
 ;; -----------------------------------------------------------------------------
-;;      KERNAL OUT (bcamlopt -kernal-off): calls to Kernal routines
+;;      KERNAL OUT (-kernal-off): calls to Kernal routines
 ;; -----------------------------------------------------------------------------
 ;; With the Kernal ROM banked out the program sees RAM in $A000-$BFFF and
 ;; $E000-$FFFF. A Kernal routine is called with the Kernal switched in (CPU port
@@ -611,8 +611,8 @@ caml_BASROM_on                          ;Activate BASIC ROM
 ;;      ERROR HANDLER FOR SYSTEM FAILURES
 ;; -----------------------------------------------------------------------------
 ;; Only the BASIC ROM floating-point routines can fail (division by zero, overflow,
-;; illegal quantity). bcamlopt, when the program links none of the routines that call
-;; them (+caml_JSR_BASROM, see the dependency marker in stdlib_aux_tools.asm), defines
+;; illegal quantity). The compilers, when the program links none of the routines that call
+;; them (+caml_JSR_BASROM, see the dependency marker in stdlib_aux_tools.asm), define
 ;; caml_no_syserr: the handler (174 bytes) and the code that installs it are left out.
 
 !ifndef caml_no_syserr {
@@ -726,7 +726,7 @@ caml_uncaught_exn
         LDA # 0
         STA C64_SXREG
 !ifdef caml_NO_EXN_MSG {
-        JMP caml_end                    ;no message (bcamlopt -no-exn-msg)
+        JMP caml_end                    ;no message (-no-exn-msg)
 } else {
         LDX # 0
 -       LDA @uncght,X                   ;Print "\rException: "

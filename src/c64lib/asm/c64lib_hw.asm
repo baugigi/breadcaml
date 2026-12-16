@@ -24,7 +24,7 @@
 
 !ifndef caml_prot_end {                 ;End of the memory the program owns: pokes
         caml_prot_end = caml_stack_end  ; below it are refused. (With the stack in
-}                                       ; $E000+, bcamlopt -stack-hi: heap end.)
+}                                       ; $E000+, -stack-hi: heap end.)
 
 !zone caml_C64_HW {
 

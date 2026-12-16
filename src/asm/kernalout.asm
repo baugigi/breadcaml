@@ -13,7 +13,7 @@
 ;; ——————————————————————————————————————————————————————————————————————
 
 ;; -----------------------------------------------------------------------------
-;;      KERNAL OUT (bcamlopt -kernal-off)
+;;      KERNAL OUT (-kernal-off)
 ;; -----------------------------------------------------------------------------
 ;; While the program runs the CPU port is C64_R6510_NOROM: no BASIC ROM, no
 ;; Kernal ROM, the I/O area visible. RAM is therefore readable in $A000-$BFFF

@@ -16,7 +16,7 @@
    hardware sprites (ship, shots, bombs, UFO), SID sound effects.
    Joystick in port 2, or A / D / SPACE.
    Compile with:  bcamlnat -O time c64lib.cma -mem 0x7FFF -stack 8 spaceinv.ml
-   (C64.Gfx and C64.Sprite are not supported by bcamlopt yet) *)
+   (C64.Gfx and C64.Sprite compile with bcamlopt too; not tested with it) *)
 open C64
 module G = Gfx
 module S = Sprite

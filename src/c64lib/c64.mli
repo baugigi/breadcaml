@@ -43,7 +43,7 @@ module Ui = C64_ui
       $A000-$BF3F  bitmap (RAM under the BASIC ROM, handled automatically)
       $BF40-$BFFF  3 more sprite blocks (pointers 253..255)
     v}
-    {b Bank 3} ([Gfx.bank3], only with [bcamlopt -kernal-off -mem 0xBFFF]):
+    {b Bank 3} ([Gfx.bank3], only with [-kernal-off -mem 0xBFFF]):
     screen $C000, sprite pointers $C3F8, sprite data $C400-$CFFF (pointers
     16..63), bitmap $E000-$FF3F; the heap and stack get $0800-$BFFF.
     {b Interrupts.} Do not rely on the BASIC ROM while the bitmap is in

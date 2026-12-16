@@ -10,14 +10,20 @@ codice nativo per Commodore 64.**
 
 ## In breve
 
-Il  Progetto  BreadCaml  fornisce  i  cross-compilatori  `bcamlnat`  e  `bcamlc`
-specifici  per sistemi  GNU/Linux.  `bcamlnat`  compila file  sorgenti OCaml  in
-codice nativo per  il Commodore 64, mentre `bcamlc` genera  file di bytecode con
-l'interprete associato, rendendo così lo sviluppatore libero di scegliere tra un
-file eseguibile più veloce o uno di dimensione inferiore.
+Il Progetto BreadCaml fornisce i cross-compilatori `bcamlc`, `bcamlnat` e
+`bcamlopt` specifici per sistemi GNU/Linux. Generano programmi autonomi per il
+Commodore 64 e lasciano allo sviluppatore la scelta tra dimensione e velocità:
 
-In entrambi  i casi, i  file `.PRG` generati  contengono un caricatore  in BASIC
-all'inizio e  quindi sono semplicemente  caricabili ed avviabili con  i consueti
+* `bcamlc` genera file di bytecode con l'interprete associato: i programmi più
+  piccoli;
+* `bcamlnat` traduce il bytecode OCaml in codice nativo 6502: programmi più
+  veloci;
+* `bcamlopt` compila OCaml in vero codice 6502 con un porting 6502 di
+  `ocamlopt` (OCaml 4.14.5), con una vera allocazione dei registri (vedi
+  sotto).
+
+In tutti i casi, i file `.PRG` generati contengono un caricatore in BASIC
+all'inizio e quindi sono semplicemente caricabili ed avviabili con i consueti
 `LOAD "MIOPROG.PRG",8` e `RUN`.
 
 Oltre ai  compilatori, il Progetto  BreadCaml comprende una  distribuzione della
@@ -26,13 +32,15 @@ e delle librerie dedicate alla grafica e al suono, più un piccolo database
 relazionale su disco (`sqllib`, con istruzioni SQL tradotte in fase di
 compilazione da `bcamlppx`).
 
-## `bcamlopt`: il back end `ocamlopt` (sperimentale)
+## `bcamlopt`: il back end `ocamlopt`
 
-Da non confondere con `bcamlnat` (il generatore di codice nativo originale,
-vedi sopra), `bcamlopt` si basa su un porting 6502 di `ocamlopt` (OCaml 4.14.5)
-e compila OCaml in vero codice 6502, con una vera allocazione dei registri. È
-pilotato da `bcamlopt` (un programma OCaml, `src/bcamlopt/`), che esegue il tree shaking, l'outlining opzionale per
-la dimensione e la promozione dei registri prima di assemblare con ACME:
+Da non confondere con `bcamlnat` (il generatore di codice nativo originale, che
+prima della versione 0.3.0 si chiamava `bcamlopt`), `bcamlopt` si basa su un
+porting 6502 di `ocamlopt` (OCaml 4.14.5) e compila OCaml in vero codice 6502,
+con una vera allocazione dei registri. È un driver (un programma OCaml,
+`src/bcamlopt/`) che compila ogni unità con l'`ocamlopt` 6502, esegue il tree
+shaking, l'outlining opzionale per la dimensione e la promozione dei registri, e
+assembla con ACME. Le opzioni principali:
 
 * `-O size`: prologhi/epiloghi condivisi, outlining delle sequenze ripetute,
   fusione delle code. La libreria standard va compilata per questa modalita'
@@ -49,7 +57,7 @@ la dimensione e la promozione dei registri prima di assemblare con ACME:
 
 Limiti: frame fino a 700 byte, blocchi fino a 255 parole, niente `Nativeint`,
 niente `Format`; `Int32` e `Int64` sono disponibili. Vedi
-[`GUIDE.md`](GUIDE.md) (sezione 3.8).
+[`GUIDE.md`](GUIDE.md) (sezione [3.8](GUIDE.md#38-limits-of-bcamlopt)).
 
 ## Installazione
 
@@ -59,7 +67,8 @@ Vedere [INSTALL.md](INSTALL.md) (in inglese).
 
 La procedura  di installazione  genera le  pagine di  manuale per  i compilatori
 `bcamlnat`  e `bcamlc`,  i  moduli della  StdLib (`man  3bc  nome-modulo`) e  il
-preprocessore `bcamlppx`.
+preprocessore `bcamlppx`. `bcamlopt` è descritto nella guida qui sotto (e
+`bcamlopt -help` ne elenca le opzioni).
 
 ## Ulteriore documentazione
 

@@ -34,7 +34,7 @@ module Hw = C64_hw
 type mode = Hires | Multicolor
 
 type layout = {
-  bank : int;    (** VIC bank 0..3 (bank 3 only with [bcamlopt -kernal-off]). *)
+  bank : int;    (** VIC bank 0..3 (bank 3 only with [-kernal-off]). *)
   screen : int;  (** Screen matrix offset in the bank: multiple of 0x400, not
                      in 0x1000-0x1FFF of banks 0 and 2 (char ROM image). *)
   bitmap : int;  (** Bitmap offset in the bank: 0x2000, or 0 only in bank 1
@@ -44,7 +44,7 @@ type layout = {
 
 val bank2 : layout  (** bank 2: screen $8000, bitmap $A000. *)
 val bank3 : layout
-(** bank 3 (needs [bcamlopt -kernal-off], and [-mem 0xBFFF] so that the heap
+(** bank 3 (needs [-kernal-off], and [-mem 0xBFFF] so that the heap
     stays below $C000): screen $C000, sprite pointers $C3F8, sprite data
     $C400-$CFFF (blocks 16..63), bitmap $E000-$FF3F. The screen offset must be
     < 0x1000 (the I/O window $D000-$DFFF is not RAM for the CPU); bitmap offset

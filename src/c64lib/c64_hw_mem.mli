@@ -17,7 +17,7 @@
 val peek : ?ram:bool -> int -> int
 (** [peek a] reads what the CPU sees at [a]. With [~ram:true] it reads
     the RAM under the ROMs/I/O (interrupts disabled during the read).
-    Note: in a program built with [bcamlopt -kernal-off] the Kernal and
+    Note: in a program built with [-kernal-off] the Kernal and
     BASIC ROMs are banked out while the program runs, so the CPU view
     of $A000-$BFFF and $E000-$FFFF is the RAM, not the ROM (I/O at
     $D000-$DFFF is still visible). *)
@@ -26,7 +26,7 @@ val peek_at : ?ram:bool -> int -> int -> int
 (** [peek_at page off]: same as {!peek}, page form. *)
 
 external peek_view : int -> int = "caml_nonstd_hw_peek"
-  (** Faster {!peek} (CPU view). With [bcamlopt -kernal-off] the ROMs
+  (** Faster {!peek} (CPU view). With [-kernal-off] the ROMs
       are off, so reads above $A000 return the RAM, not the ROM. *)
 external peek_ram : int -> int = "caml_nonstd_hw_peek_ram"
   (** Faster [peek ~ram:true]. *)

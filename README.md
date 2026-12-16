@@ -10,15 +10,19 @@ native code for Commodore 64.**
 
 ## Overview
 
-The BreadCaml Project's provides the `bcamlnat` and `bcamlc` cross-compilers for
-GNU/Linux  systems.   `bcamlnat` compiles  OCaml  source  files into  standalone
-native  code  executables  for  the   Commodore  64,  while  `bcamlc`  generates
-standalone  bytecode files  with  the associated  interpreter,  thus giving  the
-developer the  freedom to choose  to optimize the  executable for speed  or file
-size.
+The BreadCaml Project provides the `bcamlc`, `bcamlnat` and `bcamlopt`
+cross-compilers for GNU/Linux systems. They generate standalone programs for
+the Commodore 64, and let the developer choose between size and speed:
 
-In  both  cases, the  generated  `.PRG`  files contain  a  BASIC  loader at  the
-beginning,  so that  they can  be simply  loaded and  run with  the usual  `LOAD
+* `bcamlc` generates standalone bytecode files with the associated interpreter:
+  the smallest programs;
+* `bcamlnat` translates the OCaml bytecode into native 6502 code: faster
+  programs;
+* `bcamlopt` compiles OCaml to real 6502 code with a 6502 port of `ocamlopt`
+  (OCaml 4.14.5), with proper register allocation (see below).
+
+In all cases, the generated `.PRG` files contain a BASIC loader at the
+beginning, so that they can be simply loaded and run with the usual `LOAD
 "MYPROG.PRG",8` and `RUN` commands.
 
 In  addition  to the  compilers,  the  BreadCaml  Project includes  a  specially
@@ -27,13 +31,15 @@ preprocessor, and libraries dedicated to graphics and sound, plus a small
 relational database on disk (`sqllib`, with SQL statements translated at
 compile time by `bcamlppx`).
 
-## `bcamlopt`: the `ocamlopt` back end (experimental)
+## `bcamlopt`: the `ocamlopt` back end
 
-Not to be confused with `bcamlnat` (the original native code generator, see
-above), `bcamlopt` is based on a 6502 port of `ocamlopt` (OCaml 4.14.5) and
-compiles OCaml to real 6502 code, with proper register allocation. It is
-driven by `bcamlopt` (an OCaml program, `src/bcamlopt/`), which runs the tree shaker, the optional size outliner and the
-register promotion before assembling with ACME:
+Not to be confused with `bcamlnat` (the original native code generator, which
+was called `bcamlopt` before version 0.3.0), `bcamlopt` is based on a 6502 port
+of `ocamlopt` (OCaml 4.14.5) and compiles OCaml to real 6502 code, with proper
+register allocation. It is a driver (an OCaml program, `src/bcamlopt/`) that
+compiles each unit with the 6502 `ocamlopt`, runs the tree shaker, the optional
+size outliner and the register promotion, and assembles with ACME. Its main
+options:
 
 * `-O size`: shared prologues/epilogues, outlining of repeated sequences, tail
   merging. The standard library must be built for it (`OCAML6502_OSIZE=1`).
@@ -48,8 +54,8 @@ register promotion before assembling with ACME:
   (RAM at `$A000-$BFFF` and `$E000-$FFFF`), optionally with the stack in high RAM.
 
 Limits: frames up to 700 bytes, blocks up to 255 words, no `Nativeint`, no
-`Format`; `Int32` and `Int64` are available. See
-[`GUIDE.md`](GUIDE.md) (section 3.8).
+`Format`; `Int32` and `Int64` are available. See [`GUIDE.md`](GUIDE.md)
+(section [3.8](GUIDE.md#38-limits-of-bcamlopt)).
 
 ## Installation
 
@@ -59,7 +65,8 @@ See [INSTALL.md](INSTALL.md).
 
 The  installation  procedure  generates  manual pages  for  the  `bcamlnat`  and
 `bcamlc`  compilers, the  StdLib modules  (`man 3bc  module-name`), and  for the
-`bcamlppx` preprocessor.
+`bcamlppx` preprocessor. `bcamlopt` is described in the guide below (and
+`bcamlopt -help` lists its options).
 
 ## Further documentation
 
