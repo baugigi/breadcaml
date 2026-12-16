@@ -360,9 +360,9 @@ let () =
   let wf fmt = Printf.ksprintf w fmt in
   wf "!to \"%s\", cbm" !o_out;
   w "caml_BCAMLOPT = 1";
-  if !o_kernal_off then (w "caml_kernal_off = 1"; w "caml_basic_rom_overlap = 1");
+  if !o_kernal_off then (w "caml_KERNAL_OFF = 1"; w "caml_basic_rom_overlap = 1");
   if !o_showmem then w "caml_SHOWMEM = 1";
-  if !o_no_exn_msg then w "caml_no_exn_msg = 1";
+  if !o_no_exn_msg then w "caml_NO_EXN_MSG = 1";
   (* The handler of the errors of the ROM floating-point routines (caml_syserr) is
      needed only if the program can reach one of them: a routine of the library that
      calls them (caml_AUX__caml_JSR_BASROM, set by depends.asm), a float operation of
@@ -372,7 +372,7 @@ let () =
   (* and the hardware cleanup of caml_end (loader.asm) is needed if it has assembly files too *)
   if !user_asm <> [] then w "!set caml_AUX__caml_hw_exit = 1";
 
-  w "caml_gc_mark_and_compact = 1";
+  w "caml_GC_MARK_AND_COMPACT = 1";
   (* no infix closures (mutually recursive functions) in the program: the
      collector needs no support for them *)
   if not (contains_sub texts "#249") then w "caml_no_infix = 1";

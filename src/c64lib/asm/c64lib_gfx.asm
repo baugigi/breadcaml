@@ -165,7 +165,7 @@ caml_gfx_rom_off
         ;; Save R6510; if the bitmap is under the BASIC ROM, switch it off.
         LDA C64_R6510
         STA caml_gfx_data__r6510
-  !ifndef caml_kernal_off {             ;(with the Kernal out the ROMs are
+  !ifndef caml_KERNAL_OFF {             ;(with the Kernal out the ROMs are
         LDX caml_gfx_data__romoff       ; already out of the way)
         BEQ @x
         AND # $FE
@@ -520,7 +520,7 @@ caml_nonstd_gfx_init
         LDA caml_gfx_X1
         CMP # 4
         BCS @bad                        ;bank must be 0..3
-  !ifndef caml_kernal_off {
+  !ifndef caml_KERNAL_OFF {
         CMP # 3
         BEQ @bad                        ;bank 3 needs -kernal-off
   }

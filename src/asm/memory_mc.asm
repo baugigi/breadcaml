@@ -17,7 +17,7 @@
 ;;      MARK-AND-COMPACT GARBAGE COLLECTOR
 ;; -----------------------------------------------------------------------------
 
-!ifndef caml_gc_mark_and_compact !eof
+!ifndef caml_GC_MARK_AND_COMPACT !eof
 
 ;; HEAP LAYOUT (one single space, blocks allocated by bumping HEAP)
 ;;

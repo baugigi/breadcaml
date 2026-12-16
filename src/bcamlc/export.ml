@@ -135,7 +135,7 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
        caml_stack_end = $%04x\n"
       prgfile stack_start stack_end;
     if kernal_off then
-      output_string ch "caml_kernal_off = 1\ncaml_basic_rom_overlap = 1\n";
+      output_string ch "caml_KERNAL_OFF = 1\ncaml_basic_rom_overlap = 1\n";
     (match heap_end with
      | Some h -> fprintf ch "caml_heap_end = $%04x\ncaml_prot_end = $%04x\n" h h
      | None -> ());

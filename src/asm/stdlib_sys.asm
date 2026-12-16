@@ -57,7 +57,7 @@ caml_nonstd_sys_conf
         !byte <caml_heap_end, >caml_heap_end
         !byte <caml_stack_start, >caml_stack_start
         !byte <caml_stack_end, >caml_stack_end
-  !ifdef caml_kernal_off {
+  !ifdef caml_KERNAL_OFF {
         !byte 1
   } else {
         !byte 0

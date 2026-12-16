@@ -17,7 +17,7 @@
    command -c [OCAMLC_OPTIONS] FILE...
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
-            [-kernal-off] [-stack-hi]
+            [-kernal-off] [-stack-hi] [-no-exn-msg]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
    OPT for bcamlnat: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
@@ -64,6 +64,7 @@ let gc_arg       = ref "mark_and_compact"
 let o_args       = ref []   (* -O arguments, last first *)
 let show_opt     = ref None
 let showmem      = ref false
+let no_exn_msg   = ref false
 let verbose      = ref false
 let keep_asm     = ref false
 let ml, mli, cmo, asm = ref false, ref false, ref false, ref false
@@ -218,6 +219,9 @@ let speclist = Arg.(
     @[("-O", String (fun s -> o_args := s :: !o_args), o_help)]
     @[("-verbose", Set verbose, " Verbose mode.");
       ("-showmem", Set showmem, " Show information on memory allocation.");
+      ("-no-exn-msg", Set no_exn_msg,
+       " Do not print uncaught exceptions (the exit code is still 2). As in"
+       ^+ "bcamlopt.");
       ("-keep-asm", Set keep_asm,
        " Do not delete the temporary assembly file for acme; print its name.");
       ("-where", Unit (show Where),
@@ -365,9 +369,10 @@ let parse () =
       let prgfile = if !o_arg = "" then last_file ^ ".prg" else !o_arg in
       let acme_cmdline =
         Filename.quote Config.acme
-        ^ " -Dcaml_gc_" ^ !gc_arg ^ "=1"
+        ^ " -Dcaml_GC_" ^ String.uppercase_ascii !gc_arg ^ "=1"
         ^ (if compiler = Bytecode      then " -Dcaml_BCAMLC=1"  else "")
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
+        ^ (if !no_exn_msg              then " -Dcaml_NO_EXN_MSG=1" else "")
         ^ (if !verbose                 then " -v9"              else "")
         ^ " " ^ String.concat " " !acme_opts in
       Fullprocess

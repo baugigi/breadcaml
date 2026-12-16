@@ -292,7 +292,7 @@ caml_loader
 ;;      INITIALIZATION
 ;; -----------------------------------------------------------------------------
 
-!ifdef  caml_kernal_off {               ;The hardware cleanup at exit is also needed
+!ifdef  caml_KERNAL_OFF {               ;The hardware cleanup at exit is also needed
         !set caml_AUX__caml_hw_exit = 1 ; when the Kernal is banked out
 }
 !ifdef  caml_IRQ_ANY {                  ; or there are IRQ handlers.
@@ -347,7 +347,7 @@ caml_init
         ;; assumes Y = 0 when invoked and ensures Y = 0 stands again upon exit.
         LDY # 0
         
-!ifdef  caml_kernal_off {
+!ifdef  caml_KERNAL_OFF {
         JSR caml_krn_init               ;Own IRQ/NMI handlers in RAM ($FFFA-F)
 }
 !ifdef  caml_basic_rom_overlap {
@@ -404,7 +404,7 @@ caml_init
 ;; -----------------------------------------------------------------------------
 
 caml_end
-!ifdef caml_kernal_off {
+!ifdef caml_KERNAL_OFF {
         JSR caml_BASROM_on              ;All ROMs on again (and the Kernal's
         JSR caml_krn_exit               ; own interrupt vectors)
 }
@@ -522,7 +522,7 @@ caml_end
 
 !ifdef caml_basic_rom_overlap {
 caml_BASROM_wrapper                     ;Wrapper for 'Worst case' above
-!ifdef caml_kernal_off {
+!ifdef caml_KERNAL_OFF {
         LDA # C64_R6510_ALLROM          ;BASIC+Kernal ROMs on (no SEI/CLI: an
         STA C64_R6510                   ; IRQ is served by either handler)
 } else {
@@ -540,7 +540,7 @@ caml_BASROM_wrapper__addr = * + 1
 caml_BASROM_off                         ;Deactivate BASIC ROM
         PHP
         PHA
-!ifdef caml_kernal_off {
+!ifdef caml_KERNAL_OFF {
         LDA # C64_R6510_NOROM           ;Kernal out too: all RAM (+ I/O)
         STA C64_R6510
 } else {
@@ -556,7 +556,7 @@ caml_BASROM_off                         ;Deactivate BASIC ROM
 caml_BASROM_on                          ;Activate BASIC ROM
         PHP
         PHA
-!ifdef caml_kernal_off {
+!ifdef caml_KERNAL_OFF {
         LDA # C64_R6510_ALLROM
         STA C64_R6510
 } else {
@@ -581,21 +581,21 @@ caml_BASROM_on                          ;Activate BASIC ROM
 ;; the zero page, low RAM and the heap may be touched, never (SP),Y when the
 ;; stack is in $E000-$FFFF. The routines are in kernalout.asm.
 !macro caml_CHROUT {
-  !ifdef caml_kernal_off {
+  !ifdef caml_KERNAL_OFF {
         JSR caml_krn_chrout
   } else {
         JSR C64_CHROUT
   }
 }
 !macro caml_GETIN {
-  !ifdef caml_kernal_off {
+  !ifdef caml_KERNAL_OFF {
         JSR caml_krn_getin
   } else {
         JSR C64_GETIN
   }
 }
 !macro caml_JSR_KRN .routine {          ;preserves A and the flags it returns
-  !ifdef caml_kernal_off {
+  !ifdef caml_KERNAL_OFF {
         JSR caml_krn_on
         JSR .routine
         JSR caml_krn_off
@@ -723,7 +723,7 @@ caml_uncaught_exn
         STA C64_SAREG                   ; uncaught exception)
         LDA # 0
         STA C64_SXREG
-!ifdef caml_no_exn_msg {
+!ifdef caml_NO_EXN_MSG {
         JMP caml_end                    ;no message (bcamlopt -no-exn-msg)
 } else {
         LDX # 0

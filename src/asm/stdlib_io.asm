@@ -26,7 +26,7 @@ caml_nonstd_print_char
         STY ACCU + 1
         LDX # <Val_unit
         STX ACCU
-  !ifdef caml_kernal_off {
+  !ifdef caml_KERNAL_OFF {
         JMP caml_krn_chrout             ;JMP = JSR+RTS
   } else {
         JMP C64_CHROUT                  ;JMP = JSR+RTS

@@ -17,7 +17,7 @@
 ;;      STOP-AND-COPY GARBAGE COLLECTOR
 ;; -----------------------------------------------------------------------------
 
-!ifndef caml_gc_stop_and_copy !eof
+!ifndef caml_GC_STOP_AND_COPY !eof
 
 ;; GLOBALS - Two possible strategies:
 ;; caml_globals_on_heap = 1
