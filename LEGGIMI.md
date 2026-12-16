@@ -66,9 +66,8 @@ Vedere [INSTALL.md](INSTALL.md) (in inglese).
 ## Documentazione
 
 La procedura  di installazione  genera le  pagine di  manuale per  i compilatori
-`bcamlnat`  e `bcamlc`,  i  moduli della  StdLib (`man  3bc  nome-modulo`) e  il
-preprocessore `bcamlppx`. `bcamlopt` è descritto nella guida qui sotto (e
-`bcamlopt -help` ne elenca le opzioni).
+`bcamlc`, `bcamlnat` e `bcamlopt`, i  moduli della  StdLib (`man  3bc  nome-modulo`) e  il
+preprocessore `bcamlppx`.
 
 ## Ulteriore documentazione
 

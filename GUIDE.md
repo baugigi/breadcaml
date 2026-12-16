@@ -1745,8 +1745,10 @@ masks the interrupts (`SEI` ... `PLP`) during a multi-byte reading; a flag byte
 can serve as a semaphore. In a program that does not allocate memory in an
 interrupt there is nothing else to worry about: the GC never sees the routine.
 
-Cost: about 470 bytes (`bcamlopt`) or 680 bytes (`bcamlc`) for the stubs and the
-registration, a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
+Cost: about 750 bytes (`bcamlopt`), 870 bytes (`bcamlnat`) or 930 bytes (`bcamlc`)
+for the stubs and the registration (measured on a program that registers one
+routine and prints a string, against the same program without the registration),
+a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
 not used.
 
 A complete example, with a raster routine timed to the cycle (split screen: bitmap
