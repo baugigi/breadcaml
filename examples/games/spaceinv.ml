@@ -16,11 +16,10 @@
    hardware sprites (ship, shots, bombs, UFO), SID sound effects.
    Joystick in port 2, or A / D / SPACE.
    Compile with:
-     bcamlnat -O time c64lib.cma -kernal-off -mem 0x7FFF -stack-hi -stack 8 spaceinv.ml
-   (with the ROMs on there is not enough memory for the stack: -kernal-off and
-   -stack-hi are needed).  With bcamlopt it compiles with
-     bcamlopt -lib c64 -kernal-off -stack-hi -stack 8 spaceinv.ml
-   (not tested with it) *)
+     bcamlnat -O time c64lib.cma -kernal-off -mem 0xBFFF -stack 8 spaceinv.ml
+     bcamlopt -o spaceinv.prg -lib c64 -stack 8 -kernal-off -mem 0xBFFF spaceinv.ml
+   The graphics are in VIC bank 3 ($C000-$FFFF, G.bank3), which needs
+   -kernal-off and -mem 0xBFFF so that the heap stays below $C000. *)
 open C64
 module G = Gfx
 module S = Sprite
@@ -306,10 +305,10 @@ let lose_life () =
   S.assign 0 blk_boom; S.color 0 2
 
 let setup () =
-  G.init ~mode:G.Multicolor G.bank2;
+  G.init ~mode:G.Multicolor G.bank3;
   G.background 0; G.colors ~ink:5 ~paper:2; G.fill_color 7;
   G.clear ();
-  S.setup G.bank2;
+  S.setup G.bank3;
   S.define_art_mc blk_ship spr_ship; S.define_art_mc blk_shot spr_shot;
   S.define_art_mc blk_bomb spr_bomb; S.define_art_mc blk_ufo spr_ufo;
   S.define_art_mc blk_boom spr_boom;
