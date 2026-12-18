@@ -28,3 +28,4 @@ module Reu = C64_reu
 module Mcu = C64_mcu
 module Disk = C64_disk
 module Sd2iec = C64_sd2iec
+module Ramdisk = C64_ramdisk

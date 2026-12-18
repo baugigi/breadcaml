@@ -133,3 +133,7 @@ module Disk = C64_disk
     real 1541 does not know raise {!Disk.Dos_error} (code 30..33). Reference:
     the sd2iec README. *)
 module Sd2iec = C64_sd2iec
+
+(** Slots of fixed size on the blocks of a disk image mounted on an SD2IEC, as
+    {!Reu.Store}, with a write-back cache. *)
+module Ramdisk = C64_ramdisk

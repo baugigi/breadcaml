@@ -55,7 +55,7 @@ HW_UNITS  := c64_hw_mem c64_hw_mem8 c64_hw_nmi c64_hw_vic c64_hw_sid \
 MCU_UNITS := c64_mcu_base c64_mcu_gpio c64_mcu_time c64_mcu_pulse c64_mcu_spi \
              c64_mcu_uart c64_mcu_i2c c64_mcu_tone
 UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_ui c64_gfx c64_sprite c64_sound c64_irq c64_reu \
-         $(MCU_UNITS) c64_mcu c64_disk c64_sd2iec c64
+         $(MCU_UNITS) c64_mcu c64_disk c64_sd2iec c64_ramdisk c64
 MLIS  := $(UNITS:=.mli)
 
 .PHONY: lib
@@ -91,6 +91,8 @@ c64.cmo c64.cmi: $(filter-out c64.cmi,$(UNITS:=.cmi))
 c64_sprite.cmo: c64_gfx.cmo
 c64_screen.cmo c64_gfx.cmo c64_sound.cmo c64_mcu.cmo c64_disk.cmo: c64_hw.cmo
 c64_sd2iec.cmo: c64_disk.cmo
+c64_ramdisk.cmo c64_ramdisk.cmi: c64_disk.cmi
+c64_ramdisk.cmo: c64_disk.cmo
 c64_ui.cmo c64_ui.cmi: c64_hw.cmi c64_key.cmi c64_screen.cmi
 c64_ui.cmo: c64_key.cmo c64_screen.cmo
 c64_reu.cmo c64_reu.cmi: c64_hw.cmi c64_gfx.cmi c64_sprite.cmi

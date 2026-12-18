@@ -1827,6 +1827,18 @@ the unit (`detect` is `false`, `banks` is 0, `Store.create` raises `Failure`), o
 of the registers after a verify error, the latch behaviour of units without
 DRAM at the probed address, and the color RAM transfers.
 
+**The same store on an SD2IEC (`C64.Ramdisk`).** With a mounted image dedicated to
+the program (a DNP of up to 16 MB, or a D81), `C64.Ramdisk` gives the slots of
+`Reu.Store` on its blocks: `Ramdisk.open_ Ramdisk.Dnp`, then `Store.create`,
+`put_bytes`, `get_bytes`, `verify_bytes`, and `Ramdisk.close ()`. The IEC bus is
+some orders of magnitude slower than the DMA, so a write-back cache of a few blocks
+(`~cache`, 256 bytes of heap each) sits in front of the drive; what is still in it
+is lost if the program ends without `flush`, `close` or `Store.release`. The module
+does not use the block allocation map or the directory of the image: a file in it
+would be corrupted. Tested on VICE with a 1581 image (`bcamlc` and `bcamlopt -O size`);
+not verified on a real SD2IEC, nor with a DNP (the size of the image, found by trying
+the tracks, and the error of a track beyond its end).
+
 ### 10.8 Character user interface (`C64.Ui`)
 
 `C64.Ui` builds text mode interfaces on the 40x25 screen: windows that overlap,
