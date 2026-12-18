@@ -1364,6 +1364,25 @@ module Peep = struct
 
   let plabel = ref 0
 
+  (* A is dead at [code.(j)]: an instruction that overwrites it without reading it
+     comes before any use, looking at a few instructions that are straight line
+     code (a label, a branch, jsr, jmp, rts: A may be live).  Used by arith16 to
+     decide whether it must reload A after the rewriting. *)
+  let a_dead code j =
+    let n = Array.length code in
+    let rec go k fuel =
+      if k >= n || fuel = 0 then false
+      else begin
+        let c = code.(k) in
+        if c.op = "lda" || c.op = "pla" || c.op = "txa" || c.op = "tya" then true
+        else if c.op = "" || a_reads c.op c.arg then false
+        else if List.mem c.op [ "ldx"; "ldy"; "stx"; "sty"; "inx"; "iny"; "dex";
+                                "dey"; "clc"; "sec"; "inc"; "dec"; "cpx"; "cpy" ]
+        then go (k + 1) (fuel - 1)
+        else false
+      end in
+    go j 8
+
   (* 16-bit add/subtract of a constant to a cell that stays in the same cell:
        clc; lda Z; adc #k; sta Z; lda Z+1; adc #0; sta Z+1
      becomes a conditional increment of the high byte *)
@@ -1383,7 +1402,7 @@ module Peep = struct
          && l4.op = l1.op
          && ((l4.arg = "#0") || (l1.op = "adc" && l4.arg = "#255"))
          && l5.op = "sta" && norm l5.arg = norm l3.arg
-         && (!i + 6 >= n || flag_safe l6.op || l6.op = "") ) in
+         && (!i + 6 >= n || flag_safe l6.op) ) in
       if ok then begin
         incr plabel;
         let lab = Printf.sprintf ".P%d" !plabel in
@@ -1399,6 +1418,11 @@ module Peep = struct
         else if sub_neg || sub_pos then
           out := { op = "dec"; arg = l5.arg } :: { op = "bcs"; arg = lab } :: !out;
         out := { op = ""; arg = lab } :: !out;
+        (* the original sequence ends with the new high byte in A; the
+           rewriting leaves the low byte there.  If A may be read later
+           (flag_safe also admits sta, tax, tay, pha, txa), reload it: lda
+           Z+1 costs 2 bytes, the sequence it replaces is 4 bytes longer *)
+        if not (a_dead code (!i + 6)) then out := l3 :: !out;
         i := !i + 6
       end else (out := code.(!i) :: !out; incr i)
     done;
