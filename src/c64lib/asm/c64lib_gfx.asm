@@ -786,6 +786,13 @@ caml_nonstd_gfx_line
         +caml_gfx_arg_sp 0, caml_gfx_Y1
         +caml_gfx_arg_sp 1, caml_gfx_X2
         +caml_gfx_arg_sp 2, caml_gfx_Y2
+        ;; Fallthrough caml_gfx_line16
+}
+
+!ifdef caml_AUX__caml_gfx_line16 {
+caml_gfx_line16
+        ;; The body of Gfx.line, also called by C64.Vec (JSR): X1, Y1, X2, Y2 in
+        ;; TMP (16 bit, signed, -16384..16383); all of TMP is clobbered; ACCU := ()
         LDA caml_gfx_data__win
         BEQ @nowin
         JSR caml_gfx_xfall

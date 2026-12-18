@@ -29,6 +29,7 @@ c64_sprite
 c64_reu
 c64_sd2iec
 c64_ramdisk
+c64_vec
 c64_mcu
 c64
 

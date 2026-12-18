@@ -137,3 +137,7 @@ module Sd2iec = C64_sd2iec
 (** Slots of fixed size on the blocks of a disk image mounted on an SD2IEC, as
     {!Reu.Store}, with a write-back cache. *)
 module Ramdisk = C64_ramdisk
+
+(** Segments in fixed point 16.8 in a RAM arena, affine transformations
+    (matrices Q8.16) and drawing with {!Gfx}. *)
+module Vec = C64_vec

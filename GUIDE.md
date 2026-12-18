@@ -91,6 +91,7 @@ up an editor.
     * [10.6 Interrupt handlers in assembly (`C64.Irq`)](#106-interrupt-handlers-in-assembly-c64irq)
     * [10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)](#107-ram-expansion-reu-rad-and-clones-c64reu)
     * [10.8 Character user interface (`C64.Ui`)](#108-character-user-interface-c64ui)
+    * [10.9 Vector graphics (`C64.Vec`)](#109-vector-graphics-c64vec)
 * **[11. Symbol namespace](#11-symbol-namespace)**
     * [11.1 Zero-page registers of the abstract machine (ZAM2)](#111-zero-page-registers-of-the-abstract-machine-zam2)
     * [11.2 Other zero-page symbols](#112-other-zero-page-symbols)
@@ -1891,6 +1892,68 @@ before each call) on VICE, with `bcamlc` and `bcamlopt`
 (`testsuite/c64lib/tests/t_c64_20..23`). Not provided on purpose: shadows,
 windows that are raised without being closed, mouse or joystick input, 80
 columns.
+
+### 10.9 Vector graphics (`C64.Vec`)
+
+`C64.Vec` keeps a scene of line segments in a block of plain RAM (the *arena*,
+9 bytes per segment, up to 7281), outside the OCaml heap, and moves, rotates,
+scales and draws it with assembly primitives. Coordinates are 16-bit integers
+(the API takes and gives -16384..16383, the range of an `int` and of `Gfx.line`);
+the coefficients of the matrices are Q8.8 (step 1/256, +-127.99).
+
+```ocaml
+module V = C64.Vec  module M = V.Mat
+let () =
+  V.init ~page:0x90 ~off:0 ~segments:64;      (* arena at $9000 *)
+  ignore (V.add 100 50 220 50);               (* x1 y1 x2 y2 *)
+  let m = M.create () in
+  M.identity m; M.rotate_about m 30 160 100;  (* 30 degrees, clockwise on screen *)
+  ignore (V.draw m ())                        (* the scene is not changed *)
+```
+
+A `Mat.t` is 12 bytes, `x' = a*x + b*y + e`, `y' = c*x + d*y + f`. `translate`,
+`scale` (in 1/256), `rotate` (degrees, quarter-wave table of 91 entries) set the
+matrix and `Mat.mul dst a b` composes them (aliasing is allowed). `V.transform m`
+applies a matrix to the scene (all the segments, the selected ones, or a range)
+and `V.draw m` draws it through the matrix without changing it, with the clipping
+of `Gfx.line`: a coordinate beyond -16384..16383 is clamped (the result of `draw`
+is the number of segments in which that happened).
+
+**Precision.** The two products of a coordinate (16x16 bits, in 32) are added and
+rounded *once*, half up, then the translation is added and the result is saturated
+to +-32767. Translations, mirrors, scalings by exact factors and rotations by
+multiples of 90 degrees are exact. Any other transformation rounds to the nearest
+pixel, so applying it many times to the same scene accumulates about half a pixel
+of error each time: compose the matrices and apply the result once, or keep the
+scene and draw it through the matrix. The coefficients have a step of 1/256 too: the
+sine of 1 degree is 4/256 instead of 4.47/256, so rotations by a few degrees are
+coarse (15, 30, 45 degrees are fine). It is a choice made for speed and size, for
+didactic uses such as a small CAD.
+
+**Cost.** The multiplication is a shift-and-add on the magnitudes; it does nothing
+for a zero coefficient or value, it replaces a coefficient of +-1.0 (identity,
+translations, quarter turns, mirrors) with a shift of the value, and it skips the
+8 steps of a zero byte of the coefficient (a coefficient below 1 has a zero high
+byte). In the demo the linked Vec is 1180 bytes of assembly and 3345 of OCaml code
+and data (2769 + 576); a program that uses fewer functions links less.
+
+Measured on VICE (PAL, jiffy clock), 32 segments, `bcamlopt -O size`
+(`examples/graph/vecdemo.ml`), in jiffies (1/50 s):
+
+| operation | jiffies |
+|---|---|
+| `Mat.rotate_about` | 2.7 |
+| `transform`, general rotation | 11.9 (about 7.4 ms per segment) |
+| `transform`, translation | 4.8 |
+| `transform`, quarter turn | 5.3 |
+| `draw`, general rotation | 31 |
+| `draw`, translation | 29 (mostly `Gfx.line`) |
+
+A general rotation of a scene of tens of segments takes a fraction of a second
+and `Gfx.line` is more than half of a `draw`: the module is meant for scenes of
+tens of segments or for non-real-time work (CAD). The work is in assembly: `transform`
+and `draw` take the same time in `-O size` and `-O time`; `rotate_about` (OCaml code)
+takes 2.7 and 2.1 jiffies. Not measured with `bcamlc` or on real hardware.
 
 ## 11. Symbol namespace
 
