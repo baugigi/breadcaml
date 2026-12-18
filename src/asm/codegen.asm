@@ -1134,6 +1134,10 @@ temp = TMP                                      ;zero-page byte used by divide.a
 ;; HWRPEEK b, HWRPEEK8 b, HWRPOKE b, HWRPOKE8 b (opcodes $e6-$e9; -O inline-hwvar):
 ;; peek, peek8, poke, poke8 of Vic, Sid, Cia1, Cia2 at the register b + (Int_val(off)
 ;; mod 128); ACCU = off, the value of the pokes is SP[0] (popped).
+;; NB: the pokes are STA b,X: on the NMOS 6502/6510 this reads b+off before writing it
+;; (dummy read, see c64lib_hw.asm). For a CIA ICR ($DC0D, $DD0D) the read clears the
+;; pending flags, so a mask written here can lose an interrupt that arrives at that very
+;; moment: irrelevant in practice (the ICR is written at start up), but it is there.
 !macro  ie6 .b {                                ;HWRPEEK
         LDA ACCU
         LSR

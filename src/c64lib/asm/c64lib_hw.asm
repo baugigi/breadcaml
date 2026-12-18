@@ -21,6 +21,16 @@
 ;; poke/poke_at refuse addresses in [$0000, caml_prot_end) (Invalid_argument);
 ;; unsafe_poke/unsafe_poke_at do not check anything. The value is masked to 8 bits.
 ;; peek_ram/peek_at_ram read the RAM under the ROMs/I/O (interrupts disabled).
+;;
+;; NMOS 6502/6510 note on the pokes. STA (zp),Y, like STA abs,X and STA abs,Y, first
+;; READS the target address (the "dummy read") and then writes it, even without a page
+;; crossing; a plain STA abs does not. So a poke whose address is computed at run time
+;; reads the register before writing it. Reading a CIA ICR ($DC0D, $DD0D) clears its
+;; pending flags, so writing it (the mask) through poke, poke_at, the Vic/Sid/Cia
+;; register forms (HWRPOKE, STA base,X in codegen.asm) can lose an interrupt that is
+;; pending exactly then. Writing the ICR is done at start up, with the source masked,
+;; so this has no effect in practice (the 65C02 does not read for a STA). A poke at a
+;; literal address with -O inline-hw is a STA abs and does not read.
 
 !ifndef caml_prot_end {                 ;End of the memory the program owns: pokes
         caml_prot_end = caml_stack_end  ; below it are refused. (With the stack in

@@ -58,6 +58,9 @@ caml_irq_vhi    !fill 8, 0              ;(vhi = 0: none)
 .iv             !byte 0                 ;$D019, only the bits that we serve
 .in             !byte 0                 ;CIA2 ICR
 .vm             !byte 0                 ;mask of the VIC bits that we serve
+                !align 1, 0, 0          ;.old and .oldn are read by JMP (ind): on the NMOS 6502/6510
+                                        ; a vector at $xxFF takes its high byte from $xx00, not from
+                                        ; $(xx+1)00. An even address puts both bytes in the same page
 .old            !word 0                 ;previous CINV
 .oldn           !word 0                 ;previous NMINV
 .hooked         !byte 0                 ;bit 0: CINV, bit 1: NMINV
