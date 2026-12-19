@@ -50,10 +50,19 @@ let report what reps t0 =
   print_string what; print_string ": "; print_int dt;
   print_string " jiffies / "; print_int reps; print_newline ()
 
+(* Gfx.init selects the bitmap mode but initializes neither the bitmap nor the
+   screen matrix, which in hires mode holds the colors of the pixels
+   ((ink lsl 4) lor paper): without [Gfx.colors] they are whatever was in
+   RAM (the power-on pattern, typically). *)
+let graphics () =
+  Gfx.init Gfx.bank2;
+  Gfx.colors ~ink:1 ~paper:0;                     (* white on black *)
+  Gfx.clear (); Gfx.pen 1
+
 let () =
   build ();
   let m = M.create () in
-  Gfx.init Gfx.bank2; Gfx.clear (); Gfx.pen 1;
+  graphics ();
   for f = 0 to 59 do
     Gfx.clear ();
     M.identity m; M.rotate_about m (f * 3) cx cy;
@@ -68,7 +77,7 @@ let () =
   let t0 = now () in
   for _ = 1 to 100 do V.transform m () done;
   report "transform 32 seg" 100 t0;
-  Gfx.init Gfx.bank2; Gfx.clear (); Gfx.pen 1;
+  graphics ();
   let t0 = now () in
   for _ = 1 to 20 do ignore (V.draw m ()) done;
   let dt = now () - t0 in
@@ -84,7 +93,7 @@ let () =
   let t0 = now () in
   for _ = 1 to 100 do V.transform m () done;
   report "transform, quarter turn" 100 t0;
-  Gfx.init Gfx.bank2; Gfx.clear (); Gfx.pen 1;
+  graphics ();
   M.translate m 1 1;
   let t0 = now () in
   for _ = 1 to 20 do ignore (V.draw m ()) done;

@@ -1,6 +1,6 @@
 # The BreadCaml Guide
 
-Reference guide of the BreadCaml Project (version 0.3.1-alpha): how the
+Reference guide of the BreadCaml Project (version 0.3.2-alpha): how the
 compilers `bcamlc`, `bcamlnat` and `bcamlopt` differ from standard OCaml, their
 options and optimizations, the libraries, the preprocessor, how to write
 primitives in 6502 assembly, and the development environment. Chapters

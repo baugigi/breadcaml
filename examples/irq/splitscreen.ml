@@ -12,6 +12,14 @@
 module G = C64.Gfx
 module Hw = C64.Hw
 
+(* The text area uses the character ROM image at $9000 of the bank, that is
+   the UPPERCASE/GRAPHICS set (see splitscreen.asm).  In that set the capital
+   letters of a string literal, which the preprocessor translates to the
+   shifted-set codes (PETSCII $C1-$DA), are graphic symbols: the messages
+   below are written in lowercase (PETSCII $41-$5A), which show as capitals.
+   The keys echoed by the Kernal are right already (unshifted keys give
+   $41-$5A). *)
+
 (* the text matrix of splitscreen.asm and the first raster line of the text *)
 let text_matrix = 0x88   (* page: $8800 *)
 
@@ -51,15 +59,15 @@ let () =
   Hw.Cia1.poke 0x0D 0x7F;
   Hw.Vic.poke 0x12 205;      (* IRQ_TOP of splitscreen.asm *)
   Hw.Vic.poke 0x1A 1;
-  print_line "YOU ARE IN FRONT OF A CASTLE.";
+  print_line "you are in front of a castle.";
   let rec loop () =
-    print_string "WHAT NOW? ";
+    print_string "what now? ";
     let cmd = String.lowercase_ascii (read_line ()) in
     if cmd <> "quit" then begin
       (match cmd with
-       | "look" -> print_line "A GATE, TWO TOWERS AND THE MOON."
-       | "castle" -> print_line "IT LOOKS EMPTY. OR NOT."
-       | _ -> print_line "I DO NOT UNDERSTAND.");
+       | "look" -> print_line "a gate, two towers and the moon."
+       | "castle" -> print_line "it looks empty. or not."
+       | _ -> print_line "i do not understand.");
       loop ()
     end in
   loop ();

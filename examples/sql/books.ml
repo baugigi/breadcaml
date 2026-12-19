@@ -14,12 +14,23 @@
 
 (** A small home library with [Sqllib].
 
-    The database lives in a D64 disk image (drive 9 here: an SD2IEC or an
-    emulated drive with a blank, formatted disk); the program formats the
-    disk, creates two tables with their indexes, inserts a few rows in a
-    transaction and runs some queries.  The SQL statements are not strings:
-    they are OCaml values built with the functions of [Sql] (and the operators
+    The database lives in a D64 disk image (drive 9 here); the program
+    {e formats} the disk, so everything on it is lost, creates two tables
+    with their indexes, inserts a few rows in a transaction and runs some queries.  The SQL
+    statements are not strings: they are OCaml values built with the functions of [Sql] (and the operators
     of [Sql.Q] for the conditions), so there is nothing to parse on the C64.
+
+    Hardware needed:
+    - a Commodore 64 with the standard Kernal and BASIC (no REU, no cartridge);
+      books.prg is about 31 KB, the rest of the 38 KB of BASIC RAM is the heap;
+    - one disk drive with device number 9, holding a D64 image, 35 tracks
+      (170 KB): an SD2IEC (set its device number to 9 and mount a D64 image:
+      the image is overwritten) or a 1541 / 1571 with a floppy disk;
+    - in VICE: a D64 image attached to drive 9 with the true drive emulation,
+      e.g.  x64sc -9 books.d64 -drive9type 1541 -drive9truedrive books.prg
+      (the image can be blank: c1541 -format "books,01" d64 books.d64).
+    The title of the books is limited to 24 characters ([Char 24]): a longer
+    string makes [insert] raise [Sql.Error "string too long"].
 
     Build with:  bcamlc -o books.prg c64lib.cma sqllib.cma books.ml *)
 
@@ -37,12 +48,14 @@ let query db title stmt =
   ignore (exec db stmt ~f:(fun _ r -> print_string "  "; print_row r))
 
 let () =
+  (* the titles have capital letters: the upper/lower case character set *)
+  C64.Screen.lower_case true;
   C64.Disk.default_device := 9;
   let db = Sql.format ~kind:Pager.D64 () in
   let run s = ignore (exec db s ~f:(fun _ _ -> ())) in
   run (create_table ~table:"authors" ~columns:["aid", Int; "name", Char 12]);
   run (create_table ~table:"books"
-         ~columns:["id", Int; "title", Char 20; "author", Int; "year", Int]);
+         ~columns:["id", Int; "title", Char 24; "author", Int; "year", Int]);
   run (create_index ~unique:true ~table:"authors" ~columns:["aid"] ());
   run (create_index ~unique:true ~table:"books" ~columns:["id"] ());
   run Begin;                                   (* all or nothing *)
