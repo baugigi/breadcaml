@@ -14,7 +14,7 @@
 
 (* Briscola (two players, 40 Italian cards) against the C64.
 
-   Graphics: PETSCII screen codes in text mode, colored cards.
+   Graphics: text mode, uppercase/graphics character set, colored cards.
    Strategy of the C64:
    - card counting: it knows which cards are out of play;
    - while the stock lasts: determinization (Monte Carlo). The human's hand
@@ -208,39 +208,58 @@ let c64_choose hand led =
 (* ------------------------------------------------------------- screen *)
 
 let suit_color s = match s with 0 -> 7 | 1 -> 2 | 2 -> 14 | _ -> 5
-let suit_code s = match s with 0 -> 90 | 1 -> 83 | 2 -> 65 | _ -> 88
-let rank_code r = match r with
-  | 0 -> 50 | 1 -> 52 | 2 -> 53 | 3 -> 54 | 4 -> 55
-  | 5 -> 6 | 6 -> 3 | 7 -> 18 | 8 -> 51 | _ -> 1
 
-let putc x y code col = Scr.put x y code; Scr.put_color x y col
+(* Every glyph is an element of the UPPERCASE/GRAPHICS character set, that is
+   the {e unshifted} one: the glyphs are named with the mnemonic PETSCII
+   constants of [Char.Unshifted] (which include those of [Char.Common]) and
+   are converted to screen codes by [Scr.put_char] ([Scr.code_of_char]).
+   Raw screen codes are not used any more, as the same code shows different
+   glyphs in the two sets.  The set is selected by [Scr.lower_case false]
+   (see [init_screen]); the BreadCaml default one is the shifted set.
+
+   Letters need care: char and string literals are translated by the
+   preprocessor to the typeable characters of the SHIFTED set, so ['F'] is the
+   graphic PETSCII 198, whereas the capital F of the unshifted set is the
+   PETSCII 70, written ['f'].  Hence, in this file, the text to be shown on
+   the screen is written in lowercase. *)
+module U = Char.Unshifted
+
+let suit_char s = match s with 0 -> U.dmd | 1 -> U.hea | 2 -> U.spd | _ -> U.clb
+let rank_char r = match r with
+  | 0 -> '2' | 1 -> '4' | 2 -> '5' | 3 -> '6' | 4 -> '7'
+  | 5 -> 'f' | 6 -> 'c' | 7 -> 'r' | 8 -> '3' | _ -> 'a'
+
+let putc x y ch col = Scr.put_char x y ch; Scr.put_color x y col
+
+(* the uppercase set is selected once, before drawing anything *)
+let init_screen () = Scr.lower_case false
 
 let draw_card x y c =
   let s = suit c and r = rk c in
   let sc = suit_color s in
-  putc x y 112 1; putc (x + 4) y 110 1;
-  putc x (y + 3) 109 1; putc (x + 4) (y + 3) 125 1;
-  for i = 1 to 3 do putc (x + i) y 64 1; putc (x + i) (y + 3) 64 1 done;
-  putc x (y + 1) 93 1; putc (x + 4) (y + 1) 93 1;
-  putc x (y + 2) 93 1; putc (x + 4) (y + 2) 93 1;
-  putc (x + 1) (y + 1) (rank_code r) sc; putc (x + 2) (y + 1) 32 sc;
-  putc (x + 3) (y + 1) (suit_code s) sc;
-  putc (x + 1) (y + 2) (suit_code s) sc; putc (x + 2) (y + 2) 32 sc;
-  putc (x + 3) (y + 2) (rank_code r) sc
+  putc x y U.tlc 1; putc (x + 4) y U.trc 1;
+  putc x (y + 3) U.blc 1; putc (x + 4) (y + 3) U.brc 1;
+  for i = 1 to 3 do putc (x + i) y U.chl 1; putc (x + i) (y + 3) U.chl 1 done;
+  putc x (y + 1) U.cvl 1; putc (x + 4) (y + 1) U.cvl 1;
+  putc x (y + 2) U.cvl 1; putc (x + 4) (y + 2) U.cvl 1;
+  putc (x + 1) (y + 1) (rank_char r) sc; putc (x + 2) (y + 1) ' ' sc;
+  putc (x + 3) (y + 1) (suit_char s) sc;
+  putc (x + 1) (y + 2) (suit_char s) sc; putc (x + 2) (y + 2) ' ' sc;
+  putc (x + 3) (y + 2) (rank_char r) sc
 
 let draw_back x y =
-  putc x y 112 14; putc (x + 4) y 110 14;
-  putc x (y + 3) 109 14; putc (x + 4) (y + 3) 125 14;
-  for i = 1 to 3 do putc (x + i) y 64 14; putc (x + i) (y + 3) 64 14 done;
+  putc x y U.tlc 14; putc (x + 4) y U.trc 14;
+  putc x (y + 3) U.blc 14; putc (x + 4) (y + 3) U.brc 14;
+  for i = 1 to 3 do putc (x + i) y U.chl 14; putc (x + i) (y + 3) U.chl 14 done;
   for j = 1 to 2 do
-    putc x (y + j) 93 14; putc (x + 4) (y + j) 93 14;
-    for i = 1 to 3 do putc (x + i) (y + j) 102 6 done
+    putc x (y + j) U.cvl 14; putc (x + 4) (y + j) U.cvl 14;
+    for i = 1 to 3 do putc (x + i) (y + j) U.chk 6 done
   done
 
 let blank x y =
-  for j = 0 to 3 do for i = 0 to 4 do putc (x + i) (y + j) 32 1 done done
+  for j = 0 to 3 do for i = 0 to 4 do putc (x + i) (y + j) ' ' 1 done done
 
-let clear_line y = for x = 0 to 39 do putc x y 32 1 done
+let clear_line y = for x = 0 to 39 do putc x y ' ' 1 done
 let msg y s = clear_line y; Scr.print_at ~color:1 2 y s
 
 (* positions *)
@@ -263,7 +282,7 @@ let show_hands c64h meh =
   done;
   clear_line 24;
   for i = 0 to List.length meh - 1 do
-    putc (hx i + 2) 24 (49 + i) 15
+    putc (hx i + 2) 24 (Char.chr (Char.code '1' + i)) 15
   done
 
 let show_stock () =
@@ -277,9 +296,9 @@ let show_stock () =
   if n > 1 then Scr.print_at ~color:15 34 10 (string_of_int n)
 
 let show_score a b =
-  Scr.print_at ~color:7 2 0 "C64:    ";
+  Scr.print_at ~color:7 2 0 "c64:    ";
   Scr.print_at ~color:7 7 0 (string_of_int a);
-  Scr.print_at ~color:7 28 0 "TU:    ";
+  Scr.print_at ~color:7 28 0 "tu:    ";
   Scr.print_at ~color:7 32 0 (string_of_int b)
 
 (* ------------------------------------------------------------- game *)
@@ -314,22 +333,22 @@ let play_game () =
     show_hands !c64h !meh;
     let cm, cc =
       if !me_leads then begin
-        msg 14 "TOCCA A TE: SCEGLI 1-3";
+        msg 14 "tocca a te: scegli 1-3";
         let i = ask !meh in
         let c = List.nth !meh i in
         meh := remove c !meh; show_hands !c64h !meh;
         draw_card 21 tab_y c;
-        msg 14 "IL C64 RISPONDE...";
+        msg 14 "il c64 risponde...";
         let r = c64_choose !c64h c in
         c64h := remove r !c64h;
         draw_card 13 tab_y r;
         (c, r)
       end else begin
-        msg 14 "IL C64 PENSA...";
+        msg 14 "il c64 pensa...";
         let r = c64_choose !c64h (-1) in
         c64h := remove r !c64h; show_hands !c64h !meh;
         draw_card 13 tab_y r;
-        msg 14 "RISPONDI: SCEGLI 1-3";
+        msg 14 "rispondi: scegli 1-3";
         let i = ask !meh in
         let c = List.nth !meh i in
         meh := remove c !meh; show_hands !c64h !meh;
@@ -342,7 +361,7 @@ let play_game () =
     let v = pts cm + pts cc in
     if me_wins then sme := !sme + v else sc64 := !sc64 + v;
     show_score !sc64 !sme;
-    msg 14 (if me_wins then "PRENDI TU" else "PRENDE IL C64");
+    msg 14 (if me_wins then "prendi tu" else "prende il c64");
     wait_jiffies 90;
     blank 13 tab_y; blank 21 tab_y;
     me_leads := me_wins;
@@ -355,15 +374,15 @@ let play_game () =
     end
   done;
   show_hands [] [];
-  msg 14 (if !sme > !sc64 then "HAI VINTO!" else if !sme < !sc64 then "HA VINTO IL C64"
-          else "PAREGGIO");
-  msg 16 "PREMI UN TASTO";
+  msg 14 (if !sme > !sc64 then "hai vinto!" else if !sme < !sc64 then "ha vinto il c64"
+          else "pareggio");
+  msg 16 "premi un tasto";
   ignore (Key.wait ())
 
 let () =
-  Scr.clear (); Scr.background 6; Scr.border 6;
-  Scr.print_at ~color:7 15 8 "BRISCOLA";
-  Scr.print_at ~color:1 8 12 "PREMI UN TASTO PER INIZIARE";
+  init_screen (); Scr.clear (); Scr.background 6; Scr.border 6;
+  Scr.print_at ~color:7 15 8 "briscola";
+  Scr.print_at ~color:1 8 12 "premi un tasto per iniziare";
   let n = ref 0 in
   while Key.get () = '\000' do incr n done;
   seed := !n land 0x7FFF;
