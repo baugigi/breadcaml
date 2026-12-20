@@ -1955,6 +1955,41 @@ tens of segments or for non-real-time work (CAD). The work is in assembly: `tran
 and `draw` take the same time in `-O size` and `-O time`; `rotate_about` (OCaml code)
 takes 2.7 and 2.1 jiffies. Not measured with `bcamlc` or on real hardware.
 
+### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
+
+A procedure can be kept out of the program image and loaded from disk only when
+it is called, so several procedures share the same RAM area.
+
+```ocaml
+let square = [%overlay "square.ovl" (fun () -> res := !arg * !arg)]
+let () = arg := 3; C64.Overlay.call square
+```
+`[%overlay "file" (fun () -> body)]` has type `C64.Overlay.t`. The compiler
+places the body in a block of its own, assembled at the address of a reserved
+area placed after the program, and writes the file next to the `.prg`
+(the name has at most 16 characters of `A-Z a-z 0-9 . _ -`). The area is as large as
+the largest overlay; the compiler computes it. `C64.Overlay.call` loads the file
+with the Kernal (device `C64.Disk.default_device`) unless the overlay is already
+resident, then runs it. Rules:
+
+- the function is `unit -> unit`; pass arguments and results through global `ref`s;
+- overlays cannot call each other: `call` while an overlay runs raises
+  `C64.Overlay.Error`; the main program is the orchestrator;
+- closures created inside the body stay in the resident program;
+- the body must be a plain function literal; `bcamlopt` rejects `[%overlay]`;
+- the `.ovl` files must come from the same build as the `.prg`. This is **not** checked,
+  by design: an overlay contains absolute addresses of the resident code and data, so
+  a file left over from another build runs wrong code or crashes. Always copy the
+  `.prg` and all the `.ovl` files produced by one compilation to the disk together,
+  and never mix files of different builds (not even after a change in a library or
+  in the compiler options);
+- the Kernal must be on during `call` (it is, unless you switched it off yourself).
+- ACME prints "Segment starts inside another one" warnings for the overlay blocks; they are expected.
+
+The program file contains the area (zero-filled or with the last overlay), so it
+is as large as the program plus the largest overlay. A full example is in
+`examples/overlay/overlays.ml`.
+
 ## 11. Symbol namespace
 
 The runtime, the libraries and the compiler-generated code are assembled

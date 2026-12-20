@@ -11,6 +11,7 @@ say how to compile it.
 | `games/briscola.ml` | Briscola | cards in PETSCII, Monte Carlo and minimax for the computer player | `bcamlopt`, `bcamlnat` |
 | `games/spaceinv.ml` | Space Invaders | multicolor bitmap, hardware sprites, SID effects | `bcamlnat` |
 | `irq/splitscreen.ml`, `irq/splitscreen.asm` | Split screen | raster interrupt routine in assembly (`C64.Irq`): hires bitmap on top, text prompt below (adventure game style), switch timed to the cycle | all |
+| `overlay/overlays.ml` | Code overlays | two procedures loaded from disk into one shared RAM area (`[%overlay]`, `C64.Overlay`) | bcamlc, bcamlnat |
 | `math/derive.ml` | symbolic derivative | parser (recursive descent), simplifier, printer, evaluation with floats | all |
 | `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
 | `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |

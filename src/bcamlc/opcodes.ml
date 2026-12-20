@@ -153,7 +153,7 @@ let no_peephole _code _is_pointed =
 
 (* Export to oc the assembly fragment for the given code *)
 let export ?(peephole = no_peephole) ?(prim_map = Fun.id) ?(extra_ptrs = [])
-    oc code =
+    ?(overlays = []) oc code =
   let module AdrSet = Set.Make(Int) in
   let pointers =
     let init = List.fold_left (Fun.flip AdrSet.add) (AdrSet.add 0 AdrSet.empty) extra_ptrs in
@@ -190,7 +190,19 @@ let export ?(peephole = no_peephole) ?(prim_map = Fun.id) ?(extra_ptrs = [])
        | CLOSUREREC (f, v, o, t) -> [Num f; Num v; Ptr o; Ptrs t]
        | _instr_with_no_args -> []) in
     emit_asm oc label opc args in
+  (* The instructions of the overlays ([overlays]: ranges [lo, hi) of
+     addresses) are not in the main code: the function returned emits one of
+     those ranges, where the caller wants it (see Overlay) *)
+  let in_overlay = Array.make (Array.length code) false in
+  List.iter (fun (lo, hi) -> Array.fill in_overlay lo (hi - lo) true) overlays;
   output_string oc "\ncaml_program\n";
   Array.iteri (fun adr instr ->
-      if not (Hashtbl.mem removed adr) then export_lbl_instr adr instr) code;
-  output_string oc "\ncaml_program_end\n"
+      if not (Hashtbl.mem removed adr || in_overlay.(adr)) then
+        export_lbl_instr adr instr) code;
+  output_string oc "\ncaml_program_end\n";
+  fun (lo, hi) ->
+    col := 0;
+    for adr = lo to hi - 1 do
+      if not (Hashtbl.mem removed adr) then export_lbl_instr adr code.(adr)
+    done;
+    output_string oc "\n"

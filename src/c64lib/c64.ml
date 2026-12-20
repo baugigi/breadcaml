@@ -30,3 +30,4 @@ module Disk = C64_disk
 module Sd2iec = C64_sd2iec
 module Ramdisk = C64_ramdisk
 module Vec = C64_vec
+module Overlay = C64_overlay

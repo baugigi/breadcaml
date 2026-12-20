@@ -30,6 +30,7 @@ c64_reu
 c64_sd2iec
 c64_ramdisk
 c64_vec
+c64_overlay
 c64_mcu
 c64
 

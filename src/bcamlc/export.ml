@@ -201,9 +201,51 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
                               || p = "caml_nonstd_sys_argv") prim
     then export_exec_name ch prgfile;
     let idx = Primitives.index notable in
-    Opcodes.export ~peephole:(Peephole.optimize ~prim ~statics)
-      ~prim_map:(Array.get idx) ~extra_ptrs ch icode;
+    (* code overlays: their instructions are not in the main code, but at the
+       end of the assembly file, assembled for the overlay area (see Overlay) *)
+    let ovls = Overlay.find ~statics icode prim in
+    let emit_range =
+      Opcodes.export ~peephole:(Peephole.optimize ~prim ~statics)
+        ~prim_map:(Array.get idx) ~extra_ptrs
+        ~overlays:(List.map snd ovls) ch icode in
     fprintf ch "\n";
+    if ovls <> [] then begin
+      (* The area for the code of the overlays, here and not after the rest,
+         because the opcode macros (that trigger the generation of the
+         routines of the runtime) must be assembled before runtime.asm.
+         The overlays are assembled for the area, one over the other (acme
+         warns that a segment starts inside another one): the last one is
+         the overlay caml_OVL_LAST, so that in the PRG the area holds the
+         code of that overlay, from which bcamlc takes its file, after
+         running acme once per overlay.  The size of the area is the one of
+         the largest overlay, known after a first assembly (caml_OVL_PASS1:
+         size 0, no check): bcamlc passes -Dcaml_OVL_SIZE and -Dcaml_OVL_LAST *)
+      fprintf ch
+        "!ifndef caml_OVL_SIZE {\n\
+         \tcaml_OVL_SIZE = 0\n\
+         \tcaml_OVL_PASS1 = 1\n\
+         }\n\
+         !ifndef caml_OVL_LAST {\n\
+         \tcaml_OVL_LAST = 0\n\
+         }\n\
+         caml_ovl_area\n";
+      let block k range sel =
+        fprintf ch "!if caml_OVL_LAST %s %d {\n\t* = caml_ovl_area\n\
+                    \t!pseudopc caml_ovl_area {" sel k;
+        emit_range range;
+        fprintf ch "\tcaml_ovl%d_len = * - caml_ovl_area\n\t}\n}\n" k in
+      List.iteri (fun k (_, range) -> block k range "!=") ovls;
+      List.iteri (fun k (_, range) -> block k range "=") ovls;
+      fprintf ch "* = caml_ovl_area + caml_OVL_SIZE\n!ifndef caml_OVL_PASS1 {\n";
+      List.iteri (fun k _ ->
+          fprintf ch
+            "\t!if caml_ovl%d_len > caml_OVL_SIZE {\n\
+             \t\t!serious \"ERROR: overlay %d does not fit in the area.\"\n\
+             \t}\n" k k) ovls;
+      fprintf ch "}\n"
+    end;
+    (* the primitives that mark the closures of the overlays: the identity *)
+    Array.iter (fun n -> if Overlay.is_overlay_prim n then fprintf ch "%s\n\tRTS\n" n) prim;
     Includes.source ch ~dir:"" externs;
     List.iter (fun n ->
         fprintf ch "%s\n\tLDX # <%s\n\tLDY # >%s\n\tJMP caml_irq_install\n"
@@ -218,7 +260,8 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
        \t!serious \"ERROR: Not enough memory for stack.\"\n\
        }\n";
     Includes.source ch Config.trailer_includes;
-    close_out ch
+    close_out ch;
+    List.map fst ovls
   with Failure msg ->
     (try Sys.remove asmfile with _ -> ());
     eprintf "Error: %s\n%!" msg;

@@ -141,3 +141,6 @@ module Ramdisk = C64_ramdisk
 (** Segments in fixed point 16.8 in a RAM arena, affine transformations
     (matrices Q8.16) and drawing with {!Gfx}. *)
 module Vec = C64_vec
+
+(** Code overlays loaded from disk in a RAM area ([bcamlc], [bcamlnat]). *)
+module Overlay = C64_overlay
