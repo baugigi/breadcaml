@@ -15,6 +15,7 @@ say how to compile it.
 | `math/derive.ml` | symbolic derivative | parser (recursive descent), simplifier, printer, evaluation with floats | all |
 | `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
 | `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |
+| `graph/cadfan.ml` | rotating fan | 28 lines written as `[%cad "LINE x1,y1 x2,y2"]` (coordinates computed by the compiler), rotated with `Vec.draw` until a key is pressed | all |
 | `sql/books.ml` | home library | `Sqllib` (tables, indexes, transactions, joins) on a D64 disk image | `bcamlc` (too big for `bcamlnat`) |
 
 Examples with the C64 library need `c64lib.cma` on the command line of

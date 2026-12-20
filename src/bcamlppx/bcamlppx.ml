@@ -48,6 +48,7 @@ let usage () =
 let ppx ~nodb _argv =
   let mi = IrqPPX.mapper in
   let mo = OverlayPPX.mapper in
+  let mc = CadPPX.mapper in
   let m0 = SqlPPX.mapper in
   let m1 = PolyvarPPX.mapper in
   let m2 = PetsciiPPX.mapper in
@@ -60,7 +61,9 @@ let ppx ~nodb _argv =
     structure_item = (fun m s -> default_mapper.structure_item m (CondPPX.structure_item s));
     signature_item = (fun m s -> default_mapper.signature_item m (CondPPX.signature_item s));
     expr = (fun mapper expr' ->
-        m3.expr m3 (m2.expr m2 (m1.expr m1 (m0.expr m0 (mi.expr mi (mo.expr mo expr'))))));
+        m3.expr m3 (m2.expr m2 (m1.expr m1 (m0.expr m0 (mi.expr mi (mc.expr mc (mo.expr mo expr')))))));
+    value_binding = (fun mapper vb ->
+        default_mapper.value_binding mapper (CadPPX.value_binding_hook vb));
     pat  = (fun mapper pat'  -> m2.pat  m2 (m1.pat  m1 pat'));
     typ  = (fun mapper typ'  -> m2.typ  m2 (m1.typ  m1 typ')) }
 

@@ -1,0 +1,503 @@
+(* ——————————————————————————————————————————————————————————————————————
+   The BreadCaml Project / Progetto BreadCaml
+   Copyright (C) 20-Dec-2026 Piero Furiesi
+
+   This program is  free software; you can redistribute  it and/or modify
+   it under the terms of the  GNU GENERAL PUBLIC LICENSE (GPL) version 2,
+   as specified in the LICENSE-en file in the project root folder.
+
+   Questo  programma  è software  libero;  può  essere ridistribuito  e/o
+   modificato nei termini della GNU GENERAL PUBLIC LICENSE (GPL) versione
+   2, come specificato nel file  LICENZA-it nella cartella principale del
+   progetto.
+   —————————————————————————————————————————————————————————————————————— *)
+(* CAD-style commands for the scene of C64.Vec, evaluated at compile time:
+
+     let e1 = [%cad "LINE 0,0 100,0 CLOSE"]
+     let e2 = [%cad "POINT MID(:e e1)"]
+     let e3 = [%cad "LINE END(:e e1,1) @30<45 PER(:e e1)"]
+
+   The text is read here, on the host.  Every point of the command is computed
+   with floating point numbers, rounded to an integer only at the end, and the
+   command becomes a sequence of C64_vec.add calls with constant arguments:
+   the C64 program contains no parser, no trigonometry and no geometry.  The
+   value of the expression is the index of the first segment of the entity
+   (C64_vec.add returns it); a LINE of n points makes n-1 segments (n with
+   CLOSE), a POINT one degenerate segment.
+
+   Commands:   POINT|PO p        LINE|L p p {p} [CLOSE|C]
+   (ARC|A is recognised and refused: this version has points and lines only.)
+   Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
+               MID(e) NOD(e) END(e[,k]) INT(e,e[,k]) APP(e,e[,k])
+               PER(e[,p]) NEA(e[,p]) M2P(p;p) FROM(p,@rel) TK(p{,@rel})
+   (QUA, CEN and TAN are refused: they need arcs or circles.)
+
+   Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
+   earlier in the same file; the entities are found by name in the order of the
+   source (a later let with the same name replaces the earlier one).  The
+   reference is to the entity as it was defined: a later C64_vec.transform does
+   not move the point that the compiler already computed.
+   Numbers computed by the program:  :i(expr)  or  :i name  is an int expression
+   for any number (not the angle or the distance of a polar coordinate).  A
+   point with such numbers is computed at run time, with the operations that
+   need no trigonometry or division: absolute and relative cartesian
+   coordinates, .X, .Y, M2P, FROM, TK, and MID, END, NOD of any entity (read from
+   the scene with C64_vec.coord).  INT, APP, PER and NEA need constant points
+   and entities (an error says so).
+
+   Relative coordinates (@...) and the optional point of PER and NEA are
+   relative to the previous point of the same command (an error if there is
+   none).  The angles are in degrees and, like those of C64.Vec, turn clockwise
+   on the screen (the y axis points down).  MID(e) needs a line of one segment
+   (an error otherwise); END(e,k) is the vertex k of the entity (0 is the
+   start); INT(e,e,k) is the k-th intersection (0 if omitted) in the order of the
+   segments of the first entity then of the second; APP uses the infinite lines
+   of the segments; the real intersection must lie inside both segments. *)
+
+open Parsetree
+open Ast_mapper
+
+exception Error of int * string
+let err p msg = raise (Error (p, msg))
+
+(* ------------------------------ lexer ------------------------------ *)
+type tok =
+  | Id of string
+  | Num of float
+  | Sym of string
+  | Ph of char * string               (* :i(text)  :i name  :e name  :e(name) *)
+  | Eof
+
+let is_letter c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+let is_digit c = c >= '0' && c <= '9'
+let up = String.uppercase_ascii
+
+let lex s =
+  let n = String.length s in
+  let toks = ref [] in
+  let add p t = toks := (p, t) :: !toks in
+  let i = ref 0 in
+  while !i < n do
+    let c = s.[!i] and p = !i in
+    if c = ' ' || c = '\t' || c = '\r' || c = '\n' then incr i
+    else if is_letter c then begin
+      let j = ref !i in
+      while !j < n && (is_letter s.[!j] || is_digit s.[!j] || s.[!j] = '_') do incr j done;
+      add p (Id (String.sub s !i (!j - !i))); i := !j
+    end else if is_digit c then begin
+      let j = ref !i in
+      while !j < n && is_digit s.[!j] do incr j done;
+      if !j + 1 < n && s.[!j] = '.' && is_digit s.[!j + 1] then begin
+        incr j;
+        while !j < n && is_digit s.[!j] do incr j done
+      end;
+      add p (Num (float_of_string (String.sub s !i (!j - !i)))); i := !j
+    end else if c = '.' && !i + 1 < n && (up (String.make 1 s.[!i + 1]) = "X" || up (String.make 1 s.[!i + 1]) = "Y") then begin
+      add p (Sym ("." ^ up (String.make 1 s.[!i + 1]))); i := !i + 2
+    end else if c = ':' && !i + 1 < n && (s.[!i + 1] = 'i' || s.[!i + 1] = 'e') then begin
+      let kind = s.[!i + 1] in
+      let j = ref (!i + 2) in
+      if !j < n && s.[!j] = '(' then begin
+        (* the text of an OCaml expression, up to the matching parenthesis *)
+        let depth = ref 1 in
+        let st = !j + 1 in
+        incr j;
+        while !depth > 0 do
+          if !j >= n then err p "unterminated :x(...)";
+          (match s.[!j] with
+           | '(' -> incr depth
+           | ')' -> decr depth
+           | '"' ->
+             incr j;
+             while !j < n && s.[!j] <> '"' do (if s.[!j] = '\\' then incr j); incr j done
+           | _ -> ());
+          incr j
+        done;
+        add p (Ph (kind, String.sub s st (!j - st - 1))); i := !j
+      end else begin
+        while !j < n && s.[!j] = ' ' do incr j done;
+        let st = !j in
+        while !j < n && (is_letter s.[!j] || is_digit s.[!j] || s.[!j] = '_' || s.[!j] = '\'') do incr j done;
+        if !j = st then err p "a name or (expression) is expected after :i or :e";
+        add p (Ph (kind, String.sub s st (!j - st))); i := !j
+      end
+    end else begin
+      (match c with
+       | ',' | '@' | '<' | '(' | ')' | ';' | '-' | '+' -> add p (Sym (String.make 1 c))
+       | _ -> err p (Printf.sprintf "unexpected character '%c'" c));
+      incr i
+    end
+  done;
+  add n Eof;
+  List.rev !toks
+
+(* ------------------------------ values ------------------------------ *)
+(* A coordinate is a constant (a float, rounded at the end) or the text of an
+   OCaml int expression computed by the program. *)
+type v = C of float | D of string
+type pt = v * v
+
+(* An entity: its vertices are known (geom) if all of them are constants; if
+   not, they are read from the scene through the variable [var] (the index of
+   its first segment) *)
+type ent = { var : string; point : bool; closed : bool; nseg : int;
+             geom : (float * float) array option }
+
+let env : (string, ent) Hashtbl.t = Hashtbl.create 16
+
+let itxt n = if n < 0 then Printf.sprintf "(%d)" n else string_of_int n
+
+let round_int p f =
+  let r = Float.round f in
+  if r < -16384. || r > 16383. then err p "coordinate out of range (-16384..16383)"
+  else int_of_float r
+
+let vtxt p = function C f -> itxt (round_int p f) | D t -> t
+
+let add_v p a b = match a, b with
+  | C x, C y -> C (x +. y)
+  | D t, C 0. | C 0., D t -> D t
+  | D t, C y | C y, D t -> D (Printf.sprintf "(%s + %s)" t (itxt (round_int p y)))
+  | D s, D t -> D (Printf.sprintf "(%s + %s)" s t)
+
+let neg_v = function C f -> C (-. f) | D t -> D (Printf.sprintf "(- %s)" t)
+
+(* average, without overflow of the 15 bit int of the program *)
+let avg_v p a b = match a, b with
+  | C x, C y -> C ((x +. y) /. 2.)
+  | _ ->
+    let a = vtxt p a and b = vtxt p b in
+    D (Printf.sprintf "((%s asr 1) + (%s asr 1) + (%s land %s land 1))" a b a b)
+
+let st p = function
+  | C f -> f
+  | D _ -> err p "this operation needs constant points: no :i(...) here"
+
+(* ------------------------------ parser ------------------------------ *)
+let toks = ref []
+let lets = ref []                        (* (variable, text) of the :i(...) *)
+let peek () = match !toks with (_, t) :: _ -> t | [] -> Eof
+let pos () = match !toks with (p, _) :: _ -> p | [] -> 0
+let next () = match !toks with (_, t) :: r -> toks := r; t | [] -> Eof
+let sym s = match peek () with Sym k when k = s -> ignore (next ()); true | _ -> false
+let expect_sym s = if not (sym s) then err (pos ()) ("expected '" ^ s ^ "'")
+let kw s = match peek () with Id k when up k = s -> ignore (next ()); true | _ -> false
+
+let int_ph text =
+  (* a name is used as it is; any other text becomes a variable evaluated once *)
+  let simple = text <> "" && (match text.[0] with 'a'..'z' | '_' -> true | _ -> false)
+               && (let ok = ref true in
+                   String.iter (fun c -> if not (is_letter c || is_digit c || c = '_' || c = '\'')
+                                 then ok := false) text; !ok) in
+  if simple then D text
+  else begin
+    let name = Printf.sprintf "__cad_i%d" (List.length !lets + 1) in
+    lets := (name, text) :: !lets; D name
+  end
+
+let rec number () =
+  let p = pos () in
+  match next () with
+  | Sym "-" -> neg_v (number ())
+  | Sym "+" -> number ()
+  | Num f -> C f
+  | Ph ('i', t) -> int_ph t
+  | _ -> err p "number expected"
+
+let integer () =
+  let p = pos () in
+  match next () with
+  | Num f when Float.is_integer f && f >= 0. -> int_of_float f
+  | _ -> err p "index (non-negative integer) expected"
+
+let entity () =
+  let p = pos () in
+  match next () with
+  | Ph ('e', name) ->
+    (match Hashtbl.find_opt env name with
+     | Some e -> e
+     | None -> err p (Printf.sprintf
+                        "entity %s is unknown: it must be bound before by  let %s = [%%cad \"...\"]" name name))
+  | _ -> err p "entity expected: write :e name"
+
+let nverts e = if e.point then 1 else if e.closed then e.nseg else e.nseg + 1
+
+let vertex p e i : pt =
+  if i < 0 || i >= nverts e then err p "vertex index out of range";
+  match e.geom with
+  | Some g -> let (x, y) = g.(i) in (C x, C y)
+  | None ->
+    let idx, k = if e.point || i < e.nseg then (i, 0) else (e.nseg - 1, 2) in
+    let s = if idx = 0 then e.var else Printf.sprintf "(%s + %d)" e.var idx in
+    (D (Printf.sprintf "(C64_vec.coord %s %d)" s k),
+     D (Printf.sprintf "(C64_vec.coord %s %d)" s (k + 1)))
+
+(* the segments of a constant entity *)
+let segments p e =
+  match e.geom with
+  | None -> err p "this operation needs constant entities (no :i(...) in them)"
+  | Some g ->
+    let nv = Array.length g in
+    List.init e.nseg (fun i -> (g.(i), g.((i + 1) mod nv)))
+
+let eps = 1e-9
+
+(* intersections of two segments: Some (point) *)
+let inter ~real ((x1, y1), (x2, y2)) ((x3, y3), (x4, y4)) =
+  let dx1 = x2 -. x1 and dy1 = y2 -. y1 and dx2 = x4 -. x3 and dy2 = y4 -. y3 in
+  let d = dx1 *. dy2 -. dy1 *. dx2 in
+  if Float.abs d < 1e-12 then None
+  else begin
+    let t = ((x3 -. x1) *. dy2 -. (y3 -. y1) *. dx2) /. d in
+    let u = ((x3 -. x1) *. dy1 -. (y3 -. y1) *. dx1) /. d in
+    let inside f = f >= -. eps && f <= 1. +. eps in
+    if (not real) || (inside t && inside u) then Some (x1 +. t *. dx1, y1 +. t *. dy1)
+    else None
+  end
+
+let dedupe l =
+  let rec go prev = function
+    | [] -> []
+    | (x, y) :: r ->
+      (match prev with
+       | Some (a, b) when Float.abs (x -. a) < 1e-6 && Float.abs (y -. b) < 1e-6 -> go prev r
+       | _ -> (x, y) :: go (Some (x, y)) r) in
+  go None l
+
+let intersection p ~real e1 e2 k =
+  let s1 = segments p e1 and s2 = segments p e2 in
+  let all = List.concat_map (fun a -> List.filter_map (fun b -> inter ~real a b) s2) s1 in
+  let all = dedupe all in
+  match List.nth_opt all k with
+  | Some (x, y) -> (C x, C y)
+  | None -> err p (Printf.sprintf "%s: no intersection number %d (there are %d)"
+                     (if real then "INT" else "APP") k (List.length all))
+
+(* the foot of the perpendicular and the nearest point *)
+let foot_t (x1, y1) (x2, y2) (px, py) =
+  let dx = x2 -. x1 and dy = y2 -. y1 in
+  let l = dx *. dx +. dy *. dy in
+  if l = 0. then None else Some (((px -. x1) *. dx +. (py -. y1) *. dy) /. l)
+
+let along (x1, y1) (x2, y2) t = (x1 +. t *. (x2 -. x1), y1 +. t *. (y2 -. y1))
+
+let perpendicular p e (px, py) =
+  let segs = segments p e in
+  let inside = List.find_map (fun (a, b) ->
+      match foot_t a b (px, py) with
+      | Some t when t >= -. eps && t <= 1. +. eps -> Some (along a b t)
+      | _ -> None) segs in
+  match inside, segs with
+  | Some (x, y), _ -> (C x, C y)
+  | None, [ (a, b) ] ->
+    (match foot_t a b (px, py) with
+     | Some t -> let (x, y) = along a b t in (C x, C y)
+     | None -> err p "PER: the segment has length 0")
+  | None, _ -> err p "PER: the perpendicular does not fall on any segment"
+
+let nearest p e (px, py) =
+  let best = ref None in
+  List.iter (fun (a, b) ->
+      let t = match foot_t a b (px, py) with
+        | Some t -> Float.max 0. (Float.min 1. t) | None -> 0. in
+      let (x, y) = along a b t in
+      let d = (x -. px) *. (x -. px) +. (y -. py) *. (y -. py) in
+      match !best with
+      | Some (bd, _) when bd <= d -> ()
+      | _ -> best := Some (d, (x, y))) (segments p e);
+  match !best with Some (_, (x, y)) -> (C x, C y) | None -> err p "NEA: empty entity"
+
+let osnap_kw = [ "MID"; "CEN"; "NOD"; "END"; "QUA"; "INT"; "APP"; "PER"; "TAN"; "NEA";
+                 "M2P"; "MTP"; "FRO"; "FROM"; "TK" ]
+
+let rec point ~prev : pt =
+  let p = pos () in
+  match peek () with
+  | Sym "@" ->
+    ignore (next ());
+    (match prev with
+     | None -> err p "a relative coordinate needs a previous point in the command"
+     | Some b -> rel ~base:b)
+  | Sym ".X" -> ignore (next ()); let q = point ~prev in let y = number () in (fst q, y)
+  | Sym ".Y" -> ignore (next ()); let q = point ~prev in let x = number () in (x, snd q)
+  | Num _ | Sym "-" | Sym "+" | Ph ('i', _) ->
+    let x = number () in
+    expect_sym ",";
+    let y = number () in
+    (x, y)
+  | Id k when List.mem (up k) osnap_kw -> ignore (next ()); osnap p (up k) ~prev
+  | _ -> err p "point expected"
+
+(* after the '@': dx,dy  or  dist<angle, relative to [base] *)
+and rel ~base : pt =
+  let p = pos () in
+  let a = number () in
+  if sym "," then begin
+    let b = number () in
+    (add_v p (fst base) a, add_v p (snd base) b)
+  end else if sym "<" then begin
+    let g = number () in
+    let d = st p a and g = st p g *. Float.pi /. 180. in
+    (add_v p (fst base) (C (d *. cos g)), add_v p (snd base) (C (d *. sin g)))
+  end else err p "',' or '<' expected"
+
+and osnap p k ~prev : pt =
+  expect_sym "(";
+  let r =
+    match k with
+    | "MID" ->
+      let e = entity () in
+      if e.point then err p "MID: a point has no middle point";
+      if e.nseg <> 1 then err p "MID needs a line of one segment (it is ambiguous otherwise)";
+      let (x0, y0) = vertex p e 0 and (x1, y1) = vertex p e 1 in
+      (avg_v p x0 x1, avg_v p y0 y1)
+    | "NOD" ->
+      let e = entity () in
+      if not e.point then err p "NOD needs a POINT entity";
+      vertex p e 0
+    | "END" ->
+      let e = entity () in
+      if sym "," then vertex p e (integer ())
+      else if e.point then vertex p e 0
+      else err p "END of a line needs the index of the vertex: END(e,0) is the start"
+    | "CEN" | "QUA" | "TAN" ->
+      err p (k ^ " needs arcs or circles, which this version does not have")
+    | "INT" | "APP" ->
+      let e1 = entity () in
+      expect_sym ",";
+      let e2 = entity () in
+      let n = if sym "," then integer () else 0 in
+      intersection p ~real:(k = "INT") e1 e2 n
+    | "PER" | "NEA" ->
+      let e = entity () in
+      let q =
+        if sym "," then point ~prev
+        else match prev with
+          | Some q -> q
+          | None -> err p (k ^ " needs a point: PER(e,p), or a previous point in the command") in
+      let q = (st p (fst q), st p (snd q)) in
+      if k = "PER" then perpendicular p e q else nearest p e q
+    | "M2P" | "MTP" ->
+      let a = point ~prev in
+      expect_sym ";";
+      let b = point ~prev in
+      (avg_v p (fst a) (fst b), avg_v p (snd a) (snd b))
+    | "FRO" | "FROM" ->
+      let b = point ~prev in
+      expect_sym ",";
+      expect_sym "@";
+      rel ~base:b
+    | _ (* TK *) ->
+      let cur = ref (point ~prev) in
+      while sym "," do
+        expect_sym "@";
+        cur := rel ~base:!cur
+      done;
+      !cur in
+  expect_sym ")";
+  r
+
+let starts_point () =
+  match peek () with
+  | Num _ | Sym "-" | Sym "+" | Sym "@" | Sym ".X" | Sym ".Y" | Ph ('i', _) -> true
+  | Id k -> List.mem (up k) osnap_kw
+  | _ -> false
+
+(* ------------------------------ translation ------------------------------ *)
+(* the vertices, whether the line is closed, and whether it is a point *)
+let command () =
+  let p = pos () in
+  match next () with
+  | Id k when up k = "POINT" || up k = "PO" ->
+    let q = point ~prev:None in
+    ([ q ], false, true)
+  | Id k when up k = "LINE" || up k = "L" ->
+    let pts = ref [] and prev = ref None in
+    while starts_point () do
+      let q = point ~prev:!prev in
+      pts := q :: !pts; prev := Some q
+    done;
+    let closed = kw "CLOSE" || kw "C" in
+    let pts = List.rev !pts in
+    if List.length pts < 2 then err p "LINE needs at least two points";
+    if closed && List.length pts < 3 then err p "CLOSE needs at least three points";
+    (pts, closed, false)
+  | Id k when up k = "ARC" || up k = "A" ->
+    err p "ARC is not supported by this version (points and lines only)"
+  | _ -> err p "POINT, LINE or ARC expected"
+
+(* the OCaml source text; [name] is the variable that the entity is bound to *)
+let translate ?name text =
+  toks := lex text; lets := [];
+  let pts, closed, is_point = command () in
+  if peek () <> Eof then err (pos ()) "unexpected text at the end";
+  let arr = Array.of_list pts in
+  let nv = Array.length arr in
+  let nseg = if is_point then 1 else if closed then nv else nv - 1 in
+  let coords = Array.map (fun (x, y) -> (vtxt 0 x, vtxt 0 y)) arr in
+  let seg i =
+    let (x1, y1) = coords.(i) and (x2, y2) = coords.((i + 1) mod nv) in
+    Printf.sprintf "C64_vec.add %s %s %s %s" x1 y1 x2 y2 in
+  let consts = Array.for_all (fun (x, y) -> match x, y with C _, C _ -> true | _ -> false) arr in
+  (match name with
+   | Some var ->
+     Hashtbl.replace env var
+       { var; point = is_point; closed; nseg;
+         geom = if consts then Some (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) arr)
+           else None }
+   | None -> ());
+  let b = Buffer.create 128 in
+  Buffer.add_char b '(';
+  List.iter (fun (n, t) -> Printf.bprintf b "let %s = (%s) in " n t) (List.rev !lets);
+  if nseg = 1 then Buffer.add_string b (seg 0)
+  else begin
+    Printf.bprintf b "let __cad_f = %s in " (seg 0);
+    for i = 1 to nseg - 1 do Printf.bprintf b "ignore (%s); " (seg i) done;
+    Buffer.add_string b "__cad_f"
+  end;
+  Buffer.add_char b ')';
+  Buffer.contents b
+
+(* ------------------------------ mapper ------------------------------ *)
+let cad_text e = match e.pexp_desc with
+  | Pexp_extension
+      ({ txt = "cad"; _ },
+       PStr [{ pstr_desc =
+                 Pstr_eval ({ pexp_desc = Pexp_constant (Pconst_string (text, _, _));
+                              pexp_loc = sloc; _ }, _); _ }]) -> Some (text, sloc)
+  | _ -> None
+
+let expand ?name e (text, sloc) =
+  let loc = e.pexp_loc in
+  let code =
+    try translate ?name text
+    with Error (p, msg) ->
+      Location.raise_errorf ~loc:sloc "[%%cad] at character %d: %s" p msg in
+  let lexbuf = Lexing.from_string code in
+  Location.init lexbuf sloc.Location.loc_start.Lexing.pos_fname;
+  lexbuf.Lexing.lex_curr_p <- sloc.Location.loc_start;
+  let parsed = try Parse.expression lexbuf
+    with Syntaxerr.Error _ | Lexer.Error _ ->
+      Location.raise_errorf ~loc:sloc "[%%cad]: an OCaml expression in :i(...) is not valid" in
+  { parsed with pexp_loc = loc; pexp_attributes = e.pexp_attributes }
+
+(* a binding  let name = [%cad "..."]  registers the entity under that name *)
+let value_binding_hook vb =
+  match vb.pvb_pat.ppat_desc, cad_text vb.pvb_expr with
+  | Ppat_var { txt = name; _ }, Some t -> { vb with pvb_expr = expand ~name vb.pvb_expr t }
+  | _ -> vb
+
+let mapper =
+  { default_mapper with
+    value_binding = (fun m vb -> default_mapper.value_binding m (value_binding_hook vb));
+    expr = (fun m e ->
+        match cad_text e, e.pexp_desc with
+        | Some t, _ -> expand e t
+        | None, Pexp_let (rf, vbs, body) ->
+          (* the bindings first, in order, then the body: the default mapper
+             evaluates its arguments right to left, and the body would not
+             find the entities of the bindings *)
+          let vbs = List.map (m.value_binding m) vbs in
+          let body = m.expr m body in
+          { e with pexp_desc = Pexp_let (rf, vbs, body) }
+        | None, _ -> default_mapper.expr m e) }

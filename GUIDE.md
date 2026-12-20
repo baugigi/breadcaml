@@ -1955,6 +1955,51 @@ tens of segments or for non-real-time work (CAD). The work is in assembly: `tran
 and `draw` take the same time in `-O size` and `-O time`; `rotate_about` (OCaml code)
 takes 2.7 and 2.1 jiffies. Not measured with `bcamlc` or on real hardware.
 
+#### 10.9.1 CAD commands computed by the compiler (`[%cad "..."]`)
+
+`[%cad "..."]` adds to the scene of `C64.Vec` the entity described by a command in
+the style of AutoCAD, and returns the index of its first segment. The compiler
+reads the text on the host and computes every point there, with floating point
+numbers rounded to integers only at the end: the program contains the calls of
+`Vec.add` with the coordinates already computed, no parser and no geometry. It
+works with all three compilers.
+
+```ocaml
+let () = V.init ~page:0x90 ~off:0 ~segments:32      (* before any command *)
+let a = [%cad "LINE 0,0 100,0 100,50 CLOSE"]
+let l = [%cad "LINE 0,100 100,0"]
+let p = [%cad "POINT INT(:e a,:e l)"]               (* (100,0), at compile time *)
+let n = [%cad "LINE END(:e a,1) @30<45 PER(:e a) .X MID(:e l) 7"]
+```
+Commands: `POINT p`, `LINE p p {p} [CLOSE]` (a point is a degenerate segment; a line of
+n points makes n-1 segments, n with `CLOSE`). `ARC` is recognised and refused:
+this version has points and lines only. A point `p` is `x,y`, `@dx,dy` or
+`@dist<angle` (relative to the previous point of the command), `.X p y`, `.Y p x`,
+or an object snap: `MID(e)` (line of one segment), `NOD(e)` (a point), `END(e,k)`
+(vertex *k*, 0 is the start), `INT(e,e[,k])` and `APP(e,e[,k])` (the *k*-th
+intersection, real or of the infinite lines), `PER(e[,p])`, `NEA(e[,p])` (without
+`p`, the previous point of the command), `M2P(p;p)`, `FROM(p,@rel)`,
+`TK(p{,@rel})`. `QUA`, `CEN` and `TAN` need arcs and are refused with an error.
+Angles are in degrees and turn clockwise on the screen like those of `Mat.rotate`.
+
+**Entities.** `:e name` refers to the entity bound earlier in the *same file* by
+`let name = [%cad "..."]` (also a local `let ... in`); the names are resolved in
+the order of the source, the last definition wins. The reference is to the entity
+*as it was defined*: a later `Vec.transform` does not change the point that the
+compiler already computed. The commands run when the `let` runs, so `Vec.init`
+must come first.
+
+**Numbers computed by the program.** `:i(expr)` or `:i name` stands for an `int` in
+place of any number (not in the distance or angle of `@d<a`). A point that
+contains one is computed at run time, with the operations that need no
+trigonometry or division: `x,y`, `@dx,dy`, `.X`, `.Y`, `M2P`, `FROM`, `TK`, and
+`MID`, `END`, `NOD` of any entity (read with `Vec.coord`). `INT`, `APP`, `PER`
+and `NEA` need constant points and entities, and the compiler says so. The int
+arithmetic of the program has 15 bits: the sums can overflow like any other.
+
+The example `examples/graph/cadfan.ml` draws a fan of 28 lines and rotates it until a
+key is pressed.
+
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 
 A procedure can be kept out of the program image and loaded from disk only when
