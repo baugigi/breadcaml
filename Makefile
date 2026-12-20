@@ -35,7 +35,7 @@ endef
 
 .PHONY: all
 all:
-	$(MAKE) -C src/ocaml
+	$(MAKE) -j 16 -C src/ocaml
 	$(MAKE) -C src/obytelib
 	$(MAKE) -C src/bcamlc
 	$(MAKE) -C src/bcamlppx
