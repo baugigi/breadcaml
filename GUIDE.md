@@ -66,6 +66,7 @@ up an editor.
     * [7.4 Polymorphic variants](#74-polymorphic-variants)
     * [7.5 SQL statements (`[%sql "..."]`)](#75-sql-statements-sql-)
     * [7.6 Conditional compilation by compiler](#76-conditional-compilation-by-compiler)
+    * [7.7 CAD commands (`[%cad "..."]`)](#77-cad-commands-cad-)
 * **[8. Writing primitives: heap allocation and GC safety](#8-writing-primitives-heap-allocation-and-gc-safety)**
     * [8.1 The root set](#81-the-root-set)
     * [8.2 Rules, in short](#82-rules-in-short)
@@ -1059,6 +1060,24 @@ compile time: `if Sys.backend_type = Sys.Bcamlopt then a else b` keeps only one
 of the two branches, and so does a `match`. In `bcamlc` and `bcamlnat` the
 value is read at start-up (`Sys.conf 9`), so the test is done at run time.
 
+### 7.7 CAD commands (`[%cad "..."]`)
+
+`[%cad "LINE 0,0 100,50"]` is a command in the style of AutoCAD (lines, circles,
+arcs, polygons, tangents, copies, transformations, areas and hatching) that
+`bcamlppx` reads and computes on the host, at compile time, with floating point
+numbers rounded to integers only at the end. The expression is replaced by calls
+of `C64.Vec.add` with the coordinates already computed (and it returns the index
+of the first segment), so the program contains neither a parser nor any geometry,
+and it works with all three compilers. The entities can be named
+(`let a = [%cad "..."]`) and used by the next commands (`:e a`); with `HIDDEN`
+they exist only in the preprocessor, as operands of other commands. The compiler
+prints the total of the segments that the program adds.
+
+The commands need `C64.Vec.init` to have prepared the scene (an arena of 9 bytes
+per segment), and the segments are drawn and transformed by the functions of
+`C64.Vec`: see [10.9](#109-vector-graphics-c64vec) for the scene and its cost, and
+[10.9.1](#1091-cad-commands-computed-by-the-compiler-cad-) for the commands.
+
 ## 8. Writing primitives: heap allocation and GC safety
 
 
@@ -1957,23 +1976,36 @@ translations, quarter turns, mirrors) with a shift of the value, and it skips th
 byte). In the demo the linked Vec is 1180 bytes of assembly and 3345 of OCaml code
 and data (2769 + 576); a program that uses fewer functions links less.
 
-Measured on VICE (PAL, jiffy clock), 32 segments, `bcamlopt -O size`
-(`examples/graph/vecdemo.ml`), in jiffies (1/50 s):
+Measured on VICE (PAL), 32 segments, for the operations of `examples/graph/vecdemo.ml`
+(timed with CIA 2, two timers in cascade that count the cycles of the CPU), in
+milliseconds for one call:
 
-| operation | jiffies |
-|---|---|
-| `Mat.rotate_about` | 2.7 |
-| `transform`, general rotation | 11.9 (about 7.4 ms per segment) |
-| `transform`, translation | 4.8 |
-| `transform`, quarter turn | 5.3 |
-| `draw`, general rotation | 31 |
-| `draw`, translation | 29 (mostly `Gfx.line`) |
+| operation | `bcamlopt -O size` | `bcamlc` |
+|---|---|---|
+| `Vec.add`, one segment | 14.2 | 42.5 |
+| `Mat.rotate_about` (with `Mat.identity`) | 43 | 87 |
+| `transform`, general rotation | 198 (about 6.2 ms per segment) | 203 |
+| `transform`, translation | 79 | 84 |
+| `transform`, quarter turn | 88 | 93 |
+| `draw`, general rotation | 516 | 519 |
+| `draw`, translation | 480 | 483 |
+
+The times of `Vec.add` include the evaluation of its arguments (here reads of two
+arrays and sums), and those of `draw` are mostly `Gfx.line`. The address of a
+segment is computed once per call, with shifts and no product: an earlier version
+multiplied by the segment size for every byte, and `add` took 37 ms with
+`bcamlopt` and 88 ms with `bcamlc` for the same segment. A scene of 204 segments
+(`examples/graph/cadhatch.ml`) is built in 7.9 s with `bcamlc`, 4.5 s with
+`bcamlnat` and 2.6 s with `bcamlopt -O size` (it was 18.0, 10.4 and 7.6 s).
 
 A general rotation of a scene of tens of segments takes a fraction of a second
 and `Gfx.line` is more than half of a `draw`: the module is meant for scenes of
-tens of segments or for non-real-time work (CAD). The work is in assembly: `transform`
-and `draw` take the same time in `-O size` and `-O time`; `rotate_about` (OCaml code)
-takes 2.7 and 2.1 jiffies. Not measured with `bcamlc` or on real hardware.
+tens of segments or for non-real-time work (CAD). The work is in assembly:
+`transform` and `draw` take the same time in `bcamlc` and in `bcamlopt`, and in
+`-O size` and `-O time`; `rotate_about` is OCaml code. Not measured on real
+hardware. The figures of the earlier editions of this guide were taken with the
+jiffy clock (`$A1-$A2`), which in these runs did not agree with the cycle counter
+(in a run of about 15 s it counted 2.6 s): use the CIA for timing.
 
 #### 10.9.1 CAD commands computed by the compiler (`[%cad "..."]`)
 

@@ -108,16 +108,44 @@ let cap = ref 0
 let n = ref 0
 let ready = ref false
 
-(* address of the byte [k] of the segment [i], as page and offset; no
-   product exceeds 15 bits (the arena is up to 64 KB) *)
-let addr_page i k =
-  let lo = (i land 255) * seg_size + k + !b_off in
-  !b_page + (i lsr 8) * seg_size + (lo lsr 8)
-let addr_off i k =
-  ((i land 255) * seg_size + k + !b_off) land 255
+(* Address of the byte [k] of the segment [i], as page and offset.
 
-let rd i k = Hw.Mem.peek_at_view (addr_page i k) (addr_off i k)
-let wr i k v = Hw.Mem.unsafe_poke_at (addr_page i k) (addr_off i k) v
+   The former code had three products by [seg_size] for every byte read or
+   written (two of them in the page, one in the offset), and a 6502 has no
+   multiplication: each product took hundreds of cycles, more than the access
+   itself, so that [add] (nine bytes) cost from 37 ms (bcamlopt) to 88 ms
+   (bcamlc).  Now the address of the segment is computed once per call and the
+   byte [k] is reached by an addition:
+   - [seg_lo i] is the offset of the segment inside its page group: with
+     seg_size = 9 = 8 + 1, [9 * a] is [(a lsl 3) + a] (THE SHIFTS ASSUME
+     seg_size = 9); it is at most 255*9 + 255, and the arena starts at
+     [b_page], [b_off];
+   - [seg_pg i lo] is the page of that offset, [lo lsr 8] included;
+   - the byte [k] is at [q = (lo land 255) + k]: page [pg + (q lsr 8)] and
+     offset [q land 255] ([k] < 9, so [q] < 264).
+   The result is exactly the old [addr_page]/[addr_off], since
+   (lo + k) lsr 8 = lo lsr 8 + ((lo land 255) + k) lsr 8.
+   There is no global state (no cursor): an experiment with a global cursor
+   in two new top-level refs made the 6502 [ocamlopt] build of this module
+   unreliable (see the commit message), so every value is a local one. *)
+let seg_lo i = ((i land 255) lsl 3) + (i land 255) + !b_off
+let seg_pg i lo = !b_page + ((i lsr 8) lsl 3) + (i lsr 8) + (lo lsr 8)
+
+(* byte [k] of the segment whose page is [p] and offset [o] *)
+let pk p o k v =
+  let q = o + k in
+  Hw.Mem.unsafe_poke_at (p + (q lsr 8)) (q land 255) v
+let pg p o k =
+  let q = o + k in
+  Hw.Mem.peek_at_view (p + (q lsr 8)) (q land 255)
+
+(* the 16-bit little-endian value [v] in the bytes [k], [k + 1] *)
+let pk16 p o k v =
+  pk p o k (v land 255);
+  pk p o (k + 1) ((v asr 8) land 255)
+
+let rd i k = let lo = seg_lo i in pg (seg_pg i lo) (lo land 255) k
+let wr i k v = let lo = seg_lo i in pk (seg_pg i lo) (lo land 255) k v
 
 let init ~page ~off ~segments =
   if segments < 1 || segments > 7281 || page < 0 || page > 255
@@ -143,10 +171,6 @@ let init ~page ~off ~segments =
   b_page := page; b_off := off; cap := segments; n := 0; ready := true;
   prim_setup page off
 
-let set16_at i k v =
-  wr i k (v land 255);
-  wr i (k + 1) ((v asr 8) land 255)
-
 let chk_ready () = if not !ready then failwith "C64.Vec: no scene (init)"
 let capacity () = !cap
 let count () = !n
@@ -156,15 +180,20 @@ let chk_idx i =
   chk_ready ();
   if i < 0 || i >= !n then invalid_arg "C64.Vec: segment"
 
-let put_coord i k v = set16_at i (1 + 2 * k) v
+let put_coord i k v =
+  let lo = seg_lo i in
+  pk16 (seg_pg i lo) (lo land 255) (1 + 2 * k) v
 
 let add x1 y1 x2 y2 =
   chk_ready ();
   if !n >= !cap then failwith "C64.Vec.add: the scene is full";
   let i = !n in
-  put_coord i 0 x1; put_coord i 1 y1;
-  put_coord i 2 x2; put_coord i 3 y2;
-  wr i 0 1;
+  (* the address of the segment once; the coordinates, then the flag (the
+     segment is in use) last, as before *)
+  let lo = seg_lo i in
+  let p = seg_pg i lo and o = lo land 255 in
+  pk16 p o 1 x1; pk16 p o 3 y1; pk16 p o 5 x2; pk16 p o 7 y2;
+  pk p o 0 1;
   n := i + 1;
   i
 
@@ -173,9 +202,12 @@ let chk_k k = if k < 0 || k > 3 then invalid_arg "C64.Vec: coordinate index"
 let coord i k =
   chk_idx i; chk_k k;
   let o = 1 + 2 * k in
-  let lo = rd i o and hi = rd i (o + 1) in
+  let sl = seg_lo i in
+  let p = seg_pg i sl and so = sl land 255 in
+  let lo = pg p so o and hi = pg p so (o + 1) in
   let hi = if hi >= 128 then hi - 256 else hi in
-  if hi >= 64 then 16383 else if hi < -64 then -16384 else hi * 256 + lo
+  (* [hi lsl 8] is [hi * 256] here (|hi| < 64), without the product *)
+  if hi >= 64 then 16383 else if hi < -64 then -16384 else (hi lsl 8) + lo
 
 let set i k v =
   chk_idx i; chk_k k;
