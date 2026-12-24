@@ -29,6 +29,7 @@
                ARC|A p p p [NSEG n]                       (3 points)
                ARC|A C c S p E p | C c S p A ang | S p C c A ang | S p C c E p
                CIRCLE|CI [C] c [R] r | [C] c D d | 3P p p p | 2P p p
+               SPLINE|SP p p p {p} [CLOSE|C] [NSEG n]
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
                MID(e) NOD(e) END(e[,k]) INT(e,e[,k]) APP(e,e[,k])
                PER(e[,p]) NEA(e[,p]) M2P(p;p) FROM(p,@rel) TK(p{,@rel})
@@ -40,6 +41,12 @@
    counterclockwise on the screen, like in AutoCAD (and a positive A angle is
    counterclockwise, a negative one clockwise), whereas the angles of
    @dist<angle are clockwise.
+   A SPLINE is the uniform cubic B-spline of the points as control points (C2),
+   flattened in the same way: it starts at the first point and ends at the last
+   one, tangent to the first and to the last leg of the polygon (the end
+   conditions come from the mirror images of the second and the last but one
+   point); with CLOSE it is periodic.  Its other control points are not on the
+   curve.  NSEG n gives the number of segments of each span (one span per leg).
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -345,6 +352,18 @@ let on_arc (_, _, _, a0, sw) a =
     d <= Float.abs sw +. 1e-9
   end
 
+(* drop the vertices that round to the same pixel as the previous one (and, in a
+   closed line, the last if it rounds to the first) *)
+let dedupe_round ~closed pts =
+  let rd (x, y) = (Float.round x, Float.round y) in
+  let rec go prev = function
+    | [] -> []
+    | q :: r -> if Some (rd q) = prev then go prev r else q :: go (Some (rd q)) r in
+  let pts = go None pts in
+  match List.rev pts, pts with
+  | last :: (_ :: _ as rest), first :: _ when closed && rd last = rd first -> List.rev rest
+  | _ -> pts
+
 (* the flattened points: n segments *)
 let flatten p ?nseg ((_, _, r, _, sw) as a) =
   let full = is_full sw in
@@ -357,15 +376,7 @@ let flatten p ?nseg ((_, _, r, _, sw) as a) =
       max byflecca min4 in
   if n < 1 || (full && n < 3) then err p "NSEG: too few segments";
   let pts = List.init (if full then n else n + 1) (fun i -> apoint a (float i /. float n)) in
-  (* drop the vertices that round to the same pixel as the previous one *)
-  let rd (x, y) = (Float.round x, Float.round y) in
-  let rec go prev = function
-    | [] -> []
-    | q :: r -> if Some (rd q) = prev then go prev r else q :: go (Some (rd q)) r in
-  let pts = go None pts in
-  let pts = match List.rev pts, pts with
-    | last :: (_ :: _ as rest), first :: _ when full && rd last = rd first -> List.rev rest
-    | _ -> pts in
+  let pts = dedupe_round ~closed:full pts in
   if List.length pts < (if full then 3 else 2) then err p "the arc or circle is too small to be drawn";
   pts
 
@@ -376,6 +387,65 @@ let circle3 p (ax, ay) (bx, by) (cx, cy) =
   let ux = (a2 *. (by -. cy) +. b2 *. (cy -. ay) +. c2 *. (ay -. by)) /. d
   and uy = (a2 *. (cx -. bx) +. b2 *. (ax -. cx) +. c2 *. (bx -. ax)) /. d in
   (ux, uy, Float.hypot (ax -. ux) (ay -. uy))
+
+(* ---- B-splines ---- *)
+(* a span of the uniform cubic B-spline of the control points a b c d, as a Bezier
+   curve *)
+let bezier (ax, ay) (bx, by) (cx, cy) (dx, dy) =
+  ((( ax +. 4. *. bx +. cx) /. 6., (ay +. 4. *. by +. cy) /. 6.),
+   ((2. *. bx +. cx) /. 3., (2. *. by +. cy) /. 3.),
+   ((bx +. 2. *. cx) /. 3., (by +. 2. *. cy) /. 3.),
+   ((bx +. 4. *. cx +. dx) /. 6., (by +. 4. *. cy +. dy) /. 6.))
+
+let lerp (x1, y1) (x2, y2) t = (x1 +. t *. (x2 -. x1), y1 +. t *. (y2 -. y1))
+
+(* the points of a flattened Bezier curve after its first point: adaptive, the
+   control polygon is at most 2/3 of a pixel from the chord (the curve is then at
+   most half a pixel from it), or n equal steps of the parameter *)
+let flat_bezier ?nseg (p0, p1, p2, p3) =
+  match nseg with
+  | Some n ->
+    List.init n (fun i ->
+        let t = float (i + 1) /. float n in
+        let a = lerp p0 p1 t and b = lerp p1 p2 t and c = lerp p2 p3 t in
+        lerp (lerp a b t) (lerp b c t) t)
+  | None ->
+    let dist (x0, y0) (x1, y1) (px, py) =
+      let dx = x1 -. x0 and dy = y1 -. y0 in
+      let l = Float.hypot dx dy in
+      if l = 0. then Float.hypot (px -. x0) (py -. y0)
+      else Float.abs (dx *. (py -. y0) -. dy *. (px -. x0)) /. l in
+    let rec go depth (p0, p1, p2, p3) =
+      if depth >= 12 || Float.max (dist p0 p3 p1) (dist p0 p3 p2) <= 2. /. 3. then [ p3 ]
+      else begin
+        let a = lerp p0 p1 0.5 and b = lerp p1 p2 0.5 and c = lerp p2 p3 0.5 in
+        let d = lerp a b 0.5 and e = lerp b c 0.5 in
+        let m = lerp d e 0.5 in
+        go (depth + 1) (p0, a, d, m) @ go (depth + 1) (m, e, c, p3)
+      end in
+    go 0 (p0, p1, p2, p3)
+
+let spline p ?nseg ~closed (ctl : (float * float) list) =
+  let pts = Array.of_list ctl in
+  let n = Array.length pts in
+  (* the control points of the spans: the mirror images of the second and of the
+     last but one point at the ends of an open spline, the cyclic sequence of a
+     closed one *)
+  let q =
+    if closed then Array.init (n + 3) (fun i -> pts.(i mod n))
+    else begin
+      let (x0, y0) = pts.(0) and (x1, y1) = pts.(1)
+      and (xl, yl) = pts.(n - 1) and (xm, ym) = pts.(n - 2) in
+      Array.concat [ [| (2. *. x0 -. x1, 2. *. y0 -. y1) |]; pts;
+                     [| (2. *. xl -. xm, 2. *. yl -. ym) |] ]
+    end in
+  let spans = Array.length q - 3 in
+  let start = let (a, _, _, _) = bezier q.(0) q.(1) q.(2) q.(3) in a in
+  let rest = List.concat (List.init spans (fun i ->
+      flat_bezier ?nseg (bezier q.(i) q.(i + 1) q.(i + 2) q.(i + 3)))) in
+  let all = dedupe_round ~closed (start :: rest) in
+  if List.length all < (if closed then 3 else 2) then err p "the spline is too small to be drawn";
+  all
 
 let arc_of p e = match e.arc with
   | Some a -> a
@@ -619,10 +689,24 @@ let command () =
   | Id k when up k = "ARC" || up k = "A" ->
     let (a, pts) = arc_command p ~circle:false in
     (List.map (fun (x, y) -> (C x, C y)) pts, false, false, Some a)
+  | Id k when up k = "SPLINE" || up k = "SP" ->
+    let pts = ref [] and prev = ref None in
+    while starts_point () do
+      let q = point ~prev:!prev in
+      let f = (st p (fst q), st p (snd q)) in
+      pts := f :: !pts; prev := Some (C (fst f), C (snd f))
+    done;
+    let closed = kw "CLOSE" || kw "C" in
+    let nseg = if kw "NSEG" then Some (integer ()) else None in
+    let pts = List.rev !pts in
+    if List.length pts < 3 then err p "SPLINE needs at least three points (use LINE for two)";
+    (match nseg with Some n when n < 1 -> err p "NSEG: at least one segment per span" | _ -> ());
+    let pts = spline p ?nseg ~closed pts in
+    (List.map (fun (x, y) -> (C x, C y)) pts, closed, false, None)
   | Id k when up k = "CIRCLE" || up k = "CI" ->
     let (a, pts) = arc_command p ~circle:true in
     (List.map (fun (x, y) -> (C x, C y)) pts, true, false, Some a)
-  | _ -> err p "POINT, LINE, ARC or CIRCLE expected"
+  | _ -> err p "POINT, LINE, ARC, CIRCLE or SPLINE expected"
 
 (* the OCaml source text; [name] is the variable that the entity is bound to *)
 let translate ?name text =
