@@ -16,6 +16,7 @@ say how to compile it.
 | `math/fmultbug.ml` | the ROM multiply bug | `-fix-fmul` (compile with and without) | all |
 | `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
 | `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |
+| `graph/cadregions.ml` | UNION, INTERSECT, SUBTRACT, BOUNDARY | regions computed by the compiler (a ring has a hole), the area enclosed by an arc and its chord | all |
 | `graph/cadcopies.ml` | COPY, ROTATE, SCALE, MIRROR, ARRAY | `[%cad "ARRAY R :e cell 3 3 30,24"]`, `ROTATE`, `MIRROR`, `ARRAY P` of a HIDDEN model | all |
 | `graph/cadshapes.ml` | rectangle, polygon, ellipse, HIDDEN | `[%cad "RECTANGLE ..."]`, `POLYGON`, `ELLIPSE`, a construction circle that is never drawn, the segment count printed by the compiler | all |
 | `graph/cadspline.ml` | B-splines | `[%cad "SPLINE ..."]`, open and closed, with the control polygons; flattened by the compiler | all |

@@ -2011,6 +2011,9 @@ SCALE e ABOUT p factor                    a copy scaled about p (factor > 0)
 MIRROR e p p                              the mirror image about the line p p
 ARRAY R e rows cols dx,dy                 rows x cols copies of e
 ARRAY P e c n angle                       n copies of e turned about c
+UNION e e {e}   INTERSECT e e {e}         the area of all, of the common part
+SUBTRACT e e {e}                          the first without the others
+BOUNDARY p IN e {e} | IN ALL              the closed area that contains p
 HIDDEN command                            computed, never added to the scene
 ```
 An arc or circle is **flattened by the compiler** into segments (it is an entity of
@@ -2065,6 +2068,26 @@ drawing it twice. An array has no points of its own: the snaps on it are an erro
 (the value is the index of its first segment; the segments of one array are
 contiguous, so `V.transform` with `~first` and `~count` moves all of them).
 
+`UNION`, `INTERSECT`, `SUBTRACT` and `BOUNDARY` make a **region**: one or more closed
+loops, a loop inside another one is a hole (a ring is two loops). The operands of the
+first three are closed entities with constant points (rectangles, polygons,
+circles, ellipses, closed splines, other regions); `SUBTRACT :e a :e b :e c` is `a`
+without `b` and `c`. `BOUNDARY p IN :e a :e b ...` cuts all the entities of the list at
+their crossings, also the open ones (lines, arcs), and gives the closed area that
+contains the point `p`; `IN ALL` takes every entity with constant points defined
+so far, `HIDDEN` ones included. If `p` is not inside a closed area the error lists
+the loose ends nearest to it, which is usually where the gap is.
+
+The computation is done on the polygons that are drawn: the vertices are rounded to the
+pixel first, and what is closer than half a pixel is taken as one point, so a gap or
+a sliver below that size is closed and touching or coincident edges are not a problem.
+The result has no collinear vertices, so it takes fewer segments than the sum of the
+operands. A region can be bound with `let` and used with `INT`, `APP`, `PER`, `NEA`
+(on its edges) and `END`, `MID` (on its vertices, loop after loop); it cannot be
+copied, turned, scaled or mirrored (do it to the operands and build it again), and
+`CEN`, `QUA`, `TAN` need an arc. The cost is only in the compiler: the program
+gets the segments of the result.
+
 `HIDDEN` before any command (`let g = [%cad "HIDDEN CIRCLE 160,100 40"]`) computes
 the entity and registers it under its name, so that `:e g` gives points to the other
 commands, but adds no segment to the scene: it takes no room in the arena, at compile
@@ -2114,7 +2137,8 @@ The example `examples/graph/cadfan.ml` draws a fan of 28 lines and rotates it un
 key is pressed; `examples/graph/cadarcs.ml` draws circles, arcs, tangents and
 quadrant points, `examples/graph/cadspline.ml` an open and a closed B-spline,
 `examples/graph/cadshapes.ml` rectangles, polygons, an ellipse and a hidden circle,
-`examples/graph/cadcopies.ml` copies, rotations, mirror images and arrays.
+`examples/graph/cadcopies.ml` copies, rotations, mirror images and arrays,
+`examples/graph/cadregions.ml` union, intersection, subtraction and boundary of areas.
 
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 

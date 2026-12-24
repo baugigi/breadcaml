@@ -37,6 +37,9 @@
                SCALE e ABOUT p factor               MIRROR e p p
                ARRAY R e rows cols dx,dy            ARRAY P e c n angle
    (e is :e name: the commands make a new entity and leave e as it is)
+               BOUNDARY|BO p IN :e a {:e b} | IN ALL     the closed area around p
+               UNION :e a :e b {:e c}   INTERSECT :e a :e b {:e c}
+               SUBTRACT :e a :e b {:e c}                  (a minus the others)
    HIDDEN command    computes the entity (it can be named and used in snaps) but
                      adds nothing to the scene; the value is ()
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
@@ -81,6 +84,17 @@
    entity for the snaps; its value is the index of its first segment.  COPY of a
    line with :i(...) points works at run time (only sums); the others need
    constants.
+
+   BOUNDARY, UNION, INTERSECT and SUBTRACT make a region: one or more closed
+   loops (an inner loop is a hole) that is a new entity.  They work on the
+   polygons that are drawn, with the vertices rounded to the pixel; lines
+   closer than half a pixel are taken as joined.  BOUNDARY cuts all the entities
+   of the list at their crossings and takes the cell that contains the point (an
+   error, with the loose ends found near it, if the point is not inside a closed
+   area); the operands of the other three are closed entities or regions with
+   constant points.  A region can be used with the snaps (INT, PER, NEA, END, MID
+   on the vertices in order) but not copied or transformed.  Like any entity it
+   is drawn, as closed lines, unless it is HIDDEN.
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -202,6 +216,9 @@ type pt = v * v
 type ent = { var : string; point : bool; closed : bool; nseg : int;
              geom : (float * float) array option;
              group : bool;                    (* an array: only its first index *)
+             loops : (float * float) array list;
+             (* a region (BOUNDARY, UNION...): its loops, an inner one is a hole;
+                geom is all of them one after the other.  [] for the others *)
              arc : (float * float * float * float * float) option }
              (* arc = centre x, y, radius, start angle, sweep (radians, the angle
                 grows clockwise on the screen; a circle has sweep 2 pi) *)
@@ -296,10 +313,16 @@ let vertex p e i : pt =
     (D (Printf.sprintf "(C64_vec.coord %s %d)" s k),
      D (Printf.sprintf "(C64_vec.coord %s %d)" s (k + 1)))
 
+(* the segments of a closed loop of vertices *)
+let loop_edges (l : (float * float) array) =
+  let n = Array.length l in
+  List.init n (fun i -> (l.(i), l.((i + 1) mod n)))
+
 (* the segments of a constant entity *)
 let segments p e =
   match e.geom with
   | None -> err p "this operation needs constant entities (no :i(...) in them)"
+  | Some _ when e.loops <> [] -> List.concat_map loop_edges e.loops
   | Some g ->
     let nv = Array.length g in
     List.init e.nseg (fun i -> (g.(i), g.((i + 1) mod nv)))
@@ -710,7 +733,8 @@ type piece = { pts : pt array; closed : bool; is_point : bool }
 (* the result of a command: its pieces (more than one only for an array), the arc
    or circle, if it is one, whether it is HIDDEN and whether it is an array *)
 type cmd = { pieces : piece list; carc : (float * float * float * float * float) option;
-             hidden : bool; cgroup : bool }
+             hidden : bool; cgroup : bool;
+             cregion : (float * float) array list   (* the loops, if it is a region *) }
 
 let poly ?(closed = false) pts = { pts = Array.of_list pts; closed; is_point = false }
 let fpts l = List.map (fun (x, y) -> (C x, C y)) l
@@ -823,8 +847,318 @@ let ellipse p =
   if List.length pts < 3 then err p "the ellipse is too small to be drawn";
   poly ~closed:true (fpts pts)
 
+(* ---- regions: the planar arrangement of closed lines ---- *)
+(* A region is a list of loops of vertices (even-odd rule: a loop inside another
+   one is a hole).  BOUNDARY, UNION, INTERSECT and SUBTRACT work on the polygons
+   that are drawn, so all vertices are first rounded to the pixel grid.  The
+   segments are cut at their crossings and at the end points that lie on them;
+   nodes closer than [tol] are one node, so gaps and slivers of less than half a
+   pixel are closed.  The cells (faces) of the resulting planar graph are then
+   selected, and the boundary between the selected cells is the result: a cell
+   boundary shared by two selected cells cancels out.  This also makes the
+   coincident edges and the touching shapes ordinary cases. *)
+let tol = 0.5
+let rpt (x, y) = (Float.round x, Float.round y)
+
+(* even-odd test of a point against loops *)
+let in_loops loops (px, py) =
+  let c = ref false in
+  List.iter (fun l ->
+      List.iter (fun ((x1, y1), (x2, y2)) ->
+          if (y1 > py) <> (y2 > py) then begin
+            let x = x1 +. (py -. y1) *. (x2 -. x1) /. (y2 -. y1) in
+            if x > px then c := not !c
+          end) (loop_edges l)) loops;
+  !c
+
+(* a cell: the outer cycle of nodes and the cycles of the components inside it *)
+type face = { outer : int array; holes : int array list }
+type graph = { xy : (float * float) array; nbr : int array array; faces : face list;
+               dangling : (float * float) list }
+
+let index_of a x = let r = ref (-1) in Array.iteri (fun i y -> if y = x then r := i) a; !r
+
+let arrangement (segs : ((float * float) * (float * float)) list) : graph =
+  let segs = Array.of_list (List.filter (fun (a, b) -> a <> b) segs) in
+  let ns = Array.length segs in
+  let pts = Hashtbl.create 64 and np = ref 0 in
+  let node (qx, qy) =
+    let best = ref (-1) and bd = ref infinity in
+    for i = 0 to !np - 1 do
+      let (a, b) = Hashtbl.find pts i in
+      let d = Float.hypot (a -. qx) (b -. qy) in
+      if d <= tol && d < !bd then begin best := i; bd := d end
+    done;
+    if !best >= 0 then !best else begin Hashtbl.add pts !np (qx, qy); incr np; !np - 1 end in
+  let ends = Array.map (fun (a, b) -> let na = node a in let nb = node b in (na, nb)) segs in
+  (* the nodes on each segment, with their parameter along it *)
+  let splits = Array.init ns (fun i -> let (a, b) = ends.(i) in ref [ (0., a); (1., b) ]) in
+  for i = 0 to ns - 1 do
+    for j = i + 1 to ns - 1 do
+      let ((x1, y1), (x2, y2)) = segs.(i) and ((x3, y3), (x4, y4)) = segs.(j) in
+      let dx1 = x2 -. x1 and dy1 = y2 -. y1 and dx2 = x4 -. x3 and dy2 = y4 -. y3 in
+      let d = dx1 *. dy2 -. dy1 *. dx2 in
+      if Float.abs d > 1e-12 then begin
+        let t = ((x3 -. x1) *. dy2 -. (y3 -. y1) *. dx2) /. d in
+        let u = ((x3 -. x1) *. dy1 -. (y3 -. y1) *. dx1) /. d in
+        if t > -1e-9 && t < 1. +. 1e-9 && u > -1e-9 && u < 1. +. 1e-9 then begin
+          let k = node (x1 +. t *. dx1, y1 +. t *. dy1) in
+          splits.(i) := (t, k) :: !(splits.(i));
+          splits.(j) := (u, k) :: !(splits.(j))
+        end
+      end
+    done
+  done;
+  (* an end point of another segment that lies on this one (a T, or an overlap) *)
+  for i = 0 to ns - 1 do
+    let ((x1, y1), (x2, y2)) = segs.(i) in
+    let dx = x2 -. x1 and dy = y2 -. y1 in
+    let l2 = dx *. dx +. dy *. dy in
+    for j = 0 to ns - 1 do
+      if j <> i then begin
+        let (ja, jb) = ends.(j) in
+        List.iter (fun k ->
+            let (px, py) = Hashtbl.find pts k in
+            let t = ((px -. x1) *. dx +. (py -. y1) *. dy) /. l2 in
+            if t > 0. && t < 1. then begin
+              let fx = x1 +. t *. dx and fy = y1 +. t *. dy in
+              if Float.hypot (px -. fx) (py -. fy) <= tol then splits.(i) := (t, k) :: !(splits.(i))
+            end) [ ja; jb ]
+      end
+    done
+  done;
+  let edges = Hashtbl.create 64 in
+  Array.iter (fun sp ->
+      let rec go = function
+        | (_, a) :: ((_, b) :: _ as r) ->
+          if a <> b then Hashtbl.replace edges (min a b, max a b) ();
+          go r
+        | _ -> () in
+      go (List.sort (fun (a, _) (b, _) -> compare a b) !sp)) splits;
+  let n = !np in
+  let adj = Array.make n [] in
+  Hashtbl.iter (fun (a, b) () -> adj.(a) <- b :: adj.(a); adj.(b) <- a :: adj.(b)) edges;
+  let xy = Array.init n (fun i -> Hashtbl.find pts i) in
+  (* the loose ends, then the removal of the dangling chains: they are no cell *)
+  let dangling = ref [] in
+  for v = 0 to n - 1 do if List.length adj.(v) = 1 then dangling := xy.(v) :: !dangling done;
+  let alive = Array.make n true in
+  let changed = ref true in
+  while !changed do
+    changed := false;
+    for v = 0 to n - 1 do
+      if alive.(v) && List.length adj.(v) <= 1 then begin
+        alive.(v) <- false; changed := true;
+        List.iter (fun w -> adj.(w) <- List.filter (fun x -> x <> v) adj.(w)) adj.(v);
+        adj.(v) <- []
+      end
+    done
+  done;
+  (* the neighbours of each node by increasing angle *)
+  let nbr = Array.init n (fun v ->
+      let (x, y) = xy.(v) in
+      let ang w = let (wx, wy) = xy.(w) in Float.atan2 (wy -. y) (wx -. x) in
+      Array.of_list (List.sort (fun a b -> compare (ang a) (ang b)) adj.(v))) in
+  (* the cycles of the half edges: after u->v comes, at v, the first edge clockwise
+     from v->u; the cell is then always at the same side *)
+  let next u v =
+    let a = nbr.(v) in
+    let m = Array.length a in
+    a.((index_of a u - 1 + m) mod m) in
+  let seen = Hashtbl.create 64 in
+  let cycles = ref [] in
+  for u = 0 to n - 1 do
+    Array.iter (fun v ->
+        if not (Hashtbl.mem seen (u, v)) then begin
+          let cyc = ref [] and a = ref u and b = ref v in
+          while not (Hashtbl.mem seen (!a, !b)) do
+            Hashtbl.add seen (!a, !b) ();
+            cyc := !a :: !cyc;
+            let c = next !a !b in
+            a := !b; b := c
+          done;
+          cycles := Array.of_list (List.rev !cyc) :: !cycles
+        end) nbr.(u)
+  done;
+  let area c =
+    let m = Array.length c in
+    let s = ref 0. in
+    for i = 0 to m - 1 do
+      let (x1, y1) = xy.(c.(i)) and (x2, y2) = xy.(c.((i + 1) mod m)) in
+      s := !s +. (x1 *. y2 -. x2 *. y1)
+    done;
+    !s /. 2. in
+  (* the cycles of positive area bound a cell; each connected component has one
+     of negative area, the outline of its outside *)
+  let bounded = Array.of_list (List.filter (fun c -> area c > 1e-9) !cycles) in
+  let outers = List.filter (fun c -> area c < -1e-9) !cycles in
+  let comp = Array.make n (-1) in
+  let nc = ref 0 in
+  for v = 0 to n - 1 do
+    if alive.(v) && comp.(v) < 0 then begin
+      let stack = ref [ v ] in
+      comp.(v) <- !nc;
+      while !stack <> [] do
+        (match !stack with
+         | u :: r ->
+           stack := r;
+           List.iter (fun w -> if comp.(w) < 0 then begin comp.(w) <- !nc; stack := w :: !stack end) adj.(u)
+         | [] -> ())
+      done;
+      incr nc
+    end
+  done;
+  (* a component inside a cell of another one is a hole of the smallest such cell *)
+  let nb = Array.length bounded in
+  let areas = Array.map area bounded in
+  let holes = Array.make nb [] in
+  List.iter (fun o ->
+      let oc = comp.(o.(0)) and v = xy.(o.(0)) in
+      let best = ref (-1) and ba = ref infinity in
+      Array.iteri (fun i c ->
+          if comp.(c.(0)) <> oc && areas.(i) < !ba
+             && in_loops [ Array.map (fun k -> xy.(k)) c ] v then begin best := i; ba := areas.(i) end) bounded;
+      if !best >= 0 then holes.(!best) <- o :: holes.(!best)) outers;
+  { xy; nbr; dangling = !dangling;
+    faces = Array.to_list (Array.mapi (fun i c -> { outer = c; holes = holes.(i) }) bounded) }
+
+let face_loops g f =
+  let pts c = Array.map (fun k -> g.xy.(k)) c in
+  pts f.outer :: List.map pts f.holes
+
+(* a point inside a cell: the middle of the first interval of the scan line in the
+   middle of the widest gap between the y of the vertices *)
+let sample_point loops =
+  let ys = List.sort_uniq compare (List.concat_map (fun l -> Array.to_list (Array.map snd l)) loops) in
+  let rec gaps = function a :: (b :: _ as r) -> (b -. a, (a +. b) /. 2.) :: gaps r | _ -> [] in
+  match List.sort (fun (a, _) (b, _) -> compare b a) (gaps ys) with
+  | [] -> None
+  | (_, y) :: _ ->
+    let xs = List.sort compare (List.concat_map (fun l ->
+        List.filter_map (fun ((x1, y1), (x2, y2)) ->
+            if (y1 > y) <> (y2 > y) then Some (x1 +. (y -. y1) *. (x2 -. x1) /. (y2 -. y1)) else None)
+          (loop_edges l)) loops) in
+    (match xs with a :: b :: _ -> Some ((a +. b) /. 2., y) | _ -> None)
+
+(* a loop without repeated, collinear or spike vertices; [] if nothing is left *)
+let clean_loop l =
+  let l = dedupe_round ~closed:true (List.map rpt l) in
+  let rec pass l =
+    let a = Array.of_list l in
+    let n = Array.length a in
+    if n < 3 then []
+    else begin
+      let keep = List.filter (fun i ->
+          let (px, py) = a.((i + n - 1) mod n) and (cx, cy) = a.(i) and (nx, ny) = a.((i + 1) mod n) in
+          let cr = (cx -. px) *. (ny -. cy) -. (cy -. py) *. (nx -. cx) in
+          let dot = (cx -. px) *. (nx -. cx) +. (cy -. py) *. (ny -. cy) in
+          not (Float.abs cr < 1e-9 && dot > 0.)) (List.init n Fun.id) in
+      if List.length keep = n then l else pass (List.map (fun i -> a.(i)) keep)
+    end in
+  let l = pass l in
+  if List.length l < 3 then [] else l
+
+(* the boundary of the selected cells, as loops; a half edge that has its twin in
+   a selected cell too is inside the result and goes away *)
+let merge_faces p g (sel : face list) =
+  let h = Hashtbl.create 64 in
+  let add c =
+    let m = Array.length c in
+    for i = 0 to m - 1 do Hashtbl.replace h (c.(i), c.((i + 1) mod m)) () done in
+  List.iter (fun f -> add f.outer; List.iter add f.holes) sel;
+  let rem = Hashtbl.create 64 in
+  Hashtbl.iter (fun (u, v) () -> if not (Hashtbl.mem h (v, u)) then Hashtbl.replace rem (u, v) ()) h;
+  let keys = List.sort compare (Hashtbl.fold (fun k () a -> k :: a) rem []) in
+  let loops = ref [] in
+  List.iter (fun (u0, v0) ->
+      if Hashtbl.mem rem (u0, v0) then begin
+        let cyc = ref [] and a = ref u0 and b = ref v0 and ok = ref true in
+        while !ok && Hashtbl.mem rem (!a, !b) do
+          Hashtbl.remove rem (!a, !b);
+          cyc := !a :: !cyc;
+          let arr = g.nbr.(!b) in
+          let m = Array.length arr in
+          let k = index_of arr !a in
+          let rec pick i =
+            if i >= m then None
+            else begin
+              let w = arr.((k - 1 - i + 2 * m) mod m) in
+              if Hashtbl.mem rem (!b, w) then Some w else pick (i + 1)
+            end in
+          (match pick 0 with Some w -> a := !b; b := w | None -> ok := false)
+        done;
+        loops := List.rev !cyc :: !loops
+      end) keys;
+  let loops = List.filter_map (fun l ->
+      match clean_loop (List.map (fun k -> g.xy.(k)) l) with
+      | [] -> None
+      | c -> Some (Array.of_list c)) (List.rev !loops) in
+  if loops = [] then err p "the result is empty";
+  loops
+
+(* the loops of a closed entity with constant points, or of a region *)
+let region_loops p e =
+  if e.loops <> [] then e.loops
+  else match e.geom with
+    | Some g when e.closed && not e.point -> [ Array.map rpt g ]
+    | _ -> err p "this operation needs closed entities with constant points (no :i(...))"
+
+(* UNION, INTERSECT, SUBTRACT: [keep] tells from the "inside the operand i" flags
+   whether a cell is in the result *)
+let region_op p (ops : (float * float) array list list) keep =
+  let g = arrangement (List.concat_map (List.concat_map loop_edges) ops) in
+  let sel = List.filter (fun f ->
+      match sample_point (face_loops g f) with
+      | None -> false
+      | Some q -> keep (Array.of_list (List.map (fun loops -> in_loops loops q) ops))) g.faces in
+  merge_faces p g sel
+
+(* BOUNDARY: the cell that contains the point, bounded by all these entities *)
+let boundary p q (es : ent list) =
+  let g = arrangement (List.concat_map (fun e ->
+      List.map (fun (a, b) -> (rpt a, rpt b)) (segments p e)) es) in
+  match List.filter (fun f -> in_loops (face_loops g f) q) g.faces with
+  | f :: _ -> merge_faces p g [ f ]
+  | [] ->
+    let near = List.filteri (fun i _ -> i < 3) (List.sort (fun (x1, y1) (x2, y2) ->
+        compare (Float.hypot (x1 -. fst q) (y1 -. snd q)) (Float.hypot (x2 -. fst q) (y2 -. snd q))) g.dangling) in
+    err p ("BOUNDARY: the point is not inside a closed area"
+           ^ (if near = [] then ""
+              else "; loose ends near " ^ String.concat " " (List.map (fun (x, y) -> Printf.sprintf "%g,%g" x y) near)))
+
+(* the entities of a command: any number of :e names, or ALL (every entity with
+   constant points known until now, HIDDEN ones too) *)
+let ent_names p ~all =
+  if all && kw "ALL" then
+    Hashtbl.fold (fun _ e a -> if e.geom <> None && (not e.group) && not e.point then e :: a else a) env []
+  else begin
+    let l = ref [] in
+    while (match peek () with Ph ('e', _) -> true | _ -> false) do l := entity () :: !l done;
+    if !l = [] then err p ":e name expected";
+    List.rev !l
+  end
+
+let boundary_cmd p =
+  let prev = ref None in
+  let q = cpoint p ~prev in
+  if not (kw "IN") then err p "IN :e name ... (or IN ALL) expected";
+  boundary p q (ent_names p ~all:true)
+
+let setop_cmd p which =
+  let first = entity () in
+  let rest = ent_names p ~all:false in
+  let ops = List.map (region_loops p) (first :: rest) in
+  region_op p ops (fun f ->
+      match which with
+      | `Union -> Array.exists Fun.id f
+      | `Inter -> Array.for_all Fun.id f
+      | `Sub -> f.(0) && not (Array.exists Fun.id (Array.sub f 1 (Array.length f - 1))))
+
 (* ---- copies of entities ---- *)
-let piece_of_ent p e = { pts = Array.init (nverts e) (vertex p e); closed = e.closed; is_point = e.point }
+let piece_of_ent p e =
+  if e.loops <> [] then
+    err p "a region cannot be copied, turned, scaled or mirrored: transform the entities and build it again";
+  { pts = Array.init (nverts e) (vertex p e); closed = e.closed; is_point = e.point }
 
 (* the affine map x' = a x + b y + tx, y' = c x + d y + ty (a similarity) *)
 let xform_ent p e (a, b, c, d, tx, ty) =
@@ -925,7 +1259,10 @@ let array_cmd p =
 let command () =
   let hidden = kw "HIDDEN" in
   let p = pos () in
-  let mk ?arc ?(group = false) pieces = { pieces; carc = arc; hidden; cgroup = group } in
+  let mk ?arc ?(group = false) pieces = { pieces; carc = arc; hidden; cgroup = group; cregion = [] } in
+  let mk_region loops =
+    { pieces = List.map (fun l -> poly ~closed:true (fpts (Array.to_list l))) loops;
+      carc = None; hidden; cgroup = false; cregion = loops } in
   match next () with
   | Id k when up k = "POINT" || up k = "PO" ->
     let q = point ~prev:None in
@@ -968,7 +1305,11 @@ let command () =
   | Id k when up k = "SCALE" -> let (pc, a) = scale_cmd p in mk ?arc:a [ pc ]
   | Id k when up k = "MIRROR" -> let (pc, a) = mirror_cmd p in mk ?arc:a [ pc ]
   | Id k when up k = "ARRAY" -> mk ~group:true (array_cmd p)
-  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR or ARRAY expected"
+  | Id k when up k = "BOUNDARY" || up k = "BO" -> mk_region (boundary_cmd p)
+  | Id k when up k = "UNION" -> mk_region (setop_cmd p `Union)
+  | Id k when up k = "INTERSECT" -> mk_region (setop_cmd p `Inter)
+  | Id k when up k = "SUBTRACT" -> mk_region (setop_cmd p `Sub)
+  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR, ARRAY, BOUNDARY, UNION, INTERSECT or SUBTRACT expected"
 
 (* the segments emitted by the commands, counted once each *)
 let emitted = ref 0
@@ -986,13 +1327,21 @@ let translate ?name text =
   let is_const (x, y) = match x, y with C _, C _ -> true | _ -> false in
   let nseg_total = List.fold_left (fun n pc -> n + piece_nseg pc) 0 cmd.pieces in
   (match cmd.pieces with
+   | _ when cmd.cregion <> [] ->
+     (match name with
+      | Some var ->
+        let all = Array.concat cmd.cregion in
+        Hashtbl.replace env var
+          { var; point = false; closed = true; nseg = Array.length all; group = false;
+            geom = Some all; arc = None; loops = cmd.cregion }
+      | None -> if cmd.hidden then err 0 "HIDDEN: bind the entity with  let name = [%cad \"...\"]")
    | [ pc ] when not cmd.cgroup ->
      (match name with
       | Some var ->
         let consts = Array.for_all is_const pc.pts in
         if cmd.hidden && not consts then err 0 "HIDDEN needs constant points (no :i(...))";
         Hashtbl.replace env var
-          { var; point = pc.is_point; closed = pc.closed; nseg = nseg_total; group = false;
+          { var; point = pc.is_point; closed = pc.closed; nseg = nseg_total; group = false; loops = [];
             geom = if consts then Some (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) pc.pts)
               else None;
             arc = cmd.carc }
@@ -1002,7 +1351,8 @@ let translate ?name text =
      (match name with
       | Some var ->
         Hashtbl.replace env var
-          { var; point = false; closed = false; nseg = nseg_total; geom = None; group = true; arc = None }
+          { var; point = false; closed = false; nseg = nseg_total; geom = None; group = true; arc = None;
+            loops = [] }
       | None -> ()));
   if cmd.hidden then "()"
   else begin
