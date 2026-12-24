@@ -40,6 +40,7 @@
                BOUNDARY|BO p IN :e a {:e b} | IN ALL     the closed area around p
                UNION :e a :e b {:e c}   INTERSECT :e a :e b {:e c}
                SUBTRACT :e a :e b {:e c}                  (a minus the others)
+               HATCH|HA e [ANGLE a] [SPACING s] [CROSS]
    HIDDEN command    computes the entity (it can be named and used in snaps) but
                      adds nothing to the scene; the value is ()
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
@@ -95,6 +96,15 @@
    constant points.  A region can be used with the snaps (INT, PER, NEA, END, MID
    on the vertices in order) but not copied or transformed.  Like any entity it
    is drawn, as closed lines, unless it is HIDDEN.
+
+   HATCH fills a closed entity (or a region) with parallel lines: ANGLE a
+   (degrees, counterclockwise on the screen, 0 = horizontal; default 45), SPACING
+   s (pixels between lines, at least 1, default 4), CROSS adds the lines at 90
+   degrees.  The lines are clipped to the area (holes stay empty) and lie on the
+   multiples of s from the origin, so two adjacent hatches fit together; the
+   boundary itself is not drawn by HATCH (and a line that would lie on it is
+   left out).  Like an array it is a group of
+   contiguous segments (its value is the first one) and has no snaps.
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -1154,6 +1164,63 @@ let setop_cmd p which =
       | `Inter -> Array.for_all Fun.id f
       | `Sub -> f.(0) && not (Array.exists Fun.id (Array.sub f 1 (Array.length f - 1))))
 
+(* ---- HATCH ---- *)
+(* Parallel lines at the angle [angle] (counterclockwise on the screen, 0 =
+   horizontal) a perpendicular [spacing] apart, clipped to the loops with the
+   even-odd rule, so the holes stay empty.  The lines are those through the
+   multiples of [spacing] from the origin, so the hatches of two adjacent areas
+   fit together.  A scan line at the height of a vertex counts the vertex as
+   above it (the same rule as the inside test), so the result is the same
+   whichever way the polygon goes.  The end points are rounded to the pixel. *)
+let hatch_lines p loops ~angle ~spacing =
+  let phi = -. angle *. Float.pi /. 180. in
+  let dx = cos phi and dy = sin phi in
+  let nx = -. dy and ny = dx in
+  let proj (x, y) = x *. nx +. y *. ny and along (x, y) = x *. dx +. y *. dy in
+  let edges = List.concat_map loop_edges loops in
+  let cs = List.concat_map (fun (a, b) -> [ proj a; proj b ]) edges in
+  let lo = List.fold_left Float.min infinity cs and hi = List.fold_left Float.max neg_infinity cs in
+  if (hi -. lo) /. spacing > 20000. then err p "HATCH: too many lines (increase SPACING)";
+  let k0 = int_of_float (Float.ceil (lo /. spacing)) and k1 = int_of_float (Float.floor (hi /. spacing)) in
+  let out = ref [] in
+  for k = k0 to k1 do
+    let c = float k *. spacing in
+    let ts = List.sort compare (List.filter_map (fun (a, b) ->
+        let pa = proj a and pb = proj b in
+        if (pa > c) <> (pb > c) then begin
+          let u = (c -. pa) /. (pb -. pa) in
+          Some (along (fst a +. u *. (fst b -. fst a), snd a +. u *. (snd b -. snd a)))
+        end else None) edges) in
+    let rec pairs = function t1 :: t2 :: r -> (t1, t2) :: pairs r | _ -> [] in
+    List.iter (fun (t1, t2) ->
+        let pt t = (c *. nx +. t *. dx, c *. ny +. t *. dy) in
+        let a = rpt (pt t1) and b = rpt (pt t2) in
+        (* a line that lies on an edge is not drawn: the boundary does it *)
+        let on_edge = List.exists (fun (e1, e2) ->
+            dist_seg e1 e2 a <= 0.5 && dist_seg e1 e2 b <= 0.5) edges in
+        if a <> b && not on_edge then out := (a, b) :: !out) (pairs ts)
+  done;
+  List.rev !out
+
+let hatch_cmd p =
+  let e = entity () in
+  let loops = region_loops p e in
+  let angle = ref 45. and spacing = ref 4. and cross = ref false in
+  let more = ref true in
+  while !more do
+    if kw "ANGLE" then angle := st p (number ())
+    else if kw "SPACING" then spacing := st p (number ())
+    else if kw "CROSS" then cross := true
+    else more := false
+  done;
+  if !spacing < 1. then err p "HATCH: SPACING is at least 1 pixel";
+  let l1 = hatch_lines p loops ~angle:!angle ~spacing:!spacing in
+  let l2 = if !cross then hatch_lines p loops ~angle:(!angle +. 90.) ~spacing:!spacing else [] in
+  let segs = l1 @ l2 in
+  if segs = [] then err p "HATCH: no line falls inside the area (is SPACING too large?)";
+  if List.length segs > 7281 then err p "HATCH: more than 7281 segments, the most that the arena can hold";
+  List.map (fun (a, b) -> poly (fpts [ a; b ])) segs
+
 (* ---- copies of entities ---- *)
 let piece_of_ent p e =
   if e.loops <> [] then
@@ -1309,7 +1376,8 @@ let command () =
   | Id k when up k = "UNION" -> mk_region (setop_cmd p `Union)
   | Id k when up k = "INTERSECT" -> mk_region (setop_cmd p `Inter)
   | Id k when up k = "SUBTRACT" -> mk_region (setop_cmd p `Sub)
-  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR, ARRAY, BOUNDARY, UNION, INTERSECT or SUBTRACT expected"
+  | Id k when up k = "HATCH" || up k = "HA" -> mk ~group:true (hatch_cmd p)
+  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR, ARRAY, BOUNDARY, UNION, INTERSECT, SUBTRACT or HATCH expected"
 
 (* the segments emitted by the commands, counted once each *)
 let emitted = ref 0
@@ -1347,7 +1415,7 @@ let translate ?name text =
             arc = cmd.carc }
       | None -> if cmd.hidden then err 0 "HIDDEN: bind the entity with  let name = [%cad \"...\"]")
    | _ ->
-     if cmd.hidden then err 0 "HIDDEN is not allowed in an array";
+     if cmd.hidden then err 0 "HIDDEN is not allowed in an array or a hatch";
      (match name with
       | Some var ->
         Hashtbl.replace env var

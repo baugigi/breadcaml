@@ -2014,6 +2014,7 @@ ARRAY P e c n angle                       n copies of e turned about c
 UNION e e {e}   INTERSECT e e {e}         the area of all, of the common part
 SUBTRACT e e {e}                          the first without the others
 BOUNDARY p IN e {e} | IN ALL              the closed area that contains p
+HATCH e [ANGLE a] [SPACING s] [CROSS]     parallel lines inside a closed entity or region
 HIDDEN command                            computed, never added to the scene
 ```
 An arc or circle is **flattened by the compiler** into segments (it is an entity of
@@ -2088,6 +2089,20 @@ copied, turned, scaled or mirrored (do it to the operands and build it again), a
 `CEN`, `QUA`, `TAN` need an arc. The cost is only in the compiler: the program
 gets the segments of the result.
 
+`HATCH :e area [ANGLE a] [SPACING s] [CROSS]` fills a closed entity or a region with
+parallel lines, clipped to it with the even-odd rule, so the holes of a region stay
+empty. `ANGLE` is in degrees, counterclockwise on the screen, 0 is horizontal
+(default 45); `SPACING` is the distance in pixels between the lines (at least 1,
+default 4); `CROSS` adds the lines at 90 degrees. The lines lie on the multiples of
+the spacing from the origin, so two hatches of the same angle and spacing in
+adjacent areas fit together. `HATCH` does not draw the boundary (draw the shape with
+its own command) and leaves out a line that would lie on it. Each line is one
+segment of the scene, 9 bytes of the arena, and one call in the program: a dense
+hatch of a large area is expensive in both (an error above 7281 segments), so choose the
+spacing for the area; the compiler prints the total at the end. Like an array it is
+a group of contiguous segments (the value is the index of the first one), cannot be
+`HIDDEN` and has no snaps. The points and the numbers must be constants.
+
 `HIDDEN` before any command (`let g = [%cad "HIDDEN CIRCLE 160,100 40"]`) computes
 the entity and registers it under its name, so that `:e g` gives points to the other
 commands, but adds no segment to the scene: it takes no room in the arena, at compile
@@ -2138,7 +2153,8 @@ key is pressed; `examples/graph/cadarcs.ml` draws circles, arcs, tangents and
 quadrant points, `examples/graph/cadspline.ml` an open and a closed B-spline,
 `examples/graph/cadshapes.ml` rectangles, polygons, an ellipse and a hidden circle,
 `examples/graph/cadcopies.ml` copies, rotations, mirror images and arrays,
-`examples/graph/cadregions.ml` union, intersection, subtraction and boundary of areas.
+`examples/graph/cadregions.ml` union, intersection, subtraction and boundary of areas,
+`examples/graph/cadhatch.ml` hatches of a ring, a union, a circular segment and adjacent areas.
 
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 
