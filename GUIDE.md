@@ -2005,6 +2005,12 @@ POLYGON n c r [I|C] [ANGLE a]             regular polygon, n = 3..64 sides
 POLYGON n EDGE p p                        the same, on the side p p
 ELLIPSE c p d    ELLIPSE c p RATIO k      centre, end of a semi-axis, other semi-axis
 ELLIPSE AXIS p p d|RATIO k                the two ends of an axis instead
+COPY e BY dx,dy    COPY e FROM p TO p     a copy of the entity e (:e name), moved
+ROTATE e ABOUT p angle                    a copy turned, counterclockwise
+SCALE e ABOUT p factor                    a copy scaled about p (factor > 0)
+MIRROR e p p                              the mirror image about the line p p
+ARRAY R e rows cols dx,dy                 rows x cols copies of e
+ARRAY P e c n angle                       n copies of e turned about c
 HIDDEN command                            computed, never added to the scene
 ```
 An arc or circle is **flattened by the compiler** into segments (it is an entity of
@@ -2035,6 +2041,29 @@ screen. `ELLIPSE c p d` has the centre, the end of one semi-axis and the length 
 the other one (`RATIO k`: `k` times the first); `AXIS` gives the two ends of an axis.
 The polygon, rectangle and ellipse, like any entity, can be bound with `let` and used
 in the snaps.
+
+`COPY`, `ROTATE`, `SCALE`, `MIRROR` and `ARRAY` start from an entity (`:e name`) and make a
+new one: the original is left as it is, in the scene and for the snaps. `COPY` moves
+the copy by the displacement, or by the vector from the first point to the second
+(the points can be snaps: `COPY :e a FROM CEN(:e c) TO 100,50`). `ROTATE` turns it
+counterclockwise on the screen about the point, like the `A` angle of `ARC` (`@d<a`
+stays clockwise). `SCALE` multiplies the distances from the point by the factor.
+`MIRROR` reflects it about the line through the two points; an arc keeps its start
+and end points, so its direction is reversed. An arc or a circle remains one (and is
+flattened again with the automatic number of segments, not the `NSEG` of the
+original); a line, a spline or an ellipse is copied vertex by vertex, so a big
+`SCALE` shows its facets. Only `COPY` of a line, a rectangle or a point accepts
+`:i(...)` numbers (they are added to the coordinates at run time); the others need
+constants.
+
+`ARRAY R` makes `rows` x `cols` copies, the columns `dx` apart along x and the rows
+`dy` apart along y. `ARRAY P` makes `n` copies turned about the centre `c`: if the
+angle is 360 they are `angle/n` apart all around, else `angle/(n-1)` apart from the
+original to the last one; every copy is turned. The first copy of both is in the
+place of the original, so the model of an array is usually `HIDDEN`, to avoid
+drawing it twice. An array has no points of its own: the snaps on it are an error
+(the value is the index of its first segment; the segments of one array are
+contiguous, so `V.transform` with `~first` and `~count` moves all of them).
 
 `HIDDEN` before any command (`let g = [%cad "HIDDEN CIRCLE 160,100 40"]`) computes
 the entity and registers it under its name, so that `:e g` gives points to the other
@@ -2084,7 +2113,8 @@ let r = [%cad "LINE CEN(:e a) END(:e a,1)"]         (* the radius to its end *)
 The example `examples/graph/cadfan.ml` draws a fan of 28 lines and rotates it until a
 key is pressed; `examples/graph/cadarcs.ml` draws circles, arcs, tangents and
 quadrant points, `examples/graph/cadspline.ml` an open and a closed B-spline,
-`examples/graph/cadshapes.ml` rectangles, polygons, an ellipse and a hidden circle.
+`examples/graph/cadshapes.ml` rectangles, polygons, an ellipse and a hidden circle,
+`examples/graph/cadcopies.ml` copies, rotations, mirror images and arrays.
 
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 

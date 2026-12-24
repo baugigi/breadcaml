@@ -33,6 +33,10 @@
                RECTANGLE|REC p p [R r] [NSEG n]
                POLYGON|POL n [C] c r [I|C] [ANGLE a]   |   POLYGON|POL n EDGE p p
                ELLIPSE|EL [C] c p d|RATIO k   |   ELLIPSE|EL AXIS p p d|RATIO k
+               COPY e BY dx,dy | FROM p TO p        ROTATE e ABOUT p angle
+               SCALE e ABOUT p factor               MIRROR e p p
+               ARRAY R e rows cols dx,dy            ARRAY P e c n angle
+   (e is :e name: the commands make a new entity and leave e as it is)
    HIDDEN command    computes the entity (it can be named and used in snaps) but
                      adds nothing to the scene; the value is ()
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
@@ -63,6 +67,20 @@
    first one); AXIS gives the two ends of an axis instead of the centre and the
    end.  All of them are closed lines.  The vertices of RECTANGLE and POLYGON
    may be :i(...) numbers if there are no arcs (no R).
+   COPY moves a copy of e by the displacement (or from the first point to the
+   second, which may be snaps); ROTATE turns it counterclockwise on the screen
+   (as the A angle of ARC), SCALE multiplies it about a point (factor > 0), MIRROR
+   reflects it about the line through two points.  Arcs and circles stay arcs and
+   circles (an arc copied again is flattened with the automatic number of
+   segments, not the NSEG of the original); lines, splines and ellipses are copied
+   vertex by vertex, so a big SCALE shows the facets.  ARRAY R makes rows x cols
+   copies (the first one at the place of e: use HIDDEN for the model if e must not
+   be drawn twice), the columns dx apart along x and the rows dy apart along y;
+   ARRAY P makes n copies turned about c, all around if the angle is 360 (every
+   angle/n), else spaced angle/(n-1) from e to the last.  An array is not an
+   entity for the snaps; its value is the index of its first segment.  COPY of a
+   line with :i(...) points works at run time (only sums); the others need
+   constants.
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -805,6 +823,104 @@ let ellipse p =
   if List.length pts < 3 then err p "the ellipse is too small to be drawn";
   poly ~closed:true (fpts pts)
 
+(* ---- copies of entities ---- *)
+let piece_of_ent p e = { pts = Array.init (nverts e) (vertex p e); closed = e.closed; is_point = e.point }
+
+(* the affine map x' = a x + b y + tx, y' = c x + d y + ty (a similarity) *)
+let xform_ent p e (a, b, c, d, tx, ty) =
+  let f (x, y) = (a *. x +. b *. y +. tx, c *. x +. d *. y +. ty) in
+  match e.arc with
+  | Some ((cx, cy, r, _, sw) as arc) ->
+    let (cx', cy') = f (cx, cy) in
+    let det = a *. d -. b *. c in
+    let start' = f (apoint arc 0.) in
+    let arc' = (cx', cy', r *. Float.sqrt (Float.abs det), angle_of (cx', cy') start',
+                (if det > 0. then sw else -. sw)) in
+    (poly ~closed:(is_full sw) (fpts (flatten p arc')), Some arc')
+  | None ->
+    let pc = piece_of_ent p e in
+    ({ pc with pts = Array.map (fun (x, y) -> let (x', y') = f (st p x, st p y) in (C x', C y')) pc.pts }, None)
+
+let translate_ent p e (dx, dy) =
+  match e.arc with
+  | Some _ -> xform_ent p e (1., 0., 0., 1., st p dx, st p dy)
+  | None ->
+    let pc = piece_of_ent p e in
+    ({ pc with pts = Array.map (fun (x, y) -> (add_v p x dx, add_v p y dy)) pc.pts }, None)
+
+(* a rotation counterclockwise on the screen (the y axis points down) *)
+let rotation (cx, cy) deg =
+  let f = -. deg *. Float.pi /. 180. in
+  let co = cos f and si = sin f in
+  (co, -. si, si, co, cx -. co *. cx +. si *. cy, cy -. si *. cx -. co *. cy)
+
+let copy_cmd p =
+  let e = entity () in
+  let (dx, dy) =
+    if kwl [ "BY" ] then begin
+      let x = number () in expect_sym ","; let y = number () in (x, y)
+    end else if kwl [ "FROM" ] then begin
+      let a = point ~prev:None in
+      if not (kwl [ "TO" ]) then err p "TO expected";
+      let b = point ~prev:(Some a) in
+      (add_v p (fst b) (neg_v (fst a)), add_v p (snd b) (neg_v (snd a)))
+    end else err p "BY dx,dy or FROM p TO p expected" in
+  translate_ent p e (dx, dy)
+
+let about p =
+  if not (kwl [ "ABOUT" ]) then err p "ABOUT p expected";
+  let prev = ref None in
+  cpoint p ~prev
+
+let rotate_cmd p =
+  let e = entity () in
+  let c = about p in
+  let deg = st p (number ()) in
+  xform_ent p e (rotation c deg)
+
+let scale_cmd p =
+  let e = entity () in
+  let (cx, cy) = about p in
+  let f = st p (number ()) in
+  if f <= 0. then err p "SCALE: the factor must be positive";
+  xform_ent p e (f, 0., 0., f, cx -. f *. cx, cy -. f *. cy)
+
+let mirror_cmd p =
+  let e = entity () in
+  let prev = ref None in
+  let (x1, y1) = cpoint p ~prev in
+  let (x2, y2) = cpoint p ~prev in
+  let l = Float.hypot (x2 -. x1) (y2 -. y1) in
+  if l = 0. then err p "MIRROR: the line has length 0";
+  let ux = (x2 -. x1) /. l and uy = (y2 -. y1) /. l in
+  let a = 2. *. ux *. ux -. 1. and b = 2. *. ux *. uy and d = 2. *. uy *. uy -. 1. in
+  xform_ent p e (a, b, b, d, x1 -. a *. x1 -. b *. y1, y1 -. b *. x1 -. d *. y1)
+
+let array_cmd p =
+  let polar = if kwl [ "R" ] then false else if kwl [ "P" ] then true
+    else err p "ARRAY R (rectangular) or ARRAY P (polar) expected" in
+  let e = entity () in
+  if not polar then begin
+    let rows = integer () in
+    let cols = integer () in
+    if rows < 1 || cols < 1 || rows * cols > 4096 then err p "ARRAY: rows and columns between 1 and 4096 in all";
+    let dx = st p (number ()) in
+    expect_sym ",";
+    let dy = st p (number ()) in
+    List.concat (List.init rows (fun i -> List.init cols (fun j ->
+        fst (translate_ent p e (C (float j *. dx), C (float i *. dy))))))
+  end else begin
+    let prev = ref None in
+    let c = cpoint p ~prev in
+    let n = integer () in
+    let ang = st p (number ()) in
+    if n < 1 || n > 4096 then err p "ARRAY P: the number of items is between 1 and 4096";
+    let full = Float.abs ang >= 360. -. 1e-9 in
+    if n < 2 && not full then err p "ARRAY P: at least 2 items unless the angle is 360";
+    let step = if full then ang /. float n else ang /. float (n - 1) in
+    List.init n (fun k -> fst (xform_ent p e (rotation c (step *. float k))))
+  end
+
 (* the pieces, the arc, the array flag *)
 let command () =
   let hidden = kw "HIDDEN" in
@@ -847,7 +963,12 @@ let command () =
   | Id k when up k = "RECTANGLE" || up k = "REC" -> mk [ rectangle p ]
   | Id k when up k = "POLYGON" || up k = "POL" -> mk [ polygon p ]
   | Id k when up k = "ELLIPSE" || up k = "EL" -> mk [ ellipse p ]
-  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON or ELLIPSE expected"
+  | Id k when up k = "COPY" -> let (pc, a) = copy_cmd p in mk ?arc:a [ pc ]
+  | Id k when up k = "ROTATE" -> let (pc, a) = rotate_cmd p in mk ?arc:a [ pc ]
+  | Id k when up k = "SCALE" -> let (pc, a) = scale_cmd p in mk ?arc:a [ pc ]
+  | Id k when up k = "MIRROR" -> let (pc, a) = mirror_cmd p in mk ?arc:a [ pc ]
+  | Id k when up k = "ARRAY" -> mk ~group:true (array_cmd p)
+  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR or ARRAY expected"
 
 (* the segments emitted by the commands, counted once each *)
 let emitted = ref 0
