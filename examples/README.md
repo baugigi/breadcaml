@@ -16,6 +16,7 @@ say how to compile it.
 | `math/fmultbug.ml` | the ROM multiply bug | `-fix-fmul` (compile with and without) | all |
 | `math/simplex.ml` | simplex method | float tableau with `Array.make_matrix`, a production plan | all |
 | `graph/plot.ml` | function plotter | graph of sin and cos on the text screen with `Screen.put` | `bcamlopt`, `bcamlnat` |
+| `graph/cadarcs.ml` | arcs, circles, CEN/QUA/TAN | `[%cad "ARC ..."]`, `CIRCLE`, tangents from a point, quadrant points; all flattened by the compiler | all |
 | `graph/cadfan.ml` | rotating fan | 28 lines written as `[%cad "LINE x1,y1 x2,y2"]` (coordinates computed by the compiler), rotated with `Vec.draw` until a key is pressed | all |
 | `sql/books.ml` | home library | `Sqllib` (tables, indexes, transactions, joins) on a D64 disk image | `bcamlc` (too big for `bcamlnat`) |
 

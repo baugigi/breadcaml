@@ -26,11 +26,20 @@
    CLOSE), a POINT one degenerate segment.
 
    Commands:   POINT|PO p        LINE|L p p {p} [CLOSE|C]
-   (ARC|A is recognised and refused: this version has points and lines only.)
+               ARC|A p p p [NSEG n]                       (3 points)
+               ARC|A C c S p E p | C c S p A ang | S p C c A ang | S p C c E p
+               CIRCLE|CI [C] c [R] r | [C] c D d | 3P p p p | 2P p p
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
                MID(e) NOD(e) END(e[,k]) INT(e,e[,k]) APP(e,e[,k])
                PER(e[,p]) NEA(e[,p]) M2P(p;p) FROM(p,@rel) TK(p{,@rel})
-   (QUA, CEN and TAN are refused: they need arcs or circles.)
+               CEN(e) QUA(e,k) TAN(e[,p][,k])
+   An arc or a circle is flattened here into segments: the step is chosen so
+   that the distance between the chord and the arc is at most half a pixel, with
+   at least 4 segments per quarter of a turn; NSEG n sets the number of segments
+   (of the whole circle or of the arc).  An arc goes from the start to the end
+   counterclockwise on the screen, like in AutoCAD (and a positive A angle is
+   counterclockwise, a negative one clockwise), whereas the angles of
+   @dist<angle are clockwise.
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -52,7 +61,16 @@
    (an error otherwise); END(e,k) is the vertex k of the entity (0 is the
    start); INT(e,e,k) is the k-th intersection (0 if omitted) in the order of the
    segments of the first entity then of the second; APP uses the infinite lines
-   of the segments; the real intersection must lie inside both segments. *)
+   of the segments; the real intersection must lie inside both segments.
+   On an arc or a circle INT, PER and NEA work on its flattened segments (what is
+   drawn); APP does not accept them.  END(arc,0) and END(arc,1) are the start and
+   the end of an arc (a circle has no END); MID(arc) is its middle point; CEN(e)
+   the centre of an arc or a circle; QUA(e,k) the k-th of the quadrant points
+   that lie on the arc, in the order right, down, left, up (of a circle all four);
+   TAN(e,p,k) the point of tangency of the line from p (by default the previous
+   point of the command) to the circle of e: k = 0 is the one on the left looking
+   from p to the centre, k = 1 the other; it must lie on the arc.  Arcs and
+   circles need constant points (no :i(...)). *)
 
 open Parsetree
 open Ast_mapper
@@ -141,7 +159,10 @@ type pt = v * v
    not, they are read from the scene through the variable [var] (the index of
    its first segment) *)
 type ent = { var : string; point : bool; closed : bool; nseg : int;
-             geom : (float * float) array option }
+             geom : (float * float) array option;
+             arc : (float * float * float * float * float) option }
+             (* arc = centre x, y, radius, start angle, sweep (radians, the angle
+                grows clockwise on the screen; a circle has sweep 2 pi) *)
 
 let env : (string, ent) Hashtbl.t = Hashtbl.create 16
 
@@ -307,6 +328,59 @@ let nearest p e (px, py) =
       | _ -> best := Some (d, (x, y))) (segments p e);
   match !best with Some (_, (x, y)) -> (C x, C y) | None -> err p "NEA: empty entity"
 
+(* ---- arcs and circles ---- *)
+let two_pi = 2. *. Float.pi
+(* angle in [0, 2pi) *)
+let norm a = let r = Float.rem a two_pi in if r < 0. then r +. two_pi else r
+let apoint (cx, cy, r, a0, sw) t = let a = a0 +. sw *. t in (cx +. r *. cos a, cy +. r *. sin a)
+let angle_of (cx, cy) (x, y) = Float.atan2 (y -. cy) (x -. cx)
+let is_full sw = Float.abs sw >= two_pi -. 1e-12
+
+(* does the angle a lie on the arc? *)
+let on_arc (_, _, _, a0, sw) a =
+  if is_full sw then true
+  else begin
+    let d = if sw > 0. then norm (a -. a0) else norm (a0 -. a) in
+    let d = if d > two_pi -. 1e-9 then 0. else d in
+    d <= Float.abs sw +. 1e-9
+  end
+
+(* the flattened points: n segments *)
+let flatten p ?nseg ((_, _, r, _, sw) as a) =
+  let full = is_full sw in
+  let n = match nseg with
+    | Some n -> n
+    | None ->
+      let step = if r > 0.5 then 2. *. Float.acos (1. -. 0.5 /. r) else Float.pi /. 2. in
+      let byflecca = int_of_float (Float.ceil (Float.abs sw /. step)) in
+      let min4 = int_of_float (Float.ceil (Float.abs sw *. 8. /. Float.pi -. 1e-9)) in
+      max byflecca min4 in
+  if n < 1 || (full && n < 3) then err p "NSEG: too few segments";
+  let pts = List.init (if full then n else n + 1) (fun i -> apoint a (float i /. float n)) in
+  (* drop the vertices that round to the same pixel as the previous one *)
+  let rd (x, y) = (Float.round x, Float.round y) in
+  let rec go prev = function
+    | [] -> []
+    | q :: r -> if Some (rd q) = prev then go prev r else q :: go (Some (rd q)) r in
+  let pts = go None pts in
+  let pts = match List.rev pts, pts with
+    | last :: (_ :: _ as rest), first :: _ when full && rd last = rd first -> List.rev rest
+    | _ -> pts in
+  if List.length pts < (if full then 3 else 2) then err p "the arc or circle is too small to be drawn";
+  pts
+
+let circle3 p (ax, ay) (bx, by) (cx, cy) =
+  let d = 2. *. (ax *. (by -. cy) +. bx *. (cy -. ay) +. cx *. (ay -. by)) in
+  if Float.abs d < 1e-9 then err p "the three points are on a line";
+  let a2 = ax *. ax +. ay *. ay and b2 = bx *. bx +. by *. by and c2 = cx *. cx +. cy *. cy in
+  let ux = (a2 *. (by -. cy) +. b2 *. (cy -. ay) +. c2 *. (ay -. by)) /. d
+  and uy = (a2 *. (cx -. bx) +. b2 *. (ax -. cx) +. c2 *. (bx -. ax)) /. d in
+  (ux, uy, Float.hypot (ax -. ux) (ay -. uy))
+
+let arc_of p e = match e.arc with
+  | Some a -> a
+  | None -> err p "this operation needs an arc or a circle"
+
 let osnap_kw = [ "MID"; "CEN"; "NOD"; "END"; "QUA"; "INT"; "APP"; "PER"; "TAN"; "NEA";
                  "M2P"; "MTP"; "FRO"; "FROM"; "TK" ]
 
@@ -348,24 +422,74 @@ and osnap p k ~prev : pt =
     | "MID" ->
       let e = entity () in
       if e.point then err p "MID: a point has no middle point";
-      if e.nseg <> 1 then err p "MID needs a line of one segment (it is ambiguous otherwise)";
-      let (x0, y0) = vertex p e 0 and (x1, y1) = vertex p e 1 in
-      (avg_v p x0 x1, avg_v p y0 y1)
+      (match e.arc with
+       | Some ((_, _, _, _, sw) as a) ->
+         if is_full sw then err p "MID: a circle has no middle point";
+         let (x, y) = apoint a 0.5 in (C x, C y)
+       | None ->
+         if e.nseg <> 1 then err p "MID needs a line of one segment (it is ambiguous otherwise)";
+         let (x0, y0) = vertex p e 0 and (x1, y1) = vertex p e 1 in
+         (avg_v p x0 x1, avg_v p y0 y1))
     | "NOD" ->
       let e = entity () in
       if not e.point then err p "NOD needs a POINT entity";
       vertex p e 0
     | "END" ->
       let e = entity () in
-      if sym "," then vertex p e (integer ())
+      if e.arc <> None then begin
+        let a = arc_of p e in
+        let (_, _, _, _, sw) = a in
+        if is_full sw then err p "END: a circle has no end points";
+        if not (sym ",") then err p "END of an arc needs END(e,0) (start) or END(e,1) (end)";
+        let k = integer () in
+        if k > 1 then err p "END of an arc: the index is 0 (start) or 1 (end)";
+        let (x, y) = apoint a (float k) in (C x, C y)
+      end
+      else if sym "," then vertex p e (integer ())
       else if e.point then vertex p e 0
       else err p "END of a line needs the index of the vertex: END(e,0) is the start"
-    | "CEN" | "QUA" | "TAN" ->
-      err p (k ^ " needs arcs or circles, which this version does not have")
+    | "CEN" ->
+      let e = entity () in
+      let (cx, cy, _, _, _) = arc_of p e in (C cx, C cy)
+    | "QUA" ->
+      let e = entity () in
+      let ((cx, cy, r, _, _) as a) = arc_of p e in
+      expect_sym ",";
+      let k = integer () in
+      let qs = List.filter (fun q -> on_arc a (float q *. Float.pi /. 2.)) [ 0; 1; 2; 3 ] in
+      (match List.nth_opt qs k with
+       | Some q -> let g = float q *. Float.pi /. 2. in (C (cx +. r *. cos g), C (cy +. r *. sin g))
+       | None -> err p (Printf.sprintf "QUA: no quadrant number %d (the arc has %d)" k (List.length qs)))
+    | "TAN" ->
+      let e = entity () in
+      let ((cx, cy, r, _, _) as a) = arc_of p e in
+      let q = ref None and k = ref 0 in
+      if sym "," then begin
+        (match !toks with
+         | (_, Num _) :: (_, Sym ")") :: _ -> k := integer ()
+         | _ ->
+           q := Some (point ~prev);
+           if sym "," then k := integer ())
+      end;
+      let q = match !q, prev with
+        | Some q, _ | None, Some q -> q
+        | None, None -> err p "TAN needs a point: TAN(e,p), or a previous point in the command" in
+      let (px, py) = (st p (fst q), st p (snd q)) in
+      let d = Float.hypot (cx -. px) (cy -. py) in
+      if d <= r +. 1e-9 then err p "TAN: the point is not outside the circle";
+      if !k > 1 then err p "TAN: the index is 0 (the tangent on the left looking at the centre) or 1";
+      let phi = Float.atan2 (cy -. py) (cx -. px) and del = Float.asin (r /. d) in
+      let g = if !k = 0 then phi -. del else phi +. del in
+      let len = Float.sqrt (d *. d -. r *. r) in
+      let (tx, ty) = (px +. len *. cos g, py +. len *. sin g) in
+      if not (on_arc a (angle_of (cx, cy) (tx, ty))) then err p "TAN: the point of tangency is not on the arc";
+      (C tx, C ty)
     | "INT" | "APP" ->
       let e1 = entity () in
       expect_sym ",";
       let e2 = entity () in
+      if k = "APP" && (e1.arc <> None || e2.arc <> None) then
+        err p "APP needs lines, not arcs or circles";
       let n = if sym "," then integer () else 0 in
       intersection p ~real:(k = "INT") e1 e2 n
     | "PER" | "NEA" ->
@@ -404,13 +528,83 @@ let starts_point () =
   | _ -> false
 
 (* ------------------------------ translation ------------------------------ *)
-(* the vertices, whether the line is closed, and whether it is a point *)
+let kwl l = match peek () with
+  | Id k when List.mem (up k) l -> ignore (next ()); true
+  | _ -> false
+
+(* ARC and CIRCLE: constant points only; the result is the arc (centre, radius,
+   start angle, sweep) and the number of segments, if given *)
+let arc_command p ~circle =
+  let prev = ref None in
+  let cpt () =
+    let q = point ~prev:!prev in
+    let f = (st p (fst q), st p (snd q)) in
+    prev := Some (C (fst f), C (snd f)); f in
+  let num () = st p (number ()) in
+  let a =
+    if circle then begin
+      match !toks with
+      | (_, Num n) :: (_, Id k) :: _ when (n = 3. || n = 2.) && up k = "P" ->
+        ignore (next ()); ignore (next ());
+        if n = 3. then begin
+          let a = cpt () in let b = cpt () in let c = cpt () in
+          let (cx, cy, r) = circle3 p a b c in (cx, cy, r, 0., two_pi)
+        end else begin
+          let (x1, y1) = cpt () in let (x2, y2) = cpt () in
+          (( x1 +. x2) /. 2., (y1 +. y2) /. 2., Float.hypot (x2 -. x1) (y2 -. y1) /. 2., 0., two_pi)
+        end
+      | _ ->
+        ignore (kwl [ "C"; "CE"; "CENTER" ]);
+        let (cx, cy) = cpt () in
+        let r = if kwl [ "D"; "DIAMETER" ] then num () /. 2.
+          else (ignore (kwl [ "R"; "RADIUS" ]); num ()) in
+        (cx, cy, r, 0., two_pi)
+    end else begin
+      (* the arc goes from the start to the end counterclockwise on the screen:
+         with the angle of the atan2 (y down) that is the decreasing direction *)
+      let with_end (cx, cy) (sx, sy) =
+        let r = Float.hypot (sx -. cx) (sy -. cy) in
+        let a0 = angle_of (cx, cy) (sx, sy) in
+        if kwl [ "E" ] then begin
+          let e = cpt () in
+          let d = norm (a0 -. angle_of (cx, cy) e) in
+          if d < 1e-9 then err p "ARC: the end is on the ray of the start";
+          (cx, cy, r, a0, -. d)
+        end else if kwl [ "A"; "ANGLE" ] then begin
+          let g = num () *. Float.pi /. 180. in
+          if g = 0. || Float.abs g > two_pi then err p "ARC: the angle must be between 0 and 360 degrees";
+          (cx, cy, r, a0, -. g)
+        end else err p "E (end point) or A (angle) expected" in
+      if kwl [ "C"; "CE"; "CENTER" ] then begin
+        let c = cpt () in
+        if not (kwl [ "S"; "ST"; "START" ]) then err p "S (start point) expected";
+        let s0 = cpt () in with_end c s0
+      end else if kwl [ "S"; "ST"; "START" ] then begin
+        let s0 = cpt () in
+        if not (kwl [ "C"; "CE"; "CENTER" ]) then err p "C (centre) expected";
+        let c = cpt () in with_end c s0
+      end else begin
+        let a = cpt () in let b = cpt () in let c = cpt () in
+        let (cx, cy, r) = circle3 p a b c in
+        let a0 = angle_of (cx, cy) a in
+        let pb = norm (angle_of (cx, cy) b -. a0) and pc = norm (angle_of (cx, cy) c -. a0) in
+        if pc < 1e-9 || pb < 1e-9 || Float.abs (pb -. pc) < 1e-9 then err p "ARC: two of the three points coincide";
+        (* clockwise through b if b comes before c, counterclockwise otherwise *)
+        (cx, cy, r, a0, if pb < pc then pc else pc -. two_pi)
+      end
+    end in
+  let (_, _, r, _, _) = a in
+  if r <= 0. then err p "the radius must be positive";
+  let nseg = if kwl [ "NSEG" ] then Some (integer ()) else None in
+  (a, flatten p ?nseg a)
+
+(* the vertices, whether the line is closed, whether it is a point, the arc *)
 let command () =
   let p = pos () in
   match next () with
   | Id k when up k = "POINT" || up k = "PO" ->
     let q = point ~prev:None in
-    ([ q ], false, true)
+    ([ q ], false, true, None)
   | Id k when up k = "LINE" || up k = "L" ->
     let pts = ref [] and prev = ref None in
     while starts_point () do
@@ -421,15 +615,19 @@ let command () =
     let pts = List.rev !pts in
     if List.length pts < 2 then err p "LINE needs at least two points";
     if closed && List.length pts < 3 then err p "CLOSE needs at least three points";
-    (pts, closed, false)
+    (pts, closed, false, None)
   | Id k when up k = "ARC" || up k = "A" ->
-    err p "ARC is not supported by this version (points and lines only)"
-  | _ -> err p "POINT, LINE or ARC expected"
+    let (a, pts) = arc_command p ~circle:false in
+    (List.map (fun (x, y) -> (C x, C y)) pts, false, false, Some a)
+  | Id k when up k = "CIRCLE" || up k = "CI" ->
+    let (a, pts) = arc_command p ~circle:true in
+    (List.map (fun (x, y) -> (C x, C y)) pts, true, false, Some a)
+  | _ -> err p "POINT, LINE, ARC or CIRCLE expected"
 
 (* the OCaml source text; [name] is the variable that the entity is bound to *)
 let translate ?name text =
   toks := lex text; lets := [];
-  let pts, closed, is_point = command () in
+  let pts, closed, is_point, arc = command () in
   if peek () <> Eof then err (pos ()) "unexpected text at the end";
   let arr = Array.of_list pts in
   let nv = Array.length arr in
@@ -444,7 +642,8 @@ let translate ?name text =
      Hashtbl.replace env var
        { var; point = is_point; closed; nseg;
          geom = if consts then Some (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) arr)
-           else None }
+           else None;
+         arc }
    | None -> ());
   let b = Buffer.create 128 in
   Buffer.add_char b '(';

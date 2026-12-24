@@ -1992,14 +1992,35 @@ let p = [%cad "POINT INT(:e a,:e l)"]               (* (100,0), at compile time 
 let n = [%cad "LINE END(:e a,1) @30<45 PER(:e a) .X MID(:e l) 7"]
 ```
 Commands: `POINT p`, `LINE p p {p} [CLOSE]` (a point is a degenerate segment; a line of
-n points makes n-1 segments, n with `CLOSE`). `ARC` is recognised and refused:
-this version has points and lines only. A point `p` is `x,y`, `@dx,dy` or
+n points makes n-1 segments, n with `CLOSE`), and the arcs and circles:
+
+```
+ARC p p p                                 three points: start, a point of the arc, end
+ARC C c S p E p    ARC C c S p A angle    centre, start, then the end point or the angle
+ARC S p C c E p    ARC S p C c A angle    (the same, with the start first)
+CIRCLE [C] c [R] r    CIRCLE [C] c D d    CIRCLE 3P p p p    CIRCLE 2P p p
+```
+An arc or circle is **flattened by the compiler** into segments (it is an entity of
+`Vec` like the others): the step makes the distance between the chord and the arc at
+most half a pixel, with at least 4 segments per quarter of a turn; a trailing
+`NSEG n` sets the number of segments of the arc (of the whole circle). Each segment
+uses one of the segments of `Vec.init ~segments`. An arc goes from its start to its
+end **counterclockwise on the screen**, like in AutoCAD, and a positive `A` angle
+is counterclockwise too (`A` is between -360 and 360, not 0; a negative one is clockwise); the angles of `@dist<angle` are
+clockwise, as before. Their points must be constants (no `:i(...)`). A point `p` is `x,y`, `@dx,dy` or
 `@dist<angle` (relative to the previous point of the command), `.X p y`, `.Y p x`,
 or an object snap: `MID(e)` (line of one segment), `NOD(e)` (a point), `END(e,k)`
 (vertex *k*, 0 is the start), `INT(e,e[,k])` and `APP(e,e[,k])` (the *k*-th
 intersection, real or of the infinite lines), `PER(e[,p])`, `NEA(e[,p])` (without
 `p`, the previous point of the command), `M2P(p;p)`, `FROM(p,@rel)`,
-`TK(p{,@rel})`. `QUA`, `CEN` and `TAN` need arcs and are refused with an error.
+`TK(p{,@rel})`, and, on arcs and circles, `CEN(e)` (the centre), `QUA(e,k)` (the
+*k*-th quadrant point that lies on the arc, in the order right, down, left, up) and
+`TAN(e[,p][,k])` (the point where the tangent from `p`, by default the previous point
+of the command, touches the circle of `e`; `k` = 0 is the tangent on the left looking
+from `p` to the centre, 1 the other; it must lie on the arc, and `p` outside the circle).
+`END(arc,0)` and `END(arc,1)` are the start and the end of an arc (a circle has no
+`END`), `MID(arc)` is its middle point. `INT`, `PER` and `NEA` work on the flattened
+segments of an arc or circle, that is on what is drawn; `APP` does not accept them.
 Angles are in degrees and turn clockwise on the screen like those of `Mat.rotate`.
 
 **Entities.** `:e name` refers to the entity bound earlier in the *same file* by
@@ -2017,8 +2038,15 @@ trigonometry or division: `x,y`, `@dx,dy`, `.X`, `.Y`, `M2P`, `FROM`, `TK`, and
 and `NEA` need constant points and entities, and the compiler says so. The int
 arithmetic of the program has 15 bits: the sums can overflow like any other.
 
+```ocaml
+let c = [%cad "CIRCLE 90,100 45"]
+let t = [%cad "LINE 270,100 TAN(:e c,0)"]           (* a tangent from (270,100) *)
+let a = [%cad "ARC C 90,100 S 165,100 A 90"]        (* a quarter, counterclockwise *)
+let r = [%cad "LINE CEN(:e a) END(:e a,1)"]         (* the radius to its end *)
+```
 The example `examples/graph/cadfan.ml` draws a fan of 28 lines and rotates it until a
-key is pressed.
+key is pressed; `examples/graph/cadarcs.ml` draws circles, arcs, tangents and
+quadrant points.
 
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 
