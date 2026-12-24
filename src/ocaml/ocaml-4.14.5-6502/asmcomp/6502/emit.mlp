@@ -151,9 +151,16 @@ let stack_byte_pos r k =
   else if r.typ = Cmm.Float then 2 * k        (* followed by $01 *)
   else 2 * k + 1
 
-(* Pointer to the stack byte at offset [o] from SP: sets Y (only Y: A, X and
-   the flags are untouched) and returns the indirect operand. Beyond 255 the
-   pointer TMP = SP + 256 * (o / 256) is built. *)
+(* Pointer to the stack byte at offset [o] from SP: sets Y and returns the
+   indirect operand. A, X and the flags C and V are untouched (the carry of a
+   multi-byte adc/sbc goes through [op_], which fetches each byte with this
+   function); N and Z are modified by ldy and iny, so nothing may test them
+   across a call. Beyond 255 the pointer TMP = SP + 256 * (o / 256) is built
+   with one iny per page: o is below 700 + stack_offset + the incoming
+   arguments (frame_size is limited to 700), so a few iny at most. A sequence
+   with clc/adc would have to save and restore A, C and V (php, pha ... pla,
+   plp: about 12 bytes and 24 cycles) and only pays off beyond about 10
+   pages. *)
 let yptr o =
   if o < 256 then (ins "ldy #%d" o; "(SP),y")
   else begin
