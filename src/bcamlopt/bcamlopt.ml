@@ -44,6 +44,7 @@ let o_stack_pages = ref 8
 let o_stdlib = ref (env_default "BCAMLOPT_STDLIB" "")
 let o_no_shake = ref false
 let o_no_exn_msg = ref false
+let o_fix_fmul = ref false
 let o_no_xy = ref false
 let o_opts : string list ref = ref []
 let o_keep = ref false
@@ -59,7 +60,7 @@ let usage () =
   prerr_string
     "usage: bcamlopt [-o out.prg] [-ocamlopt CMD] [-ocamlopt-flags FLAGS] [-libdir DIR]\n\
     \                [-acme CMD] [-stack-end N] [-stack-pages N | -stack N] [-stdlib DIR] [-no-shake]\n\
-    \                [-no-exn-msg] [-no-xy] [-O size|lax[,...]] [-keep] [-lib DIR] [-asmlib DIR]\n\
+    \                [-no-exn-msg] [-fix-fmul] [-no-xy] [-O size|lax[,...]] [-keep] [-lib DIR] [-asmlib DIR]\n\
     \                [-mem N] [-gc mark_and_compact] [-showmem] [-db X] [-kernal-off] [-stack-hi]\n\
     \                files...\n"
 
@@ -79,6 +80,7 @@ let parse_args () =
     | "-stdlib" :: v :: r -> o_stdlib := v; go r
     | "-no-shake" :: r -> o_no_shake := true; go r
     | "-no-exn-msg" :: r -> o_no_exn_msg := true; go r
+    | "-fix-fmul" :: r -> o_fix_fmul := true; go r
     | "-no-xy" :: r -> o_no_xy := true; go r
     | "-O" :: v :: r -> o_opts := !o_opts @ List.filter (fun x -> x <> "") (String.split_on_char ',' v); go r
     | "-keep" :: r -> o_keep := true; go r
@@ -366,6 +368,7 @@ let () =
   if !o_kernal_off then (w "caml_KERNAL_OFF = 1"; w "caml_basic_rom_overlap = 1");
   if !o_showmem then w "caml_SHOWMEM = 1";
   if !o_no_exn_msg then w "caml_NO_EXN_MSG = 1";
+  if !o_fix_fmul then w "caml_FIX_FMUL = 1";
   (* The handler of the errors of the ROM floating-point routines (caml_syserr) is
      needed only if the program can reach one of them: a routine of the library that
      calls them (caml_AUX__caml_JSR_BASROM, set by depends.asm), a float operation of

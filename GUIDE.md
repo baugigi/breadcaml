@@ -405,6 +405,7 @@ library directories and `-ppx 'bcamlppx -nodb'` to the options of `ocamlopt`.
 |---|---|
 | `-O size` | smaller programs, at the cost of speed: the optimizations are listed after the table |
 | `-no-exn-msg` | do not print uncaught exceptions (about 290 bytes less; the exit code is still 2) |
+| `-fix-fmul` | use corrected versions of the BASIC ROM float multiply and of the routines that use it (about 520 bytes more; see below) |
 | `-no-xy` | disable the promotion of short-lived cells to the X/Y registers |
 | `-no-shake` | disable the tree shaker |
 | `-mem ADDR` | address of the last byte of the memory used by the program (the end of the stack), as in `bcamlc` |
@@ -476,6 +477,22 @@ float-intensive code. The RAM is not contiguous because of the I/O area at
 
 **`-no-exn-msg`** is accepted by `bcamlc` and `bcamlnat` too (it removes the code that
 prints an uncaught exception; the exit code is still 2).
+
+**`-fix-fmul`** is accepted by all three compilers. The multiply routine of the BASIC
+ROM (`FMULT`, `$BA28`) has a known bug: when a byte of the multiplier mantissa is zero
+and a lower byte is not, its shortcut (`MLTPLY` jumping to `MULSHF`) may shift nine bits
+instead of eight, so that `x *. y` and `y *. x` can differ in the last bits and
+`1.0 *. x -. x` is not always 0. With the option, every use of the float multiply by the
+library goes through a corrected copy that keeps the shortcut but sets the carry before
+it (`SEC`, then the ROM shift routine `MULSHF`, `$B983`), so zero bytes stay fast; the same is done for all the ROM routines that call the multiply:
+`exp`, `log`, `sin`, `cos`, `tan`, `atan`, `sqrt`, `**` and the polynomials of `erf`.
+The corrected routines are linked only with the option (about 520 bytes, less if the
+program uses few of them) and are checked bit-exact against the ROM with the
+four calls patched. The routine that prints floats (`FOUT`, i.e. `string_of_float`,
+`Printf` `%f`) also multiplies by the ROM routine and is *not* replaced: its output
+can in principle be affected in the last printed digit.
+Assembly code that calls the ROM float routines itself should call the corrected
+ones, see `+caml_JSR_FP` in `stdlib_floats.asm`.
 
 **`-kernal-off`** and **`-stack-hi`** are accepted by `bcamlc` and `bcamlnat` too,
 with both garbage collectors (`-gc stop_and_copy` too: its heap ends at `$D000`
@@ -1638,6 +1655,9 @@ into it with the pointer reloaded again.
 - [ ] Float arguments loaded with `caml_float_unop`/`caml_float_binop`, called
       directly from the primitive; special values handled when `C = 1`.
 - [ ] `caml_float_overflow__op` set for the operation (or left `Fo_NONE`).
+- [ ] ROM multiply and the routines that use it (`EXP`, `LOG`, `SIN`, `COS`, `TAN`,
+      `ATN`, `SQR`, `FPWRT`, `POLY1`, `POLY2`) called through `+caml_JSR_FP rom, fix`,
+      so that `-fix-fmul` can replace them.
 - [ ] Nothing kept in `TMP + 9 .. TMP + 37`, `$12`, `$22-$2A`, `$47-$48` across
       the call; nothing on the hardware stack to be undone after it.
 

@@ -54,6 +54,37 @@
 
 !zone caml_FLOATS {
 
+; Without -fix-fmul the corrected routines do not exist, but ACME still evaluates the
+; arguments of +caml_JSR_FP: define their names (as 0, never used) in that case.
+!ifndef caml_FIX_FMUL {
+caml_fix_fmul = 0
+caml_fix_fmul__t = 0
+caml_fix_poly = 0
+caml_fix_poly__2 = 0
+caml_fix_exp = 0
+caml_fix_log = 0
+caml_fix_fpwrt = 0
+caml_fix_fpwrt__sqr = 0
+caml_fix_sin = 0
+caml_fix_sin__cos = 0
+caml_fix_tan = 0
+caml_fix_atn = 0
+}
+
+!macro caml_JSR_FP .rom, .fix {         ;call a ROM float routine (or, with
+  !ifdef caml_FIX_FMUL {               ; -fix-fmul, the corrected one)
+        +caml_JSR_BASROM .fix
+  } else {
+        +caml_JSR_BASROM .rom
+  }
+}
+
+!macro caml_fix_ay .addr {              ;A:Y := address of a constant or table
+        LDA # <.addr
+        LDY # >.addr
+}
+
+
 .dummy = $1234                          ;dummy operand for self-modifying code
                                         ;(SMC in comments)
 
@@ -167,7 +198,7 @@ caml_exp_float
         JMP caml_float_special1
 @fin    LDX # Fo_EXP                    ;(overflow: +infinity)
         STX caml_float_overflow__op
-        +caml_JSR_BASROM C64_EXP
+        +caml_JSR_FP C64_EXP, caml_fix_exp
         JMP caml_float_alloc_result
 }
 
@@ -179,7 +210,7 @@ caml_expm1_float
         JMP caml_float_special1
 @fin    LDX # Fo_EXP                    ;(overflow: +infinity)
         STX caml_float_overflow__op
-        +caml_JSR_BASROM C64_EXP
+        +caml_JSR_FP C64_EXP, caml_fix_exp
         LDA # <C64_ONE                  ;FAC := 1 - e^x, then change its sign
         LDY # >C64_ONE                  ; (there is no -1.0 float in the ROM:
         +caml_JSR_BASROM C64_FSUB       ; C64_M1 is the 32-bit integer -1)
@@ -203,17 +234,17 @@ caml_expm1_float
         STA caml_float_loadFAC__addr + 1
         JSR caml_float_loadFAC
         }
-!macro caml_erf_poly .tab, .rom {       ;FAC := polynomial in FAC
+!macro caml_erf_poly .tab, .rom, .fix {       ;FAC := polynomial in FAC
         LDA # <.tab
         LDY # >.tab
-        +caml_JSR_BASROM .rom
+        +caml_JSR_FP .rom, .fix
         }
 caml_erf__cpos
         LDX # <caml_erf__z              ;Z := z
         LDY # >caml_erf__z
         +caml_JSR_BASROM C64_MOVMF
         +caml_erf_arg Ft_HALF + caml_float_ret_tpl__tab
-        +caml_JSR_BASROM C64_FMULT      ;FAC := z / 2
+        +caml_JSR_FP C64_FMULT, caml_fix_fmul__t      ;FAC := z / 2
         +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
         +caml_JSR_BASROM C64_FADDT      ;FAC := 1 + z / 2
         +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
@@ -221,18 +252,18 @@ caml_erf__cpos
         LDX # <caml_erf__t              ;T := t
         LDY # >caml_erf__t
         +caml_JSR_BASROM C64_MOVMF
-        +caml_erf_poly caml_erf__tab, C64_POLY2
+        +caml_erf_poly caml_erf__tab, C64_POLY2, caml_fix_poly__2
         LDX # <caml_erf__p              ;P := P(t)
         LDY # >caml_erf__p
         +caml_JSR_BASROM C64_MOVMF
         +caml_erf_fac caml_erf__z
         +caml_erf_arg caml_erf__z
-        +caml_JSR_BASROM C64_FMULT      ;FAC := z^2
+        +caml_JSR_FP C64_FMULT, caml_fix_fmul__t      ;FAC := z^2
         +caml_erf_arg caml_erf__p
         +caml_JSR_BASROM C64_FSUBT      ;FAC := P(t) - z^2
-        +caml_JSR_BASROM C64_EXP
+        +caml_JSR_FP C64_EXP, caml_fix_exp
         +caml_erf_arg caml_erf__t
-        +caml_JSR_BASROM C64_FMULT      ;FAC := t * exp(P(t) - z^2)
+        +caml_JSR_FP C64_FMULT, caml_fix_fmul__t      ;FAC := t * exp(P(t) - z^2)
         RTS
 }
 
@@ -269,7 +300,7 @@ caml_erf_float
         +caml_erf_arg Ft_ONE + caml_float_ret_tpl__tab
         +caml_JSR_BASROM C64_FSUBT      ;FAC := 1 - FAC
         JMP @sign
-@ser    +caml_erf_poly caml_erf__sertab, C64_POLY1
+@ser    +caml_erf_poly caml_erf__sertab, C64_POLY1, caml_fix_poly
         JMP @sign
 @one    +caml_erf_fac Ft_ONE + caml_float_ret_tpl__tab
 @sign   LDA caml_erf__sgn
@@ -321,7 +352,7 @@ caml_log_float
         JMP caml_float_special1
 @fin    LDX # 0                         ;log 0.0 = -infinity, log (x<0) = nan
         JSR caml_float_logdom
-        +caml_JSR_BASROM C64_LOG
+        +caml_JSR_FP C64_LOG, caml_fix_log
         JMP caml_float_alloc_result
 }
 
@@ -336,7 +367,7 @@ caml_log1p_float
         +caml_JSR_BASROM C64_FADD
         LDX # 0                         ;log1p (-1.0) = -infinity, ... = nan
         JSR caml_float_logdom
-        +caml_JSR_BASROM C64_LOG
+        +caml_JSR_FP C64_LOG, caml_fix_log
         JMP caml_float_alloc_result
 }
 
@@ -349,10 +380,10 @@ caml_log10_float
         JMP caml_float_special1
 @fin    LDX # 0
         JSR caml_float_logdom
-        +caml_JSR_BASROM C64_LOG
+        +caml_JSR_FP C64_LOG, caml_fix_log
         LDA # <caml_log10__ln10m1
         LDY # >caml_log10__ln10m1
-        +caml_JSR_BASROM C64_FMUL
+        +caml_JSR_FP C64_FMUL, caml_fix_fmul
         JMP caml_float_alloc_result
 }
 
@@ -362,7 +393,7 @@ caml_sin_float
         BCC @fin
         LDX # Fu_TRIG
         JMP caml_float_special1
-@fin    +caml_JSR_BASROM C64_SIN
+@fin    +caml_JSR_FP C64_SIN, caml_fix_sin
         JMP caml_float_alloc_result
 }
 
@@ -372,7 +403,7 @@ caml_cos_float
         BCC @fin
         LDX # Fu_TRIG
         JMP caml_float_special1
-@fin    +caml_JSR_BASROM C64_COS
+@fin    +caml_JSR_FP C64_COS, caml_fix_sin__cos
         JMP caml_float_alloc_result
 }
 
@@ -382,7 +413,7 @@ caml_tan_float
         BCC @fin
         LDX # Fu_TRIG
         JMP caml_float_special1
-@fin    +caml_JSR_BASROM C64_TAN
+@fin    +caml_JSR_FP C64_TAN, caml_fix_tan
         JMP caml_float_alloc_result
 }
 
@@ -394,7 +425,7 @@ caml_sqrt_float
         JMP caml_float_special1
 @fin    LDX # 1                         ;sqrt (x<0) = nan
         JSR caml_float_logdom
-        +caml_JSR_BASROM C64_SQR
+        +caml_JSR_FP C64_SQR, caml_fix_fpwrt__sqr
         JMP caml_float_alloc_result
 }
 
@@ -404,7 +435,7 @@ caml_atan_float
         BCC @fin
         LDX # Fu_ATAN
         JMP caml_float_special1
-@fin    +caml_JSR_BASROM C64_ATN
+@fin    +caml_JSR_FP C64_ATN, caml_fix_atn
         JMP caml_float_alloc_result
 }
 
@@ -951,7 +982,7 @@ caml_mul_float
         JMP caml_float_special2
 @fin    LDX # Fo_MUL                        ;(overflow: +-infinity)
         STX caml_float_overflow__op
-        +caml_JSR_BASROM C64_FMULT
+        +caml_JSR_FP C64_FMULT, caml_fix_fmul__t
         JMP caml_float_alloc_result
 }
 
@@ -1006,7 +1037,7 @@ caml_power_float
 @rom    LDX # Fo_POW                    ;(overflow: +-infinity)
         STX caml_float_overflow__op
         LDA C64_FAC                     ;ROM wants .A = FAC exponent
-        +caml_JSR_BASROM C64_FPWRT
+        +caml_JSR_FP C64_FPWRT, caml_fix_fpwrt
         JMP caml_float_alloc_result
 }
 
@@ -1471,6 +1502,336 @@ caml_float_overflow
         LDX caml_float_overflow__sp     ; which doesn't set it is an error.
         TXS                             ;Restore the CPU stack pointer
         JMP caml_float_ret_tpl          ;return the result to the caller
+}
+
+
+;; -----------------------------------------------------------------------------
+;;         CORRECTED FLOATING POINT ROUTINES (option -fix-fmul)
+;; -----------------------------------------------------------------------------
+;; The multiplication of the BASIC ROM is wrong for some operands (C64-Wiki,
+;; "Multiply bug"): the routine that multiplies by one byte of the multiplier,
+;; C64_MLTPLY, jumps to a shift routine when that byte is 0, and the shift routine
+;; moves by 9 bits instead of 8 if the carry is set on entry (the shift routine adds
+;; 8 to A = 0, and the carry decides whether one more bit is shifted: it must be 1).
+;; Here the shortcut is kept, but with SEC before it (caml_fix_fmul__mp), so that the
+;; zero bytes of the multiplier stay as fast as in the ROM. All five calls need it
+;; (the ROM uses the correct C64_MLTPL1 only for the last one): a model of the exact
+;; product (300000 operands with many zero bytes, run on the ROM image) says that
+;; correcting only two of the calls, as in the C128's BASIC 7.0, is not enough.
+;;
+;; The ROM cannot be changed and the routines that multiply call it with an
+;; absolute address, so with -fix-fmul (symbol caml_FIX_FMUL, set by the
+;; compilers) the library calls these corrected routines instead of the ROM ones.
+;; They are small: they only repeat the sequence of calls of the ROM routine they
+;; replace, redirecting the multiplications; everything else (addition, division,
+;; INT, the constants and the coefficient tables...) stays in ROM and they run
+;; with the BASIC ROM on, like the routines that they replace. Each corrected
+;; routine is linked only if a primitive that needs it is, as any other.
+;;
+;; The ROM routines that multiply, and so are replaced, are FMUL/FMULT, POLY1,
+;; POLY2, EXP, LOG, FPWRT (and SQR which enters it), and SIN, COS, TAN and ATN, which
+;; call POLY1. Not replaced: FOUT (the number to string conversion of C64.Hw and
+;; the printing of floats) multiplies once, to scale the number, and it would take
+;; 308 bytes, and RND, not used. Leaving FOUT alone means that the printed digits of
+;; a number can be wrong in the last place when that scaling hits the bug.
+;;
+;; Each routine keeps the stack discipline of the ROM one: C64_MULDIV, C64_MULDV2,
+;; C64_OVERFL and the error routines drop their caller's return address, so they
+;; are called with JSR from the routine that the library called, never with JMP and
+;; never from a deeper subroutine.
+
+
+!ifdef caml_AUX__caml_fix_fmul {
+!ifdef caml_FIX_FMUL {
+caml_fix_fmul                           ;FAC := MEM (Y:A) * FAC
+        JSR C64_CONUPK                  ;ARG := MEM; A := FAC exponent
+caml_fix_fmul__t                        ;FAC := ARG * FAC; .A = FAC exponent
+        BNE @mul                        ;(as C64_FMULT: the caller sets Z)
+        RTS                             ;FAC = 0: the product is 0
+@mul    JSR C64_MULDIV                  ;exponent and sign; 0/overflow: no return
+        LDX # 3
+        LDA # 0
+@clr    STA C64_RESHO,X                 ;product := 0
+        DEX
+        BPL @clr
+        LDA C64_FACRND
+        JSR caml_fix_fmul__mp           ;ARG * each byte of FAC, from the lowest
+        LDX # 3                         ; ($70, $65 ... $62)
+@byte   LDA C64_FACHO,X
+        JSR caml_fix_fmul__mp           ;(it leaves X alone)
+        DEX
+        BPL @byte
+        JMP C64_MOVFR                   ;FAC := product, normalised
+caml_fix_fmul__mp                       ;as C64_MLTPLY, but correct:
+        BEQ @zero                       ; byte <> 0: the ROM loop
+        JMP C64_MLTPL1                  ; (a BNE cannot reach the ROM)
+@zero   TXA                             ;byte = 0: the ROM shift, which destroys X
+        PHA
+        LDA # 0
+        SEC                             ;with C = 1 (the ROM leaves C undefined: the bug)
+        JSR C64_MULSHF
+        PLA
+        TAX
+        RTS
+}
+}
+
+;; Series: FAC := a0 * FAC^n + ... + an (POLY2) and FAC := FAC * (a0 * FAC^(2n) +
+;; ... + an) in the powers of FAC^2 (POLY1). A:Y = table: the degree n, then the n+1
+;; coefficients, 5 bytes each.
+!ifdef caml_AUX__caml_fix_poly {
+!ifdef caml_FIX_FMUL {
+caml_fix_poly                           ;POLY1: odd powers
+        STA C64_FBUFPT
+        STY C64_FBUFPT + 1              ;table pointer
+        JSR C64_MOVTF1                  ;TEMPF1 := x (Y := 0)
+        LDA # C64_TEMPF1
+        JSR caml_fix_fmul               ;FAC := x^2
+        JSR caml_fix_poly__ser          ;the series in x^2
+        LDA # C64_TEMPF1
+        LDY # 0
+        JMP caml_fix_fmul               ;... times x
+caml_fix_poly__2                        ;POLY2: all the powers
+        STA C64_FBUFPT
+        STY C64_FBUFPT + 1
+caml_fix_poly__ser
+        JSR C64_MOVTF2                  ;TEMPF2 := the variable of the series
+        LDA (C64_FBUFPT),Y
+        STA C64_SGNFLG                  ;steps left: the degree
+        LDY C64_FBUFPT
+        INY                             ;pointer to the 1st coefficient
+        TYA
+        BNE @s
+        INC C64_FBUFPT + 1
+@s      STA C64_FBUFPT
+        LDY C64_FBUFPT + 1
+@mul    JSR caml_fix_fmul               ;FAC := coefficient (1st step) or the
+        LDA C64_FBUFPT                  ; variable (the others) times FAC
+        LDY C64_FBUFPT + 1
+        CLC
+        ADC # 5                         ;next coefficient
+        BCC @a
+        INY
+@a      STA C64_FBUFPT
+        STY C64_FBUFPT + 1
+        JSR C64_FADD                    ;FAC := coefficient + FAC
+        LDA # C64_TEMPF2
+        LDY # 0
+        DEC C64_SGNFLG
+        BNE @mul
+        RTS
+}
+}
+
+!ifdef caml_AUX__caml_fix_exp {
+!ifdef caml_FIX_FMUL {
+caml_fix_exp                            ;FAC := e ^ FAC
+        +caml_fix_ay C64_LOG2E
+        JSR caml_fix_fmul               ;FAC * log2 e = n + f: e^x = 2^n * 2^f
+        LDA C64_FACRND
+        ADC # $50                       ;(carry as left by the multiplication)
+        BCC @1
+        JSR C64_RNDUP                   ;the rounding byte decides: round up
+@1      STA C64_TEMPF0              ;$56: the rounding byte of the sum
+        JSR C64_MOVEF                   ;ARG := FAC (no rounding)
+        LDA C64_FACEXP
+        CMP # $88                       ;|x| >= 128: exponent out of range
+        BCC @2
+@ovf    JSR C64_OVERFL                  ;(drops its caller's return address)
+@2      JSR C64_INT                     ;n := INT(FAC) (it leaves the low byte of n in CHARAC)
+        LDA C64_CHARAC
+        CLC
+        ADC # $81
+        BEQ @ovf
+        SEC
+        SBC # 1                         ;exponent n + $80
+        PHA
+        LDX # 5
+@swap   LDA C64_ARG,X                   ;FAC <-> ARG: FAC := the argument
+        LDY C64_FAC,X
+        STA C64_FAC,X
+        STY C64_ARG,X
+        DEX
+        BPL @swap
+        LDA C64_TEMPF0
+        STA C64_FACRND
+        JSR C64_FSUBT                   ;FAC := f (ARG - FAC)
+        JSR C64_NEGOP
+        +caml_fix_ay C64_EXPPLY
+        JSR caml_fix_poly__2            ;FAC := 2^f
+        LDA # 0
+        STA C64_ARISGN
+        PLA
+        JSR C64_MULDV2                  ;times 2^n (JSR and RTS: it may drop
+        RTS                             ; its caller's return address)
+}
+}
+
+!ifdef caml_AUX__caml_fix_log {
+!ifdef caml_FIX_FMUL {
+caml_fix_log                            ;FAC := ln FAC (FAC > 0, else an error)
+        JSR C64_SIGN
+        BEQ @err
+        BPL @ok
+@err    JMP C64_FCERR
+@ok     LDA C64_FACEXP                  ;ln x = (e + ln m) ln 2, x = m * 2^e, m in
+        SBC # $7F                       ; [1/2, 1): the carry is as left by SIGN
+        PHA
+        LDA # $80
+        STA C64_FACEXP                  ;FAC := m
+        +caml_fix_ay C64_SQRHALF
+        JSR C64_FADD                    ;m + sqrt (1/2)
+        +caml_fix_ay C64_SQR2
+        JSR C64_FDIV                    ;sqrt 2 / (m + sqrt (1/2))
+        +caml_fix_ay C64_ONE
+        JSR C64_FSUB                    ;1 - ... = z
+        +caml_fix_ay C64_LOGPLY
+        JSR caml_fix_poly               ;series in z
+        +caml_fix_ay C64_MHALF
+        JSR C64_FADD                    ;- 1/2
+        PLA
+        JSR C64_FINLOG                  ;+ e
+        +caml_fix_ay C64_LOG2
+        JMP caml_fix_fmul               ;times ln 2
+}
+}
+
+!ifdef caml_AUX__caml_fix_fpwrt {
+!ifdef caml_FIX_FMUL {
+caml_fix_fpwrt__sqr                     ;SQR: FAC := FAC ^ .5
+        JSR C64_MOVAF
+        +caml_fix_ay C64_HALF
+        JSR C64_MOVFM                   ;FAC := .5 (Z set if 0; not the case)
+caml_fix_fpwrt                          ;FAC := ARG ^ FAC; .A = FAC exponent
+        BNE @pw
+        JMP caml_fix_exp                ;x ^ 0 = e ^ 0 = 1
+@pw     LDA C64_ARGEXP
+        BNE @1
+        JMP C64_ZEROFC                  ;0 ^ y = 0 (A = 0)
+@1      LDX # C64_TEMPF3
+        LDY # 0
+        JSR C64_MOVMF                   ;TEMPF3 := y
+        LDA C64_ARGSGN
+        BPL @2
+        JSR C64_INT                     ;negative base: y must be an integer
+        LDA # C64_TEMPF3
+        LDY # 0
+        JSR C64_FCOMP
+        BNE @2                          ;(not an integer: the error is in LOG)
+        TYA
+        LDY C64_CHARAC                         ;an integer: its low bit gives the sign
+@2      JSR C64_MOVFAS                  ;FAC := the base, sign byte A
+        TYA
+        PHA                             ;parity of y
+        JSR caml_fix_log
+        LDA # C64_TEMPF3
+        LDY # 0
+        JSR caml_fix_fmul               ;y * ln x
+        JSR caml_fix_exp
+        PLA
+        LSR
+        BCS @neg
+        RTS                             ;positive result
+@neg    JMP C64_NEGOP                   ;odd power of a negative number
+}
+}
+
+!ifdef caml_AUX__caml_fix_sin {
+!ifdef caml_FIX_FMUL {
+caml_fix_sin__cos                       ;COS: cos x = sin (x + pi/2)
+        +caml_fix_ay C64_PI2
+        JSR C64_FADD
+caml_fix_sin                            ;SIN: FAC := sin FAC
+        JSR C64_MOVAF
+        +caml_fix_ay C64_2PI
+        LDX C64_ARGSGN
+        JSR C64_FDIVX                   ;FAC := x / 2pi
+        JSR C64_MOVAF
+        JSR C64_INT
+        LDA # 0
+        STA C64_ARISGN
+        JSR C64_FSUBT                   ;the fractional part of x / 2pi
+        +caml_fix_ay C64_QUARTER
+        JSR C64_FSUB                    ;1/4 - frac: by symmetry, the series is
+        LDA C64_FACSGN                  ; evaluated in [-1/4, 1/4]
+        PHA
+        BPL caml_fix_sin__neg
+        JSR C64_FADDH
+        LDA C64_FACSGN
+        BMI caml_fix_sin__add
+        LDA C64_TANSGN                  ;(the sign of the cosine, for TAN)
+        EOR # $FF
+        STA C64_TANSGN
+caml_fix_sin__neg
+        JSR C64_NEGOP
+caml_fix_sin__add
+        +caml_fix_ay C64_QUARTER
+        JSR C64_FADD
+        PLA
+        BPL caml_fix_sin__ser
+        JSR C64_NEGOP
+caml_fix_sin__ser
+        +caml_fix_ay C64_SINPLY
+        JMP caml_fix_poly
+}
+}
+
+!ifdef caml_AUX__caml_fix_tan {
+!ifdef caml_FIX_FMUL {
+caml_fix_tan                            ;TAN: FAC := tan FAC = sin / cos
+        JSR C64_MOVTF1                  ;TEMPF1 := x
+        LDA # 0
+        STA C64_TANSGN
+        JSR caml_fix_sin                ;sin x (and the sign of cos in TANSGN)
+        LDX # C64_TEMPF3
+        LDY # 0
+        JSR C64_MOVMF                   ;TEMPF3 := sin x
+        LDA # C64_TEMPF1
+        LDY # 0
+        JSR C64_MOVFM                   ;FAC := x
+        LDA # 0
+        STA C64_FACSGN
+        LDA C64_TANSGN
+        JSR @cos                        ;FAC := |cos x| (the tail of SIN)
+        LDA # C64_TEMPF3
+        LDY # 0
+        JMP C64_FDIV                    ;sin x / cos x
+@cos    PHA
+        JMP caml_fix_sin__neg
+}
+}
+
+!ifdef caml_AUX__caml_fix_atn {
+!ifdef caml_FIX_FMUL {
+caml_fix_atn                            ;ATN: FAC := arctan FAC
+        LDA C64_FACSGN
+        PHA
+        BPL @1
+        JSR C64_NEGOP                   ;|x|
+@1      LDA C64_FACEXP
+        PHA
+        CMP # $81
+        BCC @2
+        +caml_fix_ay C64_ONE
+        JSR C64_FDIV                    ;|x| >= 1: 1 / |x|
+@2      +caml_fix_ay C64_ATNPLY
+        JSR caml_fix_poly
+        PLA
+        CMP # $81
+        BCC @3
+        +caml_fix_ay C64_PI2
+        JSR C64_FSUB                    ;pi/2 - ...
+@3      PLA
+        BPL @4
+        JMP C64_NEGOP                   ;the sign of x
+@4      RTS
+}
+}
+
+!ifdef caml_FIX_FMUL {                 ;(the corrected routines run with the
+  !if * > C64_BASROM {                  ; BASIC ROM on: they must be below it)
+    !error "-fix-fmul: the corrected float routines are above $A000"
+  }
 }
 
 }      ;; !zone caml_FLOATS

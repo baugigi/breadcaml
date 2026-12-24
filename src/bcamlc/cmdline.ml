@@ -17,7 +17,7 @@
    command -c [OCAMLC_OPTIONS] FILE...
    command (-where|-ocamlc|-acme|-version|-help|--help)
    OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
-            [-kernal-off] [-stack-hi] [-no-exn-msg]
+            [-kernal-off] [-stack-hi] [-no-exn-msg] [-fix-fmul]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
    OPT for bcamlnat: static-init | fast-path | direct-call | fused-instr | kdiv-smint |
@@ -65,6 +65,7 @@ let o_args       = ref []   (* -O arguments, last first *)
 let show_opt     = ref None
 let showmem      = ref false
 let no_exn_msg   = ref false
+let fix_fmul     = ref false
 let verbose      = ref false
 let keep_asm     = ref false
 let ml, mli, cmo, asm = ref false, ref false, ref false, ref false
@@ -222,6 +223,11 @@ let speclist = Arg.(
       ("-no-exn-msg", Set no_exn_msg,
        " Do not print uncaught exceptions (the exit code is still 2). As in"
        ^+ "bcamlopt.");
+      ("-fix-fmul", Set fix_fmul,
+       " Use corrected versions of the BASIC ROM floating point multiply"
+       ^+ "(FMULT, which has a bug when a byte of the multiplier is zero) and of"
+       ^+ "the ROM routines that use it (EXP, LOG, SIN, COS, TAN, ATN, SQR, ^)."
+       ^+ "About 520 bytes more. As in bcamlopt.");
       ("-keep-asm", Set keep_asm,
        " Do not delete the temporary assembly file for acme; print its name.");
       ("-where", Unit (show Where),
@@ -384,6 +390,7 @@ let parse () =
         ^ (if compiler = Bytecode      then " -Dcaml_BCAMLC=1"  else "")
         ^ (if !showmem                 then " -Dcaml_SHOWMEM=1" else "")
         ^ (if !no_exn_msg              then " -Dcaml_NO_EXN_MSG=1" else "")
+        ^ (if !fix_fmul                then " -Dcaml_FIX_FMUL=1" else "")
         ^ (if !verbose                 then " -v9"              else "")
         ^ " " ^ String.concat " " !acme_opts in
       Fullprocess

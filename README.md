@@ -47,6 +47,9 @@ options:
   (runtime included) 7-10% smaller than the default mode on the benchmarks.
 * `-no-exn-msg`: do not print uncaught exceptions (about 290 bytes less; the
   exit code is still 2).
+* `-fix-fmul`: use corrected versions of the BASIC ROM float multiply (which is
+  wrong when a byte of the multiplier is zero) and of the routines that use it
+  (about 520 bytes more).
 * `-no-xy`: disable the promotion of short-lived cells to the X/Y registers.
 * `-stack-end`, `-stack-pages`: memory layout (default stack end `$A000`,
   8 pages; the heap lies between the end of the code and the stack).

@@ -247,6 +247,9 @@ C64_MOVAF       = $BC0C ;Copy (rounded) FAC to ARG.
 C64_MOVMF       = $BBD4 ;Copy (rounded) FAC to MEM (Y:X). Returns A=FAC exp.
 C64_MOVEF       = $BC0F ;Copy FAC to ARG without rounding. 
 C64_MOVFA       = $BBFC ;Copy ARG to FAC
+C64_MOVFAS      = $BBFE ;Copy ARG to FAC, FAC sign := A.
+C64_MOVTF2      = $BBC7 ;Copy (rounded) FAC to the temporary $5C-$60 (C64_TEMPF2); Y := 0.
+C64_MOVTF1      = $BBCA ;Copy (rounded) FAC to the temporary $57-$5B (C64_TEMPF1); Y := 0.
         ;; Basic Arithmetic
 C64_FADD        = $B867 ;FAC := MEM (Y:A) + FAC 
 C64_FADDT       = $B86A ;FAC := ARG + FAC
@@ -255,6 +258,16 @@ C64_FSUBT       = $B853 ;FAC := ARG - FAC
 C64_FMUL        = $BA28 ;[!] FAC := MEM (Y:A) * FAC 
 C64_FMULT       = $BA2B ;[!] FAC := ARG * FAC
 C64_MUL10       = $BAE2 ;Quickly multiply the float held in FAC by 10.
+C64_MULDIV      = $BAB7 ;Product/quotient set-up: FAC exp := FAC exp + ARG exp, sign into
+                        ; FAC. If a result is 0 or an overflow it pops its caller's return
+                        ; address (JSR it, never JMP) and ends with 0 or with an error.
+C64_MULDV2      = $BAB9 ;Same as C64_MULDIV with the exponent to add in A (ARG exp ignored).
+C64_MLTPLY      = $BA59 ;[!] Multiply step: RES (5 bytes) += ARG * A. THE MULTIPLY BUG IS HERE:
+                        ; for A = 0 it jumps to a shift that may move by 9 bits.
+C64_MULSHF       = $B983 ;Shift the product right by 8 bits (and more); MLTPLY's zero shortcut.
+C64_MLTPL1      = $BA5E ;Multiply step as C64_MLTPLY without the shortcut for A = 0: correct.
+C64_MOVFR       = $BB8F ;FAC := RES ($26-$29, plus the rounding byte), then normalise.
+C64_FDIVX       = $BB07 ;FAC := ARG / MEM (Y:A) with the sign comparison byte := X.
 C64_FDIV        = $BB0F ;FAC := MEM (Y:A) / FAC, ARG := remainder.
 C64_FDIVT       = $BB12 ;FAC := ARG / FAC, ARG := remainder
 C64_DIV10       = $BAFE ;FAC := ABS(FAC / 10).
@@ -276,6 +289,12 @@ C64_FADDH       = $B849 ;Add .5 to FAC
 C64_SIGN        = $BC2B ;Sets flags N,Z depending on whether FAC is 0, + or -.
 C64_ABS         = $BC58 ;Perform the ABS function on the float in FAC
 C64_INT         = $BCCC ;Perform the INT function on the float in FAC
+C64_RNDUP       = $BC23 ;Round FAC up: increment the mantissa, a carry goes into the exponent.
+C64_FINLOG      = $BD7E ;FAC := FAC + A (A is a signed 8 bit integer).
+C64_OVERFL      = $BAD4 ;Exponent overflow or underflow of EXP: pops its caller's return
+                        ; address and ends with 0 (negative FAC) or with an overflow error.
+C64_ZEROFC      = $B8F9 ;FAC exponent and sign := A (A = 0 gives the float 0).
+C64_FCERR       = $B248 ;Ends with the "illegal quantity" error.
 C64_FACINC      = $B96F ;Increment FAC mantissa, no carry into the exponent.
                         ; FACHO = 0 afterwards only if the mantissa overflowed.
 C64_FCOMP       = $BC5B ;Compare FAC and MEM (Y:A). A = 0 (=), 1 (>), -1 (<).
@@ -298,6 +317,7 @@ C64_POLY2       = $E059 ;[!] Evaluate a polynomial with odd&even powers, for FAC
 C64_PI          = $AEA8 ;constant  3.14159265   = pi
 C64_MININT      = $B1A5 ;constant -32768.
 C64_ONE         = $B9BC ;constant  1.
+C64_LOGPLY      = $B9C1 ;table: degree 3, then C64_LOGPLY1..4 (polynomial of LOG, POLY1)
 C64_LOGPLY1     = $B9C2 ;constant  .434255942
 C64_LOGPLY2     = $B9C7 ;constant  .576584541
 C64_LOGPLY3     = $B9CC ;constant  .961800759
@@ -311,6 +331,13 @@ C64_HMLNM01     = $BDB3 ;constant  99999999.9   (one hundred million -0.1)
 C64_1BLNM1      = $BDB8 ;constant  999999999.   (one billion -1)
 C64_1BLN        = $BDBD ;constant  1000000000.   (one billion)
 C64_HALF        = $BF11 ;constant  .5           = 1/2
+C64_LOG2E       = $BFBF ;constant  1.44269504   = 1/ln 2
+C64_EXPPLY      = $BFC4 ;table: degree 7, then 8 floats (polynomial of EXP, POLY2)
+C64_PI2         = $E2E0 ;constant  1.57079633   = pi/2
+C64_2PI         = $E2E5 ;constant  6.28318531   = 2 pi
+C64_QUARTER     = $E2EA ;constant  .25
+C64_SINPLY      = $E2EF ;table: degree 5, then 6 floats (polynomial of SIN, POLY1)
+C64_ATNPLY      = $E33E ;table: degree 11, then 12 floats (polynomial of ATN, POLY1)
 ;; From C64_M100MLN to C64_1SEC the constants are NOT floats: they are 4-byte
 ;; big-endian signed integers (int32), the divisors of the FOUT routine and the
 ;; time units. Don't pass them to the routines that load FAC or ARG.
