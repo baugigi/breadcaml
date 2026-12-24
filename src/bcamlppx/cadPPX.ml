@@ -30,6 +30,11 @@
                ARC|A C c S p E p | C c S p A ang | S p C c A ang | S p C c E p
                CIRCLE|CI [C] c [R] r | [C] c D d | 3P p p p | 2P p p
                SPLINE|SP p p p {p} [CLOSE|C] [NSEG n]
+               RECTANGLE|REC p p [R r] [NSEG n]
+               POLYGON|POL n [C] c r [I|C] [ANGLE a]   |   POLYGON|POL n EDGE p p
+               ELLIPSE|EL [C] c p d|RATIO k   |   ELLIPSE|EL AXIS p p d|RATIO k
+   HIDDEN command    computes the entity (it can be named and used in snaps) but
+                     adds nothing to the scene; the value is ()
    Points p:   x,y   @dx,dy   @dist<angle   .X p y   .Y p x
                MID(e) NOD(e) END(e[,k]) INT(e,e[,k]) APP(e,e[,k])
                PER(e[,p]) NEA(e[,p]) M2P(p;p) FROM(p,@rel) TK(p{,@rel})
@@ -47,6 +52,17 @@
    conditions come from the mirror images of the second and the last but one
    point); with CLOSE it is periodic.  Its other control points are not on the
    curve.  NSEG n gives the number of segments of each span (one span per leg).
+   RECTANGLE: opposite corners; with R the corners are rounded with arcs of radius
+   r (NSEG n: segments of each corner).  POLYGON: n sides (3..64) regular; the
+   first form has the centre, the radius of the circle in which it is inscribed
+   (I, default) or about which it is circumscribed (C), and the angle of the
+   first vertex (of the middle of the first side if circumscribed), counterclockwise
+   from the right (ANGLE, default 0); the second is built on the side p p, on the
+   left looking from the first point to the second.  ELLIPSE: the centre, the end
+   of a semi-axis and the length of the other semi-axis (or its ratio to the
+   first one); AXIS gives the two ends of an axis instead of the centre and the
+   end.  All of them are closed lines.  The vertices of RECTANGLE and POLYGON
+   may be :i(...) numbers if there are no arcs (no R).
 
    Entities:  :e name  stands for the entity bound by  let name = [%cad "..."]
    earlier in the same file; the entities are found by name in the order of the
@@ -167,6 +183,7 @@ type pt = v * v
    its first segment) *)
 type ent = { var : string; point : bool; closed : bool; nseg : int;
              geom : (float * float) array option;
+             group : bool;                    (* an array: only its first index *)
              arc : (float * float * float * float * float) option }
              (* arc = centre x, y, radius, start angle, sweep (radians, the angle
                 grows clockwise on the screen; a circle has sweep 2 pi) *)
@@ -243,6 +260,7 @@ let entity () =
   match next () with
   | Ph ('e', name) ->
     (match Hashtbl.find_opt env name with
+     | Some e when e.group -> err p (Printf.sprintf "%s is an array: it has no points of its own" name)
      | Some e -> e
      | None -> err p (Printf.sprintf
                         "entity %s is unknown: it must be bound before by  let %s = [%%cad \"...\"]" name name))
@@ -364,16 +382,17 @@ let dedupe_round ~closed pts =
   | last :: (_ :: _ as rest), first :: _ when closed && rd last = rd first -> List.rev rest
   | _ -> pts
 
+(* the number of segments of an arc of radius r and sweep sw *)
+let arc_count r sw =
+  let step = if r > 0.5 then 2. *. Float.acos (1. -. 0.5 /. r) else Float.pi /. 2. in
+  let byflecca = int_of_float (Float.ceil (Float.abs sw /. step)) in
+  let min4 = int_of_float (Float.ceil (Float.abs sw *. 8. /. Float.pi -. 1e-9)) in
+  max byflecca min4
+
 (* the flattened points: n segments *)
 let flatten p ?nseg ((_, _, r, _, sw) as a) =
   let full = is_full sw in
-  let n = match nseg with
-    | Some n -> n
-    | None ->
-      let step = if r > 0.5 then 2. *. Float.acos (1. -. 0.5 /. r) else Float.pi /. 2. in
-      let byflecca = int_of_float (Float.ceil (Float.abs sw /. step)) in
-      let min4 = int_of_float (Float.ceil (Float.abs sw *. 8. /. Float.pi -. 1e-9)) in
-      max byflecca min4 in
+  let n = match nseg with Some n -> n | None -> arc_count r sw in
   if n < 1 || (full && n < 3) then err p "NSEG: too few segments";
   let pts = List.init (if full then n else n + 1) (fun i -> apoint a (float i /. float n)) in
   let pts = dedupe_round ~closed:full pts in
@@ -668,13 +687,133 @@ let arc_command p ~circle =
   let nseg = if kwl [ "NSEG" ] then Some (integer ()) else None in
   (a, flatten p ?nseg a)
 
-(* the vertices, whether the line is closed, whether it is a point, the arc *)
+(* a piece of a command: a point, a line or a closed line *)
+type piece = { pts : pt array; closed : bool; is_point : bool }
+(* the result of a command: its pieces (more than one only for an array), the arc
+   or circle, if it is one, whether it is HIDDEN and whether it is an array *)
+type cmd = { pieces : piece list; carc : (float * float * float * float * float) option;
+             hidden : bool; cgroup : bool }
+
+let poly ?(closed = false) pts = { pts = Array.of_list pts; closed; is_point = false }
+let fpts l = List.map (fun (x, y) -> (C x, C y)) l
+
+(* a point with constant coordinates *)
+let cpoint p ~prev =
+  let q = point ~prev:!prev in
+  let f = (st p (fst q), st p (snd q)) in
+  prev := Some (C (fst f), C (snd f)); f
+
+let dist_seg (x0, y0) (x1, y1) (px, py) =
+  let dx = x1 -. x0 and dy = y1 -. y0 in
+  let l = dx *. dx +. dy *. dy in
+  let t = if l = 0. then 0. else Float.max 0. (Float.min 1. (((px -. x0) *. dx +. (py -. y0) *. dy) /. l)) in
+  Float.hypot (px -. x0 -. t *. dx) (py -. y0 -. t *. dy)
+
+let rectangle p =
+  let prev = ref None in
+  let q1 = point ~prev:None in
+  prev := Some q1;
+  let q2 = point ~prev:!prev in
+  let r = if kwl [ "R" ] then Some (st p (number ())) else None in
+  let nseg = if kw "NSEG" then Some (integer ()) else None in
+  match r with
+  | None ->
+    let (x1, y1) = q1 and (x2, y2) = q2 in
+    poly ~closed:true [ (x1, y1); (x2, y1); (x2, y2); (x1, y2) ]
+  | Some r ->
+    let (x1, y1) = (st p (fst q1), st p (snd q1)) and (x2, y2) = (st p (fst q2), st p (snd q2)) in
+    let xl = Float.min x1 x2 and xr = Float.max x1 x2 and yt = Float.min y1 y2 and yb = Float.max y1 y2 in
+    if xr -. xl < 1e-9 || yb -. yt < 1e-9 then err p "RECTANGLE: the corners are on a line";
+    if r <= 0. then err p "RECTANGLE: the radius must be positive";
+    if 2. *. r > Float.min (xr -. xl) (yb -. yt) +. 1e-9 then
+      err p "RECTANGLE: the radius is larger than half of the shorter side";
+    let q = Float.pi /. 2. in
+    let n = match nseg with Some n -> n | None -> arc_count r q in
+    if n < 1 then err p "NSEG: at least one segment per corner";
+    let corner cx cy a0 = List.init (n + 1) (fun i -> apoint (cx, cy, r, a0, q) (float i /. float n)) in
+    let pts = corner (xr -. r) (yt +. r) (-. q) @ corner (xr -. r) (yb -. r) 0.
+              @ corner (xl +. r) (yb -. r) q @ corner (xl +. r) (yt +. r) (2. *. q) in
+    poly ~closed:true (fpts (dedupe_round ~closed:true pts))
+
+let polygon p =
+  let n = integer () in
+  if n < 3 || n > 64 then err p "POLYGON: the number of sides is between 3 and 64";
+  let prev = ref None in
+  let fn = float n in
+  let pts =
+    if kwl [ "EDGE" ] then begin
+      let (ax, ay) = cpoint p ~prev in
+      let (bx, by) = cpoint p ~prev in
+      let sd = Float.hypot (bx -. ax) (by -. ay) in
+      if sd = 0. then err p "POLYGON: the side has length 0";
+      (* the centre is on the left of the side, as seen on the screen *)
+      let ap = sd /. (2. *. Float.tan (Float.pi /. fn)) in
+      let cx = (ax +. bx) /. 2. +. (by -. ay) /. sd *. ap
+      and cy = (ay +. by) /. 2. -. (bx -. ax) /. sd *. ap in
+      List.init n (fun k ->
+          let f = -. 2. *. Float.pi *. float k /. fn in
+          let wx = ax -. cx and wy = ay -. cy in
+          (cx +. cos f *. wx -. sin f *. wy, cy +. sin f *. wx +. cos f *. wy))
+    end else begin
+      ignore (kwl [ "C"; "CE"; "CENTER" ]);
+      let (cx, cy) = cpoint p ~prev in
+      let r = st p (number ()) in
+      if r <= 0. then err p "POLYGON: the radius must be positive";
+      let circ = kwl [ "C" ] in
+      ignore (kwl [ "I" ]);
+      let a0 = if kwl [ "ANGLE" ] then -. st p (number ()) *. Float.pi /. 180. else 0. in
+      let rad = if circ then r /. Float.cos (Float.pi /. fn) else r in
+      let t0 = if circ then a0 -. Float.pi /. fn else a0 in
+      List.init n (fun k ->
+          let t = t0 -. 2. *. Float.pi *. float k /. fn in
+          (cx +. rad *. cos t, cy +. rad *. sin t))
+    end in
+  poly ~closed:true (fpts pts)
+
+let ellipse p =
+  let prev = ref None in
+  let (cx, cy), (px, py) =
+    if kwl [ "AXIS" ] then begin
+      let (ax, ay) = cpoint p ~prev in
+      let (bx, by) = cpoint p ~prev in
+      (((ax +. bx) /. 2., (ay +. by) /. 2.), (ax, ay))
+    end else begin
+      ignore (kwl [ "C"; "CE"; "CENTER" ]);
+      let c = cpoint p ~prev in
+      let e = cpoint p ~prev in
+      (c, e)
+    end in
+  let ux = px -. cx and uy = py -. cy in
+  let a = Float.hypot ux uy in
+  if a = 0. then err p "ELLIPSE: the axis has length 0";
+  let b = if kwl [ "RATIO" ] then a *. st p (number ()) else st p (number ()) in
+  if b <= 0. then err p "ELLIPSE: the other semi-axis must be positive";
+  let nseg = if kw "NSEG" then Some (integer ()) else None in
+  let vx = -. uy *. b /. a and vy = ux *. b /. a in
+  let at t = (cx +. ux *. cos t +. vx *. sin t, cy +. uy *. cos t +. vy *. sin t) in
+  let ok n =
+    let good = ref true in
+    for i = 0 to n - 1 do
+      let t0 = 2. *. Float.pi *. float i /. float n and t1 = 2. *. Float.pi *. float (i + 1) /. float n in
+      if dist_seg (at t0) (at t1) (at ((t0 +. t1) /. 2.)) > 0.5 then good := false
+    done;
+    !good in
+  let n = match nseg with
+    | Some n -> if n < 3 then err p "NSEG: an ellipse needs at least 3 segments" else n
+    | None -> let n = ref 16 in while !n < 1024 && not (ok !n) do n := 2 * !n done; !n in
+  let pts = dedupe_round ~closed:true (List.init n (fun i -> at (2. *. Float.pi *. float i /. float n))) in
+  if List.length pts < 3 then err p "the ellipse is too small to be drawn";
+  poly ~closed:true (fpts pts)
+
+(* the pieces, the arc, the array flag *)
 let command () =
+  let hidden = kw "HIDDEN" in
   let p = pos () in
+  let mk ?arc ?(group = false) pieces = { pieces; carc = arc; hidden; cgroup = group } in
   match next () with
   | Id k when up k = "POINT" || up k = "PO" ->
     let q = point ~prev:None in
-    ([ q ], false, true, None)
+    mk [ { pts = [| q |]; closed = false; is_point = true } ]
   | Id k when up k = "LINE" || up k = "L" ->
     let pts = ref [] and prev = ref None in
     while starts_point () do
@@ -685,10 +824,10 @@ let command () =
     let pts = List.rev !pts in
     if List.length pts < 2 then err p "LINE needs at least two points";
     if closed && List.length pts < 3 then err p "CLOSE needs at least three points";
-    (pts, closed, false, None)
+    mk [ poly ~closed pts ]
   | Id k when up k = "ARC" || up k = "A" ->
     let (a, pts) = arc_command p ~circle:false in
-    (List.map (fun (x, y) -> (C x, C y)) pts, false, false, Some a)
+    mk ~arc:a [ poly (fpts pts) ]
   | Id k when up k = "SPLINE" || up k = "SP" ->
     let pts = ref [] and prev = ref None in
     while starts_point () do
@@ -701,45 +840,79 @@ let command () =
     let pts = List.rev !pts in
     if List.length pts < 3 then err p "SPLINE needs at least three points (use LINE for two)";
     (match nseg with Some n when n < 1 -> err p "NSEG: at least one segment per span" | _ -> ());
-    let pts = spline p ?nseg ~closed pts in
-    (List.map (fun (x, y) -> (C x, C y)) pts, closed, false, None)
+    mk [ poly ~closed (fpts (spline p ?nseg ~closed pts)) ]
   | Id k when up k = "CIRCLE" || up k = "CI" ->
     let (a, pts) = arc_command p ~circle:true in
-    (List.map (fun (x, y) -> (C x, C y)) pts, true, false, Some a)
-  | _ -> err p "POINT, LINE, ARC, CIRCLE or SPLINE expected"
+    mk ~arc:a [ poly ~closed:true (fpts pts) ]
+  | Id k when up k = "RECTANGLE" || up k = "REC" -> mk [ rectangle p ]
+  | Id k when up k = "POLYGON" || up k = "POL" -> mk [ polygon p ]
+  | Id k when up k = "ELLIPSE" || up k = "EL" -> mk [ ellipse p ]
+  | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON or ELLIPSE expected"
+
+(* the segments emitted by the commands, counted once each *)
+let emitted = ref 0
+let registered = ref false
+
+let piece_nseg pc =
+  let nv = Array.length pc.pts in
+  if pc.is_point then 1 else if pc.closed then nv else nv - 1
 
 (* the OCaml source text; [name] is the variable that the entity is bound to *)
 let translate ?name text =
   toks := lex text; lets := [];
-  let pts, closed, is_point, arc = command () in
+  let cmd = command () in
   if peek () <> Eof then err (pos ()) "unexpected text at the end";
-  let arr = Array.of_list pts in
-  let nv = Array.length arr in
-  let nseg = if is_point then 1 else if closed then nv else nv - 1 in
-  let coords = Array.map (fun (x, y) -> (vtxt 0 x, vtxt 0 y)) arr in
-  let seg i =
-    let (x1, y1) = coords.(i) and (x2, y2) = coords.((i + 1) mod nv) in
-    Printf.sprintf "C64_vec.add %s %s %s %s" x1 y1 x2 y2 in
-  let consts = Array.for_all (fun (x, y) -> match x, y with C _, C _ -> true | _ -> false) arr in
-  (match name with
-   | Some var ->
-     Hashtbl.replace env var
-       { var; point = is_point; closed; nseg;
-         geom = if consts then Some (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) arr)
-           else None;
-         arc }
-   | None -> ());
-  let b = Buffer.create 128 in
-  Buffer.add_char b '(';
-  List.iter (fun (n, t) -> Printf.bprintf b "let %s = (%s) in " n t) (List.rev !lets);
-  if nseg = 1 then Buffer.add_string b (seg 0)
+  let is_const (x, y) = match x, y with C _, C _ -> true | _ -> false in
+  let nseg_total = List.fold_left (fun n pc -> n + piece_nseg pc) 0 cmd.pieces in
+  (match cmd.pieces with
+   | [ pc ] when not cmd.cgroup ->
+     (match name with
+      | Some var ->
+        let consts = Array.for_all is_const pc.pts in
+        if cmd.hidden && not consts then err 0 "HIDDEN needs constant points (no :i(...))";
+        Hashtbl.replace env var
+          { var; point = pc.is_point; closed = pc.closed; nseg = nseg_total; group = false;
+            geom = if consts then Some (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) pc.pts)
+              else None;
+            arc = cmd.carc }
+      | None -> if cmd.hidden then err 0 "HIDDEN: bind the entity with  let name = [%cad \"...\"]")
+   | _ ->
+     if cmd.hidden then err 0 "HIDDEN is not allowed in an array";
+     (match name with
+      | Some var ->
+        Hashtbl.replace env var
+          { var; point = false; closed = false; nseg = nseg_total; geom = None; group = true; arc = None }
+      | None -> ()));
+  if cmd.hidden then "()"
   else begin
-    Printf.bprintf b "let __cad_f = %s in " (seg 0);
-    for i = 1 to nseg - 1 do Printf.bprintf b "ignore (%s); " (seg i) done;
-    Buffer.add_string b "__cad_f"
-  end;
-  Buffer.add_char b ')';
-  Buffer.contents b
+    emitted := !emitted + nseg_total;
+    if not !registered then begin
+      registered := true;
+      at_exit (fun () ->
+          if !emitted > 0 then
+            Printf.eprintf
+              "bcamlppx: [%%cad] adds %d segment(s) to the scene (each command counted once): \
+               Vec.init ~segments must be at least that\n%!" !emitted)
+    end;
+    let segs = List.concat_map (fun pc ->
+        let nv = Array.length pc.pts in
+        let coords = Array.map (fun (x, y) -> (vtxt 0 x, vtxt 0 y)) pc.pts in
+        List.init (piece_nseg pc) (fun i ->
+            let (x1, y1) = coords.(i) and (x2, y2) = coords.((i + 1) mod nv) in
+            Printf.sprintf "C64_vec.add %s %s %s %s" x1 y1 x2 y2)) cmd.pieces in
+    let b = Buffer.create 128 in
+    Buffer.add_char b '(';
+    List.iter (fun (n, t) -> Printf.bprintf b "let %s = (%s) in " n t) (List.rev !lets);
+    (match segs with
+     | [ one ] -> Buffer.add_string b one
+     | first :: rest ->
+       Printf.bprintf b "let __cad_f = %s in " first;
+       List.iter (fun sg -> Printf.bprintf b "ignore (%s); " sg) rest;
+       Buffer.add_string b "__cad_f"
+     | [] -> Buffer.add_string b "0");
+    Buffer.add_char b ')';
+    Buffer.contents b
+  end
 
 (* ------------------------------ mapper ------------------------------ *)
 let cad_text e = match e.pexp_desc with
@@ -755,6 +928,7 @@ let expand ?name e (text, sloc) =
   let code =
     try translate ?name text
     with Error (p, msg) ->
+      emitted := 0;                   (* no summary after an error *)
       Location.raise_errorf ~loc:sloc "[%%cad] at character %d: %s" p msg in
   let lexbuf = Lexing.from_string code in
   Location.init lexbuf sloc.Location.loc_start.Lexing.pos_fname;

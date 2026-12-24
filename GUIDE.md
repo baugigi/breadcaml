@@ -2000,6 +2000,12 @@ ARC C c S p E p    ARC C c S p A angle    centre, start, then the end point or t
 ARC S p C c E p    ARC S p C c A angle    (the same, with the start first)
 CIRCLE [C] c [R] r    CIRCLE [C] c D d    CIRCLE 3P p p p    CIRCLE 2P p p
 SPLINE p p p {p} [CLOSE]                  B-spline of the points as control points
+RECTANGLE p p [R r]                       opposite corners; R: rounded corners
+POLYGON n c r [I|C] [ANGLE a]             regular polygon, n = 3..64 sides
+POLYGON n EDGE p p                        the same, on the side p p
+ELLIPSE c p d    ELLIPSE c p RATIO k      centre, end of a semi-axis, other semi-axis
+ELLIPSE AXIS p p d|RATIO k                the two ends of an axis instead
+HIDDEN command                            computed, never added to the scene
 ```
 An arc or circle is **flattened by the compiler** into segments (it is an entity of
 `Vec` like the others): the step makes the distance between the chord and the arc at
@@ -2016,7 +2022,28 @@ the same half-pixel tolerance. An open spline starts at the first point and ends
 the last, tangent to the first and to the last leg of the control polygon; the other
 control points attract the curve but it does not pass through them. With `CLOSE` the
 spline is periodic (at least three points either way). `NSEG n` gives the segments
-of each span (one span per leg) instead of the automatic choice. The computation is
+of each span (one span per leg) instead of the automatic choice.
+
+`RECTANGLE`, `POLYGON` and `ELLIPSE` are closed lines. `RECTANGLE` with `R` rounds the
+corners with arcs of radius `r` (at most half the shorter side; `NSEG n` is per corner),
+and without `R` accepts `:i(...)` corners. In `POLYGON n c r` the polygon is
+inscribed in the circle of radius `r` (`I`, the default) or circumscribed about it
+(`C`); `ANGLE a` turns the first vertex (the middle of the first side if
+circumscribed) counterclockwise from the right, 0 by default. `POLYGON n EDGE p p`
+builds it on the side from the first point to the second, on its left looking at the
+screen. `ELLIPSE c p d` has the centre, the end of one semi-axis and the length `d` of
+the other one (`RATIO k`: `k` times the first); `AXIS` gives the two ends of an axis.
+The polygon, rectangle and ellipse, like any entity, can be bound with `let` and used
+in the snaps.
+
+`HIDDEN` before any command (`let g = [%cad "HIDDEN CIRCLE 160,100 40"]`) computes
+the entity and registers it under its name, so that `:e g` gives points to the other
+commands, but adds no segment to the scene: it takes no room in the arena, at compile
+time or at run time. Its value is `()`, it needs constant points and a `let` name.
+
+When it finishes, the compiler prints how many segments the `[%cad]` commands of the
+file add to the scene (each command counted once: one run through a loop adds them
+again): `Vec.init ~segments` must be at least that. The computation is
 done by the compiler, so the program pays only for the segments. A point `p` is `x,y`, `@dx,dy` or
 `@dist<angle` (relative to the previous point of the command), `.X p y`, `.Y p x`,
 or an object snap: `MID(e)` (line of one segment), `NOD(e)` (a point), `END(e,k)`
@@ -2056,7 +2083,8 @@ let r = [%cad "LINE CEN(:e a) END(:e a,1)"]         (* the radius to its end *)
 ```
 The example `examples/graph/cadfan.ml` draws a fan of 28 lines and rotates it until a
 key is pressed; `examples/graph/cadarcs.ml` draws circles, arcs, tangents and
-quadrant points, `examples/graph/cadspline.ml` an open and a closed B-spline.
+quadrant points, `examples/graph/cadspline.ml` an open and a closed B-spline,
+`examples/graph/cadshapes.ml` rectangles, polygons, an ellipse and a hidden circle.
 
 ### 10.10 Code overlays (`C64.Overlay`, `bcamlc` and `bcamlnat` only)
 
