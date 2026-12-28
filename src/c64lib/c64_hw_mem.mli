@@ -16,7 +16,12 @@
 
 val peek : ?ram:bool -> int -> int
 (** [peek a] reads what the CPU sees at [a]. With [~ram:true] it reads
-    the RAM under the ROMs/I/O (interrupts disabled during the read).
+    the RAM under the ROMs/I/O. In [$A000-$BFFF] (the BASIC ROM) only that ROM
+    is switched off, for a few cycles: the Kernal and the I/O stay in, so IRQs
+    and NMIs (RESTORE included) are served as usual, no {!Nmi.block} is needed
+    and it is also faster. Elsewhere ([$D000-$DFFF] and above) all the ROMs and
+    the I/O go out with interrupts disabled, and an NMI in that window would
+    jump through RAM at [$FFFA]: call {!Nmi.block} first.
     Note: in a program built with [-kernal-off] the Kernal and
     BASIC ROMs are banked out while the program runs, so the CPU view
     of $A000-$BFFF and $E000-$FFFF is the RAM, not the ROM (I/O at
@@ -71,6 +76,22 @@ external unsafe_fill_at : int -> int -> int -> int -> unit
 val unsafe_blit : int -> int -> int -> unit
 external unsafe_blit_at : int -> int -> int -> int -> int -> unit
   = "caml_nonstd_hw_unsafe_blit_at"
+
+val blit_ram : int -> int -> int -> unit
+(** [blit_ram src dst len]: like {!blit}, but the source is read as RAM also in
+    [$A000-$BFFF]: the BASIC ROM is switched off during the copy (only its bit of
+    the CPU port, with no SEI: the Kernal and the I/O stay in, so IRQs and NMIs are
+    served as usual and the clock and the keyboard go on during a long copy). The
+    destination is checked as in {!blit}. In a program built with [-kernal-off] it
+    is the same as {!blit}. An interrupt handler that calls the BASIC ROM would
+    not find it during the copy (none of the Kernal's does). It does not read the
+    RAM under the Kernal ROM ([$E000-$FFFF]): use {!peek_ram} with {!Nmi.block}. *)
+external blit_at_ram : int -> int -> int -> int -> int -> unit
+  = "caml_nonstd_hw_blit_at_ram"
+(** [blit_at_ram spage soff dpage doff len]: same as {!blit_ram}, page form. *)
+val unsafe_blit_ram : int -> int -> int -> unit
+external unsafe_blit_at_ram : int -> int -> int -> int -> int -> unit
+  = "caml_nonstd_hw_unsafe_blit_at_ram"
 
 (** {2 Smallint variants}
 

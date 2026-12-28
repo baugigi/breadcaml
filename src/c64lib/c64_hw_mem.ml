@@ -50,6 +50,10 @@ external blit_at : int -> int -> int -> int -> int -> unit
   = "caml_nonstd_hw_blit_at"
 external unsafe_blit_at : int -> int -> int -> int -> int -> unit
   = "caml_nonstd_hw_unsafe_blit_at"
+external blit_at_ram : int -> int -> int -> int -> int -> unit
+  = "caml_nonstd_hw_blit_at_ram"
+external unsafe_blit_at_ram : int -> int -> int -> int -> int -> unit
+  = "caml_nonstd_hw_unsafe_blit_at_ram"
 
 let fill a len v = fill_at ((a asr 8) land 255) (a land 255) len v
 let unsafe_fill a len v =
@@ -60,6 +64,13 @@ let blit src dst len =
 let unsafe_blit src dst len =
   unsafe_blit_at ((src asr 8) land 255) (src land 255)
                  ((dst asr 8) land 255) (dst land 255) len
+
+let blit_ram src dst len =
+  blit_at_ram ((src asr 8) land 255) (src land 255)
+              ((dst asr 8) land 255) (dst land 255) len
+let unsafe_blit_ram src dst len =
+  unsafe_blit_at_ram ((src asr 8) land 255) (src land 255)
+                     ((dst asr 8) land 255) (dst land 255) len
 
 let peek ?(ram = false) a = if ram then peek_ram a else peek_view a
 let peek_at ?(ram = false) p o =

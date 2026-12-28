@@ -20,7 +20,11 @@
 ;;  - page form   (peek_at, poke_at):   address = page * 256 + off, both 0..255.
 ;; poke/poke_at refuse addresses in [$0000, caml_prot_end) (Invalid_argument);
 ;; unsafe_poke/unsafe_poke_at do not check anything. The value is masked to 8 bits.
-;; peek_ram/peek_at_ram read the RAM under the ROMs/I/O (interrupts disabled).
+;; peek_ram/peek_at_ram read the RAM under the ROMs/I/O. In $A000-$BFFF (BASIC ROM) only
+;; LORAM is cleared: the Kernal and the I/O stay in, so no SEI is needed and an NMI is
+;; harmless. Elsewhere all the ROMs go out with interrupts disabled, and an NMI needs
+;; Nmi.block. blit_at_ram/unsafe_blit_at_ram are blit_at/unsafe_blit_at with the BASIC
+;; ROM out during the copy (the source may be in $A000-$BFFF), also without SEI.
 ;;
 ;; NMOS 6502/6510 note on the pokes. STA (zp),Y, like STA abs,X and STA abs,Y, first
 ;; READS the target address (the "dummy read") and then writes it, even without a page
@@ -109,19 +113,41 @@
         STX ACCU
         STY ACCU + 1
 }
-!macro caml_hw_read_ram {               ;A := RAM[ACCU], I flag preserved
-        PHP
+!macro caml_hw_read_ram {               ;A := RAM[ACCU],Y, I flag preserved
+        LDA ACCU + 1
+        AND # $E0
+        CMP # $A0                       ;$A000-$BFFF: only the BASIC ROM covers it
+        BNE @all
+!ifdef caml_KERNAL_OFF {                ;(the ROMs are already out)
+        LDA (ACCU),Y
+} else {
+        ;; Only LORAM is cleared: Kernal and I/O stay in, so an IRQ or an NMI finds
+        ;; its vectors and handlers as usual and no SEI is needed. The handlers do
+        ;; not change the CPU port, so the read-modify-write cannot be corrupted.
+        LDA C64_R6510
+        PHA
+        AND # $FE
+        STA C64_R6510
+        LDA (ACCU),Y
+        TAX
+        PLA
+        STA C64_R6510
+        TXA
+}
+        JMP @out
+@all    PHP
         SEI
         LDA C64_R6510
         PHA
-        AND # C64_R6510_RAM
-        STA C64_R6510
+        AND # C64_R6510_RAM             ;all ROMs and the I/O out: an NMI would
+        STA C64_R6510                   ; find $FFFA in RAM (see Nmi.block)
         LDA (ACCU),Y
         TAX
         PLA
         STA C64_R6510
         PLP
         TXA
+@out
 }
 
 !ifdef caml_PRIM__caml_nonstd_hw_peek {
@@ -450,8 +476,10 @@ caml_nonstd_hw_unsafe_blit_at
         JMP caml_hw_blit
 }
 
-!ifdef caml_PRIM__caml_nonstd_hw_blit_at {
-caml_nonstd_hw_blit_at
+;; the checked forms: ACCU = source, SP[0..] = soff, dpage, doff, len. The destination must
+;; be at or above caml_prot_end, the length non-negative, the range must not wrap
+;; around $FFFF; then it jumps to .target (caml_hw_blit or caml_hw_blit_ram).
+!macro caml_hw_blit_checked .target, .name {
         +caml_hw_addr_page
         +caml_hw_value 1
         STA TMP + 5
@@ -475,8 +503,50 @@ caml_nonstd_hw_blit_at
         BCC @ok
         ORA TMP + 2
         BNE @err                        ;wraps around $FFFF
-@ok     JMP caml_hw_blit
-@err    +caml_raise Invalid_argument, "C64.Hw.Mem.blit_at"
+@ok     JMP .target
+@err    +caml_raise Invalid_argument, .name
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_blit_at {
+caml_nonstd_hw_blit_at
+        +caml_hw_blit_checked caml_hw_blit, "C64.Hw.Mem.blit_at"
+}
+
+;; blit_at_ram: the same, with the BASIC ROM out during the copy: the source may be the RAM
+;; under it. Only LORAM is cleared (Kernal and I/O stay in: IRQ and NMI are served as usual,
+;; no SEI, and a long copy does not stop the clock or the keyboard). With -kernal-off the
+;; ROMs are out already. The handlers do not change the CPU port, so the read-modify-write
+;; is safe; a handler that calls the BASIC ROM would not be.
+!ifdef caml_PRIM__caml_nonstd_hw_blit_at_ram {
+caml_nonstd_hw_blit_at_ram
+        +caml_hw_blit_checked caml_hw_blit_ram, "C64.Hw.Mem.blit_at_ram"
+}
+
+!ifdef caml_PRIM__caml_nonstd_hw_unsafe_blit_at_ram {
+caml_nonstd_hw_unsafe_blit_at_ram
+        +caml_hw_addr_page
+        +caml_hw_value 1
+        STA TMP + 5
+        +caml_hw_value 2
+        STA TMP + 4
+        +caml_hw_int16 3
+        JMP caml_hw_blit_ram
+}
+
+!ifdef caml_AUX__caml_hw_blit_ram {
+caml_hw_blit_ram
+!ifdef caml_KERNAL_OFF {
+        JMP caml_hw_blit
+} else {
+        LDA C64_R6510
+        PHA
+        AND # $FE                       ;LORAM := 0: RAM instead of the BASIC ROM
+        STA C64_R6510
+        JSR caml_hw_blit                ;(sets the result and ends with RTS)
+        PLA
+        STA C64_R6510
+        RTS
+}
 }
 
 ;; ---- NMI blocking ------------------------------------------------------------

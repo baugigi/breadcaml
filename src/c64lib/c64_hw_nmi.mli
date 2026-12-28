@@ -16,7 +16,8 @@
 
 external block : unit -> unit = "caml_nonstd_hw_nmi_block"
 (** Makes NMIs (RESTORE key included) harmless: required before
-    [peek ~ram:true] / [peek_at ~ram:true], which switch all ROMs off for a
+    [peek ~ram:true] / [peek_at ~ram:true] outside [$A000-$BFFF] (there only the
+    BASIC ROM goes off, and it is not needed), which switch all ROMs off for a
     few cycles. The state is cleared by {!unblock} or at program exit. *)
 
 external unblock : unit -> unit = "caml_nonstd_hw_nmi_unblock"

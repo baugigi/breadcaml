@@ -920,7 +920,10 @@ faster `locate` for the hires and multicolor modes follow from this.
 
 `Hw.Mem.peek_view` shows the memory as the CPU sees it, `peek_ram` the RAM only;
 with `-kernal-off` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)) the two agree above `$A000`, and `Sys.kernal_off` tells
-which case applies. Addresses are given as (page, offset) pairs where an `int`
+which case applies. In `$A000-$BFFF` `peek_ram` (and `peek ~ram:true`) switches off only the BASIC ROM, for a few
+cycles and without SEI: IRQs and NMIs go on as usual and `Nmi.block` is not needed; elsewhere it switches all the
+ROMs off and an NMI would find `$FFFA` in RAM, hence `Nmi.block`. `Hw.Mem.blit_ram` / `blit_at_ram` copy as `blit`
+but read the RAM under the BASIC ROM, with the same protection (a long copy leaves the clock and the keyboard running). Addresses are given as (page, offset) pairs where an `int`
 cannot hold them ([2.2](#22-integers)).
 
 The graphics module `Gfx` has the 28 layouts of the VIC-II banks as a variant, named
