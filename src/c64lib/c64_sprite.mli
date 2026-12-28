@@ -18,6 +18,9 @@
     (address in the bank = [blk * 64]) and is also the sprite pointer value.
     With [Gfx.BmapA000 Gfx.Scr0000] blocks 16..63 are free ($8400-$8FFF; 253..255 too).
     Call [setup] with the same layout given to [Gfx.init] (default [Gfx.BmapA000 Gfx.Scr0000]).
+    The [define] functions raise [Invalid_argument] if the block is in the
+    memory of the program (code, heap or stack, see {!Sys}): they would
+    overwrite it.
     Sprite numbers are 0..7. Sprite pixel (24,50) is the top left of the
     320x200 screen area. *)
 

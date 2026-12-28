@@ -935,6 +935,14 @@ and the bitmap at `$E000-$FF3F`; the I/O area `$D000-$DFFF` is not touched.
 It is incompatible with `-stack-hi`, and the program must be built with
 `-kernal-off -mem 0xBFFF` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)). The table of the layouts is in the
 documentation of `Gfx` (`man 3bc C64`).
+The type allows only valid layouts, but the memory of the program is known at run time
+only, so `Gfx.init` checks the layout against the options of the program, read with `Sys`
+(`Sys.heap_start`, `Sys.heap_end`, `Sys.stack_start`, `Sys.stack_end`,
+`Sys.kernal_off`): if the screen matrix or the bitmap fall on the code, the heap or the
+stack (for instance `BmapA000` in a program built without `-mem 0x7FFF`), or if
+`BmapE000` is used without `-kernal-off`, it raises `Invalid_argument` instead of
+drawing over the memory of the program. The `Sprite.define` functions do the same
+for the block they are going to write.
 
 ### 5.5 Bytes without conversions (`Smallint`)
 

@@ -77,7 +77,34 @@ let height = 200
 let page l = bank l * 64 + (screen l lsr 8)
 let bitmap_page () = bank !cur * 64 + (bitmap !cur lsr 8)
 
+(* The type only says which layouts exist; whether this program can have one is
+   known at run time only: the bitmap and the screen matrix are RAM that the VIC
+   reads, and they must not be memory of the program.  The program knows its own
+   (Sys: pages of the code and the global data, the heap, the stack: they come from
+   -mem, -stack... and cannot be told apart from a layout at compile time), so the
+   check is done here, once, instead of leaving the picture to be overwritten by
+   the heap or the stack, or the heap to be overwritten by the picture.  The
+   addresses are pairs (page, offset) (an int has 15 bits); a range is compared
+   in pages.  Bank 3 is $C000-$FFFF, under the I/O and the ROMs: it is usable
+   only if the Kernal is banked out (-kernal-off). *)
+let clashes a b =
+  let up (p, o) = if o = 0 then p else p + 1 in
+  let busy c d = a < d && c <= b in              (* [a,b] against [c,d[ *)
+  busy 0x08 (up Sys.heap_start)                  (* program and global data *)
+  || busy (fst Sys.heap_start) (up Sys.heap_end)
+  || busy (fst Sys.stack_start) (up Sys.stack_end)
+
+let check_memory l =
+  if bank l = 3 && not Sys.kernal_off then
+    invalid_arg "C64.Gfx.init: bank 3 needs -kernal-off";
+  let first off = bank l * 64 + (off lsr 8)
+  and last off n = bank l * 64 + ((off + n - 1) lsr 8) in
+  let clash off n = clashes (first off) (last off n) in
+  if clash (screen l) 1000 || clash (bitmap l) 8000 then
+    invalid_arg "C64.Gfx.init: the bitmap or the screen overlaps the heap or the stack (-mem, -stack)"
+
 let init ?(mode = Hires) l =
+  check_memory l;
   prim_init (bank l) (screen l) (bitmap l) (if mode = Hires then 0 else 1);
   cur := l; cur_mode := mode; active := true
 

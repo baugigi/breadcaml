@@ -88,9 +88,21 @@ val bank3 : layout
 (** The old names: [bank1] = [Bmap6000 Scr0000], [bank2] = [BmapA000 Scr0000],
     [bank3] = [BmapE000 Scr0000]. *)
 
+val clashes : int -> int -> bool
+(** [clashes a b]: the pages [a..b] of the 64 KB (the address / 256) overlap the
+    memory of the program: code and global data, heap or stack, as given by
+    {!Sys}. Used by [init] and by [Sprite]; a byte above $7FFF is in a
+    page above 127, which an [int] holds. *)
+
 val init : ?mode:mode -> layout -> unit
 (** Switches to bitmap mode (default [Hires]). Resets pen and window.
-    @raise Invalid_argument on an invalid layout. The bitmap is not cleared. *)
+    The type allows only valid layouts; what it cannot know is the memory of
+    the program, so
+    @raise Invalid_argument if the screen matrix or the bitmap overlap the
+    memory of the program (code, heap or stack: the addresses given by [-mem],
+    [-stack] and the like are read with {!Sys}), or if the layout is a
+    [BmapE000] and the program was not built with [-kernal-off].
+    The bitmap is not cleared. *)
 
 val exit : unit -> unit
 (** Back to text mode, bank 0, standard memory control. *)

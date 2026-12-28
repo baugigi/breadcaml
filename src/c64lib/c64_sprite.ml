@@ -31,7 +31,13 @@ let setb reg n b =
   let v = Hw.Vic.peek reg in
   Hw.Vic.poke reg (if b then v lor (1 lsl n) else v land (lnot (1 lsl n)))
 
-let page blk = Gfx.bank !lay * 64 + (blk lsr 2)
+(* The page of a block, which [define] is going to write: it must not be memory
+   of the program (code, heap, stack: see Sys), whatever the layout says. *)
+let page blk =
+  let p = Gfx.bank !lay * 64 + (blk lsr 2) in
+  if Gfx.clashes p p then
+    invalid_arg "C64.Sprite: the sprite block is in the memory of the program (-mem, -stack)";
+  p
 let off blk = (blk land 3) * 64
 
 let define blk data =
