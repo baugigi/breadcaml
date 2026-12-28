@@ -112,6 +112,20 @@ val add : int -> int -> int -> int -> int
 (** [add x1 y1 x2 y2]: a new segment (coordinates -16384..16383). Returns its
     index. @raise Failure if the scene is full. *)
 
+val load : string -> int -> int
+(** [load table count] adds polylines described by [table], a string of records
+    made by the compiler for [[%cad]] (a table is shorter than the calls of {!add}
+    that it replaces, and decoded by a routine in assembly, faster than them):
+    - one byte [n + 128 * c]: [n] vertices (0 to 127), [c] = 1 for a closed polyline;
+    - [n] vertices of 4 bytes: [x + 16384] and [y + 16384], 16 bit, low byte first
+      (so the table must be written with [[%ascii "\x.."]], which does not convert
+      the bytes to PETSCII).
+    A record makes the segments v1-v2, v2-v3, ..., and vn-v1 if it is closed. [count]
+    is the number of segments of the whole table, and at most [count] are written (a
+    string that is too short for its last record is ignored from it on). Returns the
+    index of the first new segment, like {!add}.
+    @raise Failure if the [count] segments do not fit in the scene. *)
+
 val coord : int -> int -> int
 (** [coord i k]: the coordinate [k] of the segment [i] ([k] = 0 [x1], 1 [y1],
     2 [x2], 3 [y2]), clamped to -16384..16383 (a transformation can leave it up to

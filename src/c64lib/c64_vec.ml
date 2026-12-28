@@ -20,6 +20,7 @@ external prim_transform : bytes -> int -> int -> int -> unit
 external prim_draw : bytes -> int -> int -> int = "caml_nonstd_vec_draw"
 external prim_compose : bytes -> bytes -> bytes -> unit
   = "caml_nonstd_vec_compose"
+external prim_load : string -> int -> int -> int = "caml_nonstd_vec_load"
 
 (* ---- numbers: 2 bytes, little endian, two's complement ---- *)
 
@@ -196,6 +197,18 @@ let add x1 y1 x2 y2 =
   pk p o 0 1;
   n := i + 1;
   i
+
+(* [load table count]: the polylines of [table] (see c64_vec.mli) as at most
+   [count] segments from the end of the scene, decoded by an assembly routine
+   that writes the arena directly.  The room is checked here, before: the
+   routine does not write more than [count] segments, whatever the table says. *)
+let load table count =
+  chk_ready ();
+  if count < 0 || !n + count > !cap then
+    failwith "C64.Vec.load: the scene is full";
+  let first = !n in
+  n := first + prim_load table first count;
+  first
 
 let chk_k k = if k < 0 || k > 3 then invalid_arg "C64.Vec: coordinate index"
 

@@ -444,6 +444,178 @@ caml_nonstd_vec_setup
         RTS
 }
 
+!ifdef caml_PRIM__caml_nonstd_vec_load {
+caml_nonstd_vec_load
+        ;; Vec.load table first count: decodes a table of polylines into the segments
+        ;; first, first+1, ... of the arena and returns how many it wrote (at most
+        ;; count: the caller has checked that they fit; it is also a limit for a table
+        ;; that lies).  The table is a string of records:
+        ;;      +0 n + 128 * closed    n = number of vertices (0..127)
+        ;;      +1 x1 y1 x2 y2 ...     n vertices, 4 bytes each: x and y are v + 16384,
+        ;;                             16 bit, lo/hi (so 0..32767 and the high byte
+        ;;                             is below $80)
+        ;; (the branches to @end are long: each is a short branch over a JMP)
+        ;; A record is the n-1 segments v1-v2, v2-v3, ... and, if the closed bit is
+        ;; set, vn-v1.  A string too short for its last record stops the decoding.
+        ;; Variables: PM = cursor in the table, pd = bytes of the table left,
+        ;; V1..V2 = the previous vertex, seg+0..3 = the current vertex, seg+4..7 =
+        ;; the first one, k = vertices left to read, cl = closed bit, t4 = bytes of
+        ;; the record, cnt = segments written.
+        LDA ACCU
+        STA caml_vec_PM
+        LDA ACCU + 1
+        STA caml_vec_PM + 1
+        LDY # 0
+        JSR caml_string_length_yx       ;Y:X := length (ACCU preserved)
+        STY caml_vec_data__pd
+        STX caml_vec_data__pd + 1
+        +caml_vec_int 0, caml_vec_data__idx
+        +caml_vec_int 1, caml_vec_data__left
+        LDA # 0
+        STA caml_vec_data__cnt
+        STA caml_vec_data__cnt + 1
+        JSR caml_vec_elptr              ;PE := the first segment to write
+@rec    LDA caml_vec_data__pd           ;no table or no room left: done
+        ORA caml_vec_data__pd + 1
+        BNE +
+        JMP @end
++
+        LDA caml_vec_data__left
+        ORA caml_vec_data__left + 1
+        BNE +
+        JMP @end
++
+        LDY # 0
+        LDA (caml_vec_PM),Y
+        TAX
+        AND # $80
+        STA caml_vec_data__cl
+        TXA
+        AND # $7F
+        STA caml_vec_data__k            ;n
+        STA caml_vec_data__t4
+        STY caml_vec_data__t4 + 1       ;Y = 0
+        ASL caml_vec_data__t4
+        ROL caml_vec_data__t4 + 1
+        ASL caml_vec_data__t4
+        ROL caml_vec_data__t4 + 1
+        INC caml_vec_data__t4           ;t4 := 1 + 4 n (the low byte is at most $FD)
+        LDA caml_vec_data__pd           ;the whole record must be in the table
+        CMP caml_vec_data__t4
+        LDA caml_vec_data__pd + 1
+        SBC caml_vec_data__t4 + 1
+        BCS +
+        JMP @end
++
+        INC caml_vec_PM                 ;to the first vertex
+        BNE +
+        INC caml_vec_PM + 1
++       LDA caml_vec_data__k
+        BEQ @adv                        ;a record without vertices
+        JSR @vtx
+        LDX # 3
+-       LDA caml_vec_data__seg,X
+        STA caml_vec_V1,X               ;the previous vertex
+        STA caml_vec_data__seg + 4,X    ;the first one
+        DEX
+        BPL -
+        DEC caml_vec_data__k
+@vl     LDA caml_vec_data__k
+        BEQ @close
+        LDA caml_vec_data__left
+        ORA caml_vec_data__left + 1
+        BNE +
+        JMP @end
++
+        JSR @vtx
+        LDA # 0                         ;previous -> current
+        JSR @emit
+        LDX # 3
+-       LDA caml_vec_data__seg,X
+        STA caml_vec_V1,X
+        DEX
+        BPL -
+        DEC caml_vec_data__k
+        BEQ @close
+        JMP @vl
+@close  LDA caml_vec_data__cl
+        BEQ @adv
+        LDA caml_vec_data__left
+        ORA caml_vec_data__left + 1
+        BNE +
+        JMP @end
++
+        LDA # 4                         ;previous -> the first one
+        JSR @emit
+@adv    SEC                             ;the record is consumed
+        LDA caml_vec_data__pd
+        SBC caml_vec_data__t4
+        STA caml_vec_data__pd
+        LDA caml_vec_data__pd + 1
+        SBC caml_vec_data__t4 + 1
+        STA caml_vec_data__pd + 1
+        JMP @rec
+@end    LDA caml_vec_data__cnt          ;ACCU := Val_int(cnt)
+        ASL
+        STA ACCU
+        LDA caml_vec_data__cnt + 1
+        ROL
+        STA ACCU + 1
+        INC ACCU
+        LDY # 0
+        RTS
+        ;; seg+0..3 := the vertex at (PM) (v = u - 16384: the high bytes lose $40);
+        ;; PM += 4
+@vtx    LDY # 0
+        LDA (caml_vec_PM),Y
+        STA caml_vec_data__seg
+        INY
+        LDA (caml_vec_PM),Y
+        SEC
+        SBC # $40
+        STA caml_vec_data__seg + 1
+        INY
+        LDA (caml_vec_PM),Y
+        STA caml_vec_data__seg + 2
+        INY
+        LDA (caml_vec_PM),Y
+        SEC
+        SBC # $40
+        STA caml_vec_data__seg + 3
+        CLC
+        LDA caml_vec_PM
+        ADC # 4
+        STA caml_vec_PM
+        BCC +
+        INC caml_vec_PM + 1
++       RTS
+        ;; the segment at PE := used, V1..V2 -> seg+A..A+3; then PE += 9, left -= 1,
+        ;; cnt += 1
+@emit   STA caml_vec_T
+        LDY # 0
+        LDA # 1
+        STA (caml_vec_PE),Y
+        LDX # 0
+-       INY
+        LDA caml_vec_V1,X
+        STA (caml_vec_PE),Y
+        INX
+        CPX # 4
+        BNE -
+        LDX caml_vec_T
+-       INY
+        LDA caml_vec_data__seg,X
+        STA (caml_vec_PE),Y
+        INX
+        CPY # 8
+        BNE -
+        JSR caml_vec_next
+        INC caml_vec_data__cnt
+        BNE +
+        INC caml_vec_data__cnt + 1
++       RTS
+}
+
 !ifdef caml_PRIM__caml_nonstd_vec_transform {
 caml_nonstd_vec_transform
         ;; Vec.transform m first count sel: the segments first..first+count-1 that are
