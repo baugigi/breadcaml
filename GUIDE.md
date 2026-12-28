@@ -1066,8 +1066,9 @@ value is read at start-up (`Sys.conf 9`), so the test is done at run time.
 arcs, polygons, tangents, copies, transformations, areas and hatching) that
 `bcamlppx` reads and computes on the host, at compile time, with floating point
 numbers rounded to integers only at the end. The expression is replaced by calls
-of `C64.Vec.add` with the coordinates already computed (and it returns the index
-of the first segment), so the program contains neither a parser nor any geometry,
+of `C64.Vec.load` (or, for a command with non-constant points or a single
+segment, of `C64.Vec.add`) with the coordinates already computed (and it returns
+the index of the first segment), so the program contains neither a parser nor any geometry,
 and it works with all three compilers. The entities can be named
 (`let a = [%cad "..."]`) and used by the next commands (`:e a`); with `HIDDEN`
 they exist only in the preprocessor, as operands of other commands. The compiler
@@ -1996,7 +1997,9 @@ segment is computed once per call, with shifts and no product: an earlier versio
 multiplied by the segment size for every byte, and `add` took 37 ms with
 `bcamlopt` and 88 ms with `bcamlc` for the same segment. A scene of 204 segments
 (`examples/graph/cadhatch.ml`) is built in 7.9 s with `bcamlc`, 4.5 s with
-`bcamlnat` and 2.6 s with `bcamlopt -O size` (it was 18.0, 10.4 and 7.6 s).
+`bcamlnat` and 2.6 s with `bcamlopt -O size` (it was 18.0, 10.4 and 7.6 s) when
+it is added segment by segment with `Vec.add`; with the table of `Vec.load` that
+`[%cad]` emits (10.9.1) the same scene takes 0.18, 0.16 and 0.15 s.
 
 A general rotation of a scene of tens of segments takes a fraction of a second
 and `Gfx.line` is more than half of a `draw`: the module is meant for scenes of
@@ -2013,8 +2016,21 @@ jiffy clock (`$A1-$A2`), which in these runs did not agree with the cycle counte
 the style of AutoCAD, and returns the index of its first segment. The compiler
 reads the text on the host and computes every point there, with floating point
 numbers rounded to integers only at the end: the program contains the calls of
-`Vec.add` with the coordinates already computed, no parser and no geometry. It
-works with all three compilers.
+`Vec.add` or `Vec.load` with the coordinates already computed, no parser and no
+geometry. It works with all three compilers.
+
+A command whose points are all constants and that makes at least two segments is
+emitted as `C64.Vec.load "table" n`, one call per string of at most 509 bytes:
+the table lists the polylines of the command (a record is a count of vertices,
+plus 128 if the polyline is closed, and the vertices as 16 bit numbers) and an
+assembler primitive writes the segments straight into the scene, in the same
+order as the `Vec.add` calls they replace (so the result, the index of the first
+segment, does not change). The table is linked only by the programs that use it.
+Commands with `:i(...)` points stay as `Vec.add` calls. Measured on the examples
+`examples/graph/cad*.ml`: the screens are identical, the program is shorter (for
+`cadhatch`, 16273 to 13971 bytes with `bcamlc`, 28363 to 17299 with `bcamlnat`,
+20593 to 18735 with `bcamlopt -O size`) and the scene is built 40 to 50 times
+faster (CIA timing, `cadhatch`: 7.9 to 0.18 s with `bcamlc`).
 
 ```ocaml
 let () = V.init ~page:0x90 ~off:0 ~segments:32      (* before any command *)

@@ -19,10 +19,11 @@
 
    The text is read here, on the host.  Every point of the command is computed
    with floating point numbers, rounded to an integer only at the end, and the
-   command becomes a sequence of C64_vec.add calls with constant arguments:
+   command becomes calls of C64_vec.load with a table of constant vertices (see
+   compact_calls), or a sequence of C64_vec.add calls with constant arguments:
    the C64 program contains no parser, no trigonometry and no geometry.  The
    value of the expression is the index of the first segment of the entity
-   (C64_vec.add returns it); a LINE of n points makes n-1 segments (n with
+   (C64_vec.add and C64_vec.load return it); a LINE of n points makes n-1 segments (n with
    CLOSE), a POINT one degenerate segment.
 
    Commands:   POINT|PO p        LINE|L p p {p} [CLOSE|C]
@@ -1379,6 +1380,66 @@ let command () =
   | Id k when up k = "HATCH" || up k = "HA" -> mk ~group:true (hatch_cmd p)
   | _ -> err p "POINT, LINE, ARC, CIRCLE, SPLINE, RECTANGLE, POLYGON, ELLIPSE, COPY, ROTATE, SCALE, MIRROR, ARRAY, BOUNDARY, UNION, INTERSECT, SUBTRACT or HATCH expected"
 
+(* Compact emission.  A command whose points are all constants is not a
+   sequence of C64_vec.add calls (about 25 bytes of code each with bcamlc, much
+   more with bcamlnat) but one or more calls  C64_vec.load "table" n  that an
+   assembler primitive decodes straight into the scene.  The table is a list of
+   records  [nv + 128 * closed] [nv vertices, each (x + 16384, y + 16384) as
+   two 16 bit little endian numbers]; a record is the segments v1-v2, ...,
+   v(nv-1)-vnv, and vnv-v1 if it is closed (a POINT is a closed record of one
+   vertex: its degenerate segment).  The segments are in the order of the
+   add calls, so the index of the first one, which is the value of the
+   expression, does not change.  A record has at most 127 vertices and a string
+   at most 509 bytes (the limit of the literals of bcamlc and bcamlnat): a longer
+   closed polyline is made open by repeating its first vertex and cut, the cuts
+   sharing the vertex.  The literal is written with %ascii: it must not be
+   converted to PETSCII.  Commands with fewer than compact_min segments stay
+   as add calls, which are not longer than a call to load with its string. *)
+let compact_min = 2
+
+let compact_calls pieces =
+  let enc_vertex b (x, y) =
+    List.iter (fun v ->
+        let u = round_int 0 v + 16384 in
+        Buffer.add_char b (Char.chr (u land 255));
+        Buffer.add_char b (Char.chr (u lsr 8))) [ x; y ] in
+  (* the records of a piece: (closed, vertices) *)
+  let records pc =
+    let pts = Array.to_list (Array.map (function C x, C y -> (x, y) | _ -> (0., 0.)) pc.pts) in
+    let closed = pc.closed || pc.is_point in
+    let pts, closed =
+      if closed && List.length pts > 127 then (pts @ [ List.hd pts ], false) else (pts, closed) in
+    let rec cut pts =
+      if List.length pts <= 127 then [ (closed, pts) ]
+      else begin
+        let head = List.filteri (fun i _ -> i < 127) pts in
+        let rest = List.filteri (fun i _ -> i >= 126) pts in     (* shares the vertex 127 *)
+        (false, head) :: cut rest
+      end in
+    cut pts in
+  let recs = List.concat_map records pieces in
+  (* the records, in strings of at most 509 bytes, with the number of
+     segments of each *)
+  let chunks = ref [] and cur = Buffer.create 64 and cur_n = ref 0 in
+  let flush () =
+    if Buffer.length cur > 0 then begin
+      chunks := (Buffer.contents cur, !cur_n) :: !chunks;
+      Buffer.clear cur; cur_n := 0
+    end in
+  List.iter (fun (closed, pts) ->
+      let nv = List.length pts in
+      let r = Buffer.create 16 in
+      Buffer.add_char r (Char.chr (nv lor (if closed then 128 else 0)));
+      List.iter (enc_vertex r) pts;
+      if Buffer.length cur + Buffer.length r > 509 then flush ();
+      Buffer.add_buffer cur r;
+      cur_n := !cur_n + (if closed then nv else nv - 1)) recs;
+  flush ();
+  List.rev_map (fun (str, n) ->
+      let lit = Buffer.create 64 in
+      String.iter (fun c -> Printf.bprintf lit "\\x%02x" (Char.code c)) str;
+      Printf.sprintf "C64_vec.load [%%ascii \"%s\"] %d" (Buffer.contents lit) n) !chunks
+
 (* the segments emitted by the commands, counted once each *)
 let emitted = ref 0
 let registered = ref false
@@ -1433,7 +1494,10 @@ let translate ?name text =
               "bcamlppx: [%%cad] adds %d segment(s) to the scene (each command counted once): \
                Vec.init ~segments must be at least that\n%!" !emitted)
     end;
-    let segs = List.concat_map (fun pc ->
+    let all_const = !lets = [] && List.for_all (fun pc -> Array.for_all is_const pc.pts) cmd.pieces in
+    let segs =
+      if all_const && nseg_total >= compact_min then compact_calls cmd.pieces
+      else List.concat_map (fun pc ->
         let nv = Array.length pc.pts in
         let coords = Array.map (fun (x, y) -> (vtxt 0 x, vtxt 0 y)) pc.pts in
         List.init (piece_nseg pc) (fun i ->
