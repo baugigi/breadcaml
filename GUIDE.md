@@ -89,7 +89,7 @@ up an editor.
     * [10.3 Purity and `ocamlclean`](#103-purity-and-ocamlclean)
     * [10.4 Polymorphic comparison is expensive](#104-polymorphic-comparison-is-expensive)
     * [10.5 Primitives that do not return](#105-primitives-that-do-not-return)
-    * [10.6 Interrupt handlers in assembly (`C64.Irq`)](#106-interrupt-handlers-in-assembly-c64irq)
+    * [10.6 Interrupt handlers in assembly (`C64.Hw.Irq`, `C64.Hw.Nmi`)](#106-interrupt-handlers-in-assembly-c64hwirq-c64hwnmi)
     * [10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)](#107-ram-expansion-reu-rad-and-clones-c64reu)
     * [10.8 Character user interface (`C64.Ui`)](#108-character-user-interface-c64ui)
     * [10.9 Vector graphics (`C64.Vec`)](#109-vector-graphics-c64vec)
@@ -518,7 +518,7 @@ data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
 **User primitives and libraries.** The `.asm` files given on the command line
 are included as they are, with the same symbols as for `bcamlc` (chapters [8](#8-writing-primitives-heap-allocation-and-gc-safety)-[11](#11-symbol-namespace));
 `-lib` and `-asmlib` link the `C64` and SQL libraries. Interrupt handlers
-written in assembly are registered with `C64.Irq` ([section 10.6](#106-interrupt-handlers-in-assembly-c64irq)).
+written in assembly are registered with `C64.Hw.Irq` and `C64.Hw.Nmi` ([section 10.6](#106-interrupt-handlers-in-assembly-c64hwirq-c64hwnmi)).
 
 ### 3.10 Writing code that compiles small: avoiding throw-away allocations
 
@@ -922,7 +922,7 @@ faster `locate` for the hires and multicolor modes follow from this.
 with `-kernal-off` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)) the two agree above `$A000`, and `Sys.kernal_off` tells
 which case applies. In `$A000-$BFFF` `peek_ram` (and `peek ~ram:true`) switches off only the BASIC ROM, for a few
 cycles and without SEI: IRQs and NMIs go on as usual and `Nmi.block` is not needed; elsewhere it switches all the
-ROMs off and an NMI would find `$FFFA` in RAM, hence `Nmi.block`. `Hw.Mem.blit_ram` / `blit_at_ram` copy as `blit`
+ROMs off and an NMI would find `$FFFA` in RAM, hence `Nmi.block` (it saves the NMI vector in use, the Kernal's or the stub of the `[%nmi]` handlers, and `Nmi.unblock` puts it back; both clear the CIA 2 interrupt mask, so a program with `[%nmi]` handlers must enable them again afterwards). `Hw.Mem.blit_ram` / `blit_at_ram` copy as `blit`
 but read the RAM under the BASIC ROM, with the same protection (a long copy leaves the clock and the keyboard running). Addresses are given as (page, offset) pairs where an `int`
 cannot hold them ([2.2](#22-integers)).
 
@@ -1754,7 +1754,7 @@ program pointer (`$7A/$7B`) is not saved: `float_of_string` restores it by
 itself. An assembly routine of the user that calls `FIN` or `CHRGET` must do the
 same.
 
-### 10.6 Interrupt handlers in assembly (`C64.Irq`)
+### 10.6 Interrupt handlers in assembly (`C64.Hw.Irq`, `C64.Hw.Nmi`)
 
 An interrupt handler is an assembly routine of the program; OCaml only tells the
 runtime which routine serves which source. There is no way to call an OCaml
@@ -1764,11 +1764,12 @@ safe. So the handler is a plain `JSR`/`RTS` routine, as fast as you write it, th
 same on `bcamlc`, `bcamlnat` and `bcamlopt`.
 
 ```ocaml
-let () = [%irq "my_irq"] C64.Irq.Raster      (* handler: label my_irq *)
+let () = [%irq "my_irq"] C64.Hw.Irq.Raster      (* handler: label my_irq *)
 ```
 
 `[%irq "label"]` is an extension of the BreadCaml preprocessor (`bcamlppx`): it
-stands for a function `C64.Irq.source -> unit` that registers the routine `label`.
+stands for a function `C64.Hw.Irq.source -> unit` that registers the routine `label`;
+`[%nmi "label"]` is the same for the NMI sources, of type `C64.Hw.Nmi.source -> unit`.
 The compiler adds a small routine, `caml_irq__label`, that gives the address of
 `label` to the runtime, and the assembler resolves it: `label` must be a global
 label of an `.asm` file on the command line (not in a `!zone`'s local namespace,
@@ -1777,13 +1778,16 @@ be in a `.ml` file given on the command line (the compiler looks for them there 
 give the host linker a dummy definition). The name is limited to letters, digits
 and `_`.
 
-`C64.Irq.clear s` removes the routine from the source `s`. The sources are
-`Cia1_a` (timer A of the CIA 1, that is the system tick at 60/50 Hz), `Cia1_b`,
-`Raster`, `Sprite_bg`, `Sprite_sprite`, `Light_pen` (all IRQ) and `Cia2_a`, `Cia2_b`
-(NMI). One routine per source.
+`C64.Hw.Irq.clear s` removes the routine from the source `s`. The sources of
+`C64.Hw.Irq` are `Cia1_a` (timer A of the CIA 1, that is the system tick at 60/50
+Hz), `Cia1_b`, `Raster`, `Sprite_bg`, `Sprite_sprite`, `Light_pen`; those of
+`C64.Hw.Nmi` are `Cia2_a` and `Cia2_b` (the CIA 2 timers, on the NMI line), with
+`C64.Hw.Nmi.clear`. One routine per source. (`C64.Irq` is still there as a
+deprecated alias of `C64.Hw.Irq`; the constructors `Cia2_a` and `Cia2_b` have moved
+to `C64.Hw.Nmi`, and `[%irq] ... Cia2_a` becomes `[%nmi] ... C64.Hw.Nmi.Cia2_a`.)
 
 The runtime chains a stub to the IRQ vector (`$0314`) and, if a CIA 2 source is
-used, to the NMI vector (`$0318`): it reads (and so acknowledges) the ICR of the CIA,
+registered, to the NMI vector (`$0318`): it reads (and so acknowledges) the ICR of the CIA,
 acknowledges the bits of `$D019` that it serves, calls the routines of the sources
 that have fired, and goes on to the Kernal handler, so the keyboard scan and the
 clock keep working. The RESTORE key still goes to the Kernal. The vectors are put
@@ -1805,8 +1809,8 @@ interrupt there is nothing else to worry about: the GC never sees the routine.
 Cost: about 750 bytes (`bcamlopt`), 870 bytes (`bcamlnat`) or 930 bytes (`bcamlc`)
 for the stubs and the registration (measured on a program that registers one
 routine and prints a string, against the same program without the registration),
-a few more for each `[%irq]` in the program, nothing if `C64.Irq` is
-not used.
+a few more for each `[%irq]` or `[%nmi]` in the program, nothing if `C64.Hw.Irq` and
+`C64.Hw.Nmi` handlers are not used.
 
 A complete example, with a raster routine timed to the cycle (split screen: bitmap
 on top, text below), is in `examples/irq/`: `splitscreen.asm` and `splitscreen.ml`.
@@ -1836,7 +1840,7 @@ interrupt routine, once per frame, and the OCaml program goes on with its work:
 `examples/sound/` has the three small routines of the glue (`gtmusic.asm`):
 `music_install` copies the tune from the program to its address (the `.prg` is
 not padded up to `$C000`), `music_init` calls `init`, and `music_irq` is the handler
-registered with `[%irq "music_irq"] C64.Irq.Cia1_a` (the system tick, 50/60 Hz: the
+registered with `[%irq "music_irq"] C64.Hw.Irq.Cia1_a` (the system tick, 50/60 Hz: the
 Kernal goes on with the keyboard and the clock). Call `init` **before** registering
 the handler. The relocator is run on your computer, for example
 `gt2reloc song.sng tune.prg -Z F7 -W C0` (the options listed here are those of `ltreloc`, a

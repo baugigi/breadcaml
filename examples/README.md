@@ -10,7 +10,7 @@ say how to compile it.
 | `games/snake_bare` | Snake | the same game with its own screen routines written in assembly (`iOtools.asm`), to show how to link user primitives | `bcamlnat` |
 | `games/briscola.ml` | Briscola | cards in PETSCII, Monte Carlo and minimax for the computer player | `bcamlopt`, `bcamlnat` |
 | `games/spaceinv.ml` | Space Invaders | multicolor bitmap, hardware sprites, SID effects | `bcamlnat` |
-| `irq/splitscreen.ml`, `irq/splitscreen.asm` | Split screen | raster interrupt routine in assembly (`C64.Irq`): hires bitmap on top, text prompt below (adventure game style), switch timed to the cycle | all |
+| `irq/splitscreen.ml`, `irq/splitscreen.asm` | Split screen | raster interrupt routine in assembly (`C64.Hw.Irq`): hires bitmap on top, text prompt below (adventure game style), switch timed to the cycle | all |
 | `overlay/overlays.ml` | Code overlays | two procedures loaded from disk into one shared RAM area (`[%overlay]`, `C64.Overlay`) | bcamlc, bcamlnat |
 | `math/derive.ml` | symbolic derivative | parser (recursive descent), simplifier, printer, evaluation with floats | all |
 | `math/fmultbug.ml` | the ROM multiply bug | `-fix-fmul` (compile with and without) | all |
@@ -23,7 +23,7 @@ say how to compile it.
 | `graph/cadspline.ml` | B-splines | `[%cad "SPLINE ..."]`, open and closed, with the control polygons; flattened by the compiler | all |
 | `graph/cadarcs.ml` | arcs, circles, CEN/QUA/TAN | `[%cad "ARC ..."]`, `CIRCLE`, tangents from a point, quadrant points; all flattened by the compiler | all |
 | `graph/cadfan.ml` | rotating fan | 28 lines written as `[%cad "LINE x1,y1 x2,y2"]` (coordinates computed by the compiler), rotated with `Vec.draw` until a key is pressed | all |
-| `sound/gtmusic.ml`, `sound/gtmusic.asm`, `sound/gtmusic.c` | music in the background | a player relocated by GoatTracker's `gt2reloc` called once per frame by `[%irq]` (`C64.Irq.Cia1_a`) while the OCaml program works; the tune of the example is a stand-in | all |
+| `sound/gtmusic.ml`, `sound/gtmusic.asm`, `sound/gtmusic.c` | music in the background | a player relocated by GoatTracker's `gt2reloc` called once per frame by `[%irq]` (`C64.Hw.Irq.Cia1_a`) while the OCaml program works; the tune of the example is a stand-in | all |
 | `sql/books.ml` | home library | `Sqllib` (tables, indexes, transactions, joins) on a D64 disk image | `bcamlc` (too big for `bcamlnat`) |
 
 Examples with the C64 library need `c64lib.cma` on the command line of

@@ -46,7 +46,7 @@ let primes n =
 let () =
   install ();
   init 0;
-  [%irq "music_irq"] C64.Irq.Cia1_a;        (* the system tick: the Kernal goes on *)
+  [%irq "music_irq"] C64.Hw.Irq.Cia1_a;        (* the system tick: the Kernal goes on *)
   print_string "music plays while this runs"; print_newline ();
   let f0 = frames () in
   let n = ref 0 in
@@ -56,5 +56,5 @@ let () =
   Printf.printf "frames played meanwhile: %d\n" (f1 - f0);
   print_string "press a key"; print_newline ();
   while C64.Key.get () = '\000' do () done;
-  C64.Irq.clear C64.Irq.Cia1_a;
+  C64.Hw.Irq.clear C64.Hw.Irq.Cia1_a;
   C64.Sound.init ~detect_clock:false ()      (* silence *)

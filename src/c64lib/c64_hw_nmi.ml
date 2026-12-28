@@ -17,3 +17,11 @@
 
 external block : unit -> unit = "caml_nonstd_hw_nmi_block"
 external unblock : unit -> unit = "caml_nonstd_hw_nmi_unblock"
+
+type source = Cia2_a | Cia2_b
+
+external clear_ : int -> unit = "caml_nonstd_irq_clear"
+
+let code = function Cia2_a -> 6 | Cia2_b -> 7
+
+let clear s = clear_ (code s)

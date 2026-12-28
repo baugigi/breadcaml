@@ -5,6 +5,7 @@ c64_hw_color
 c64_hw_mem
 c64_hw_mem8
 c64_hw_nmi
+c64_hw_irq
 c64_hw_sid
 c64_hw_userport
 c64_hw_vic
@@ -20,7 +21,6 @@ c64_mcu_uart
 c64_screen
 c64_ui
 c64_sound
-c64_irq
 c64_disk
 c64_gfx
 c64_mcu_i2c

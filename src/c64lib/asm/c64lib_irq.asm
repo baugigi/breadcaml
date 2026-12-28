@@ -13,10 +13,10 @@
 ;; ——————————————————————————————————————————————————————————————————————
 ;; -----------------------------------------------------------------------------
 ;; -----------------------------------------------------------------------------
-;;                  C64.Irq - interrupt handlers written in assembly
+;;                  C64.Hw.Irq and C64.Hw.Nmi - interrupt handlers written in assembly
 ;; -----------------------------------------------------------------------------
 ;; The program registers assembly routines (labels of its own .asm files, see
-;; [%irq "label"] in c64_irq.mli) for the interrupt sources below. One stub,
+;; [%irq "label"] and [%nmi "label"] in c64_hw_irq.mli and c64_hw_nmi.mli) for the interrupt sources below. One stub,
 ;; chained to the IRQ vector (CINV) and one chained to the NMI vector (NMINV),
 ;; finds out which sources have fired and calls the routine registered for each
 ;; (JSR: it ends with RTS).

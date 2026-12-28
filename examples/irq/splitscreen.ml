@@ -55,7 +55,7 @@ let () =
   C64.Screen.clear ();
   C64.Screen.locate 0 24;               (* the last row: the others scroll up *)
   (* the interrupt: Kernal tick (CIA 1 timer) off, raster on, line 205 *)
-  [%irq "split_irq"] C64.Irq.Raster;
+  [%irq "split_irq"] C64.Hw.Irq.Raster;
   Hw.Cia1.poke 0x0D 0x7F;
   Hw.Vic.poke 0x12 205;      (* IRQ_TOP of splitscreen.asm *)
   Hw.Vic.poke 0x1A 1;
@@ -73,7 +73,7 @@ let () =
   loop ();
   (* back to normal *)
   Hw.Vic.poke 0x1A 0;
-  C64.Irq.clear C64.Irq.Raster;
+  C64.Hw.Irq.clear C64.Hw.Irq.Raster;
   Hw.Cia1.poke 0x0D 0x81;
   Hw.Mem.unsafe_poke 0x288 4;
   G.exit ()

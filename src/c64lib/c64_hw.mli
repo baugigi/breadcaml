@@ -36,6 +36,9 @@ module Mem8 = C64_hw_mem8
 (** Blocking of the non maskable interrupt. *)
 module Nmi = C64_hw_nmi
 
+(** IRQ handlers in assembly, see {!C64_hw_irq}. *)
+module Irq = C64_hw_irq
+
 (** Chip registers. [peek off] / [poke off v] access the register at offset
     [off] from the chip base (0..127); [v] is masked to 8 bits. No checks. *)
 

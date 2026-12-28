@@ -72,7 +72,7 @@ module Sprite = C64_sprite
 module Sound = C64_sound
 
 (** Interrupt handlers written in assembly. *)
-module Irq = C64_irq
+module Irq = C64_hw_irq [@@ocaml.deprecated "C64.Irq is now C64.Hw.Irq (the NMI sources are in C64.Hw.Nmi)"]
 
 (** RAM expansion (REU 17xx, RAD and clones): DMA transfers, detection and
     fixed-size slots; bitmap pages and sprite definitions. *)

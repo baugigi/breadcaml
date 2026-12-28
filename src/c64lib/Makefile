@@ -49,12 +49,12 @@ all: lib man doc
 # only a facade made of module aliases: C64.Screen is C64_screen.
 # The submodules of C64.Hw and C64.Mcu are units of their own too (C64.Hw.Mem
 # is C64_hw_mem, ...), listed before their parent unit.
-HW_UNITS  := c64_hw_mem c64_hw_mem8 c64_hw_nmi c64_hw_vic c64_hw_sid \
+HW_UNITS  := c64_hw_mem c64_hw_mem8 c64_hw_nmi c64_hw_irq c64_hw_vic c64_hw_sid \
              c64_hw_cia c64_hw_cia1 c64_hw_cia2 c64_hw_userport \
              c64_hw_kernal c64_hw_color
 MCU_UNITS := c64_mcu_base c64_mcu_gpio c64_mcu_time c64_mcu_pulse c64_mcu_spi \
              c64_mcu_uart c64_mcu_i2c c64_mcu_tone
-UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_ui c64_gfx c64_sprite c64_sound c64_irq c64_reu \
+UNITS := $(HW_UNITS) c64_hw c64_key c64_screen c64_ui c64_gfx c64_sprite c64_sound c64_reu \
          $(MCU_UNITS) c64_mcu c64_disk c64_sd2iec c64_ramdisk c64_vec c64_overlay c64
 MLIS  := $(UNITS:=.mli)
 

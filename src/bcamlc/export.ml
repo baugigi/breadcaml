@@ -172,8 +172,8 @@ let export ~bytefile ~asmfile ~prgfile ~externs ~top_of_mem ~stack_pages
     let dropped = Peephole.dropped_prims icode prim in
     let notable = Peephole.notable_prims icode prim dropped in
     Primitives.export_used_prims ch prim dropped notable;
-    (* [%irq "label"] (C64.Irq): the primitive caml_irq__label registers the routine
-       "label" of an assembly file of the program (see c64_irq.mli) *)
+    (* [%irq "label"] (C64.Hw.Irq, [%nmi] of C64.Hw.Nmi): the primitive caml_irq__label registers the routine
+       "label" of an assembly file of the program (see c64_hw_irq.mli) *)
     let irqs = List.filteri (fun p _ -> not dropped.(p)) (Array.to_list prim)
                |> List.filter (fun n -> String.length n > 10 && String.sub n 0 10 = "caml_irq__") in
     if irqs <> [] then output_string ch "!set caml_IRQ_ANY = 1\n";

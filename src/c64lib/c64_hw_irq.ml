@@ -14,12 +14,11 @@
 
 type source =
   | Cia1_a | Cia1_b | Raster | Sprite_bg | Sprite_sprite | Light_pen
-  | Cia2_a | Cia2_b
 
 external clear_ : int -> unit = "caml_nonstd_irq_clear"
 
 let code = function
   | Cia1_a -> 0 | Cia1_b -> 1 | Raster -> 2 | Sprite_bg -> 3
-  | Sprite_sprite -> 4 | Light_pen -> 5 | Cia2_a -> 6 | Cia2_b -> 7
+  | Sprite_sprite -> 4 | Light_pen -> 5
 
 let clear s = clear_ (code s)

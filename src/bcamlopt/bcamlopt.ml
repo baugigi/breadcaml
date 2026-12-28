@@ -387,8 +387,8 @@ let () =
   (match !heap_end with Some h -> wf "caml_heap_end = $%04x" h; wf "caml_prot_end = $%04x" h | None -> ());
   wf "!source \"%s/c64defs.asm\"" !o_libdir;
   SS.iter (fun n -> wf "caml_PRIM__%s = 1" n) !used;
-  (* [%irq "label"] (C64.Irq): the primitive caml_irq__label registers the routine
-     "label" of an assembly file of the program (see c64_irq.mli) *)
+  (* [%irq "label"] (C64.Hw.Irq, [%nmi] of C64.Hw.Nmi): the primitive caml_irq__label registers the routine
+     "label" of an assembly file of the program (see c64_hw_irq.mli) *)
   let irqs = List.sort_uniq compare (List.filter (fun n -> String.length n > 10 && String.sub n 0 10 = "caml_irq__") (called_names texts)) in
   if irqs <> [] then w "!set caml_IRQ_ANY = 1";
   SS.iter (fun k -> wf "caml_NF__%s = 1" k) !nf_used;

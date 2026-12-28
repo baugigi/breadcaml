@@ -550,16 +550,34 @@ caml_hw_blit_ram
 }
 
 ;; ---- NMI blocking ------------------------------------------------------------
-;; Nmi.block: the Kernal NMI vector is pointed to an RTI and a CIA2 timer NMI is
+;; Nmi.block: the NMI vector is pointed to an RTI and a CIA2 timer NMI is
 ;; forced. The RTI does not read $DD0D (no ACK): CIA2 keeps /NMI low, no further
 ;; edge can occur (RESTORE key included) until Nmi.unblock (or program exit).
-;; Needed by peek_ram/peek_at_ram, which run with all ROMs switched off.
+;; Needed by peek_ram/peek_at_ram outside $A000-$BFFF, which run with all ROMs
+;; switched off. The vector that was in use (the Kernal's, or the stub of the
+;; [%nmi] handlers, see c64lib_irq.asm) is saved, and put back by unblock; a
+;; second block leaves the saved vector alone. The CIA2 interrupt mask is
+;; cleared by both: the NMI handlers must be enabled again by the program.
+
+!ifdef caml_AUX__caml_hw_nmi_data {
+caml_hw_nmi_data                        ;+0,+1: NMI vector found by block
+        !word 0                         ;+2: <> 0 if block is in effect
+        !byte 0
+}
 
 !ifdef caml_PRIM__caml_nonstd_hw_nmi_block {
 caml_nonstd_hw_nmi_block
         PHP
         SEI
-        LDA # <@rti
+        LDA caml_hw_nmi_data + 2
+        BNE @have
+        LDA C64_NMINV
+        STA caml_hw_nmi_data
+        LDA C64_NMINV + 1
+        STA caml_hw_nmi_data + 1
+        LDA # 1
+        STA caml_hw_nmi_data + 2
+@have   LDA # <@rti
         STA C64_NMINV
         LDA # >@rti
         STA C64_NMINV + 1
@@ -590,11 +608,20 @@ caml_nonstd_hw_nmi_unblock
         LDA # C64_CIA_ICR_ALL
         STA C64_CIA2_ICR             ;disable all CIA2 interrupt sources
         LDA C64_CIA2_ICR             ; and acknowledge pending ones
-        LDA # <C64_KNMI
+        LDA caml_hw_nmi_data + 2
+        BEQ @kern                       ;not blocked: the Kernal's vector, as before
+        LDA caml_hw_nmi_data
+        STA C64_NMINV
+        LDA caml_hw_nmi_data + 1
+        STA C64_NMINV + 1
+        LDA # 0
+        STA caml_hw_nmi_data + 2
+        BEQ @done
+@kern   LDA # <C64_KNMI
         STA C64_NMINV
         LDA # >C64_KNMI
         STA C64_NMINV + 1
-        PLP
+@done   PLP
         +caml_hw_ret_unit
         RTS
 }

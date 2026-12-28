@@ -12,7 +12,10 @@
    progetto.
    —————————————————————————————————————————————————————————————————————— *)
 
-(** Interrupt handlers written in assembly.
+(** This is the module {!C64_hw.Irq}: use it with that name.
+
+    Interrupt handlers (IRQ) written in assembly. The NMI sources (the CIA 2 timers)
+    are in {!C64_hw.Nmi}.
 
     The program gives a routine of its own, written in an assembly file linked
     with it, to be called by an interrupt source; the interrupt stub of the
@@ -20,7 +23,7 @@
     it and of going on to the Kernal handler (keyboard scan, clock).
 
     {[
-      let () = [%irq "my_irq"] Irq.Raster
+      let () = [%irq "my_irq"] C64.Hw.Irq.Raster
     ]}
 
     [[%irq "label"]] (a syntax extension of the BreadCaml preprocessor) stands
@@ -51,11 +54,9 @@ type source =
   | Sprite_bg     (** VIC collision sprite - background (IRQ) *)
   | Sprite_sprite (** VIC collision sprite - sprite (IRQ) *)
   | Light_pen     (** VIC light pen (IRQ) *)
-  | Cia2_a        (** CIA2 timer A (NMI) *)
-  | Cia2_b        (** CIA2 timer B (NMI) *)
 
 val code : source -> int
-(** The number of the source in the runtime (0..7). Used by [[%irq]]. *)
+(** The number of the source in the runtime (0..5). Used by [[%irq]]. *)
 
 val clear : source -> unit
 (** [clear s]: the source has no routine any more. *)

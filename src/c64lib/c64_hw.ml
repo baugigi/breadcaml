@@ -20,6 +20,8 @@ module Mem8 = C64_hw_mem8
 
 module Nmi = C64_hw_nmi
 
+module Irq = C64_hw_irq
+
 module Vic = C64_hw_vic
 
 module Sid = C64_hw_sid

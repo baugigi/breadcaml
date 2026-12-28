@@ -42,7 +42,7 @@
     {b Timing.} The DMA takes about one cycle per byte and stops the CPU
     (and so delays the IRQs) for that time: 8000 bytes are less than half a
     PAL frame (19656 cycles). Do the large transfers in the vertical blanking
-    (see {!C64_irq}, raster) to avoid visible glitches.
+    (see {!C64_hw_irq}, raster) to avoid visible glitches.
 
     {b Not covered by the sources} (unverified on a real REU, tested on
     VICE 3.10): the state of the registers after a verify error (the
