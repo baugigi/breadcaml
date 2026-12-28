@@ -1798,6 +1798,45 @@ It shows how to wait for a raster line inside the routine, why the CIA 1 timer
 interrupt must be switched off in such a program, and how long the stub takes to
 call the routine (about 2 raster lines on VICE).
 
+#### 10.6.1 Music in the background (GoatTracker)
+
+The music of a program can be composed with [GoatTracker 2](https://sourceforge.net/projects/goattracker2/)
+(GPL-2-or-later, like BreadCaml) and played by its own player, which the
+relocator (`gt2reloc`) packs with the tune at the address you give it. BreadCaml
+does not include or change GoatTracker: it is only a build tool. The player is called by an
+interrupt routine, once per frame, and the OCaml program goes on with its work:
+
+* the player has an `init` at its first address (`A` = subtune, from 0) and a `play`
+  at that address + 3, which must be called once per frame; with the options of the
+  relocator for sound effects (and volume) there are two more entries, at + 6 and + 9
+  (the readme of GoatTracker, section 5.1, describes them);
+* it uses **two consecutive zero page bytes**, that you choose when you pack it.
+  The runtime of the three compilers does not use `$F7-$F8` (nor `$F9-$FA`): they are
+  the RS-232 buffer pointers of the Kernal, which matter only if the program opens the
+  RS-232 channel. With those two bytes the player needs no zero page swap and
+  costs nothing but the cycles of one `play` per frame;
+* the player goes **above the heap**, where the default `-mem` leaves room: `$C000`.
+
+`examples/sound/` has the three small routines of the glue (`gtmusic.asm`):
+`music_install` copies the tune from the program to its address (the `.prg` is
+not padded up to `$C000`), `music_init` calls `init`, and `music_irq` is the handler
+registered with `[%irq "music_irq"] C64.Irq.Cia1_a` (the system tick, 50/60 Hz: the
+Kernal goes on with the keyboard and the clock). Call `init` **before** registering
+the handler. The relocator is run on your computer, for example
+`gt2reloc song.sng tune.prg -Z F7 -W C0` (the options listed here are those of `ltreloc`, a
+relocator of the same family: check them with the help of your `gt2reloc`), and the file goes into the program with
+`!pseudopc MUSIC_BASE { !binary "tune.prg",,2 }` (the first two bytes of a `.prg` are its
+load address). The tune in the example is a **stand-in** (a note every 16 frames, read
+through the zero page pointer, to show that the pointer and the runtime do not
+interfere): it is not a GoatTracker player, and no real GoatTracker tune was run. The output of
+`gt2reloc` and the player entries come from the documentation of GoatTracker.
+
+Measured on VICE with the stand-in: the OCaml program (the primes below 500, five times)
+and the music run together with `bcamlc`, `bcamlnat` and `bcamlopt`, the result is the
+same and the player is called 591, 318 and 134 times during the work (the slower
+the compiler, the longer it takes). The sound itself was not heard: the SID registers
+cannot be read back.
+
 ### 10.7 RAM expansion: REU, RAD and clones (`C64.Reu`)
 
 The REC chip of the Commodore REU 1700/1750/1764 and of the compatible units

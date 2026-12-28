@@ -23,6 +23,7 @@ say how to compile it.
 | `graph/cadspline.ml` | B-splines | `[%cad "SPLINE ..."]`, open and closed, with the control polygons; flattened by the compiler | all |
 | `graph/cadarcs.ml` | arcs, circles, CEN/QUA/TAN | `[%cad "ARC ..."]`, `CIRCLE`, tangents from a point, quadrant points; all flattened by the compiler | all |
 | `graph/cadfan.ml` | rotating fan | 28 lines written as `[%cad "LINE x1,y1 x2,y2"]` (coordinates computed by the compiler), rotated with `Vec.draw` until a key is pressed | all |
+| `sound/gtmusic.ml`, `sound/gtmusic.asm`, `sound/gtmusic.c` | music in the background | a player relocated by GoatTracker's `gt2reloc` called once per frame by `[%irq]` (`C64.Irq.Cia1_a`) while the OCaml program works; the tune of the example is a stand-in | all |
 | `sql/books.ml` | home library | `Sqllib` (tables, indexes, transactions, joins) on a D64 disk image | `bcamlc` (too big for `bcamlnat`) |
 
 Examples with the C64 library need `c64lib.cma` on the command line of
