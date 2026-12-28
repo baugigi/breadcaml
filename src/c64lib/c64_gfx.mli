@@ -33,24 +33,60 @@ module Hw = C64_hw
 
 type mode = Hires | Multicolor
 
-type layout = {
-  bank : int;    (** VIC bank 0..3 (bank 3 only with [-kernal-off]). *)
-  screen : int;  (** Screen matrix offset in the bank: multiple of 0x400, not
-                     in 0x1000-0x1FFF of banks 0 and 2 (char ROM image). *)
-  bitmap : int;  (** Bitmap offset in the bank: 0x2000, or 0 only in bank 1
-                     (offset 0 of banks 0 and 2 shows the char ROM). *)
-  sprites : int; (** Sprite data offset in the bank (used by [Sprite]). *)
-}
+(** {b Layouts.} The VIC sees 16 KB (a "bank") and the bitmap can start only at
+    offset $0000 or $2000 in it; the screen matrix (1000 bytes) is in one of the
+    slots of 1 KB of the bank that are not the bitmap, nor the character ROM
+    image ($1000-$1FFF of banks 0 and 2), nor the I/O window (bank 3, from
+    $1000). That leaves 28 layouts, named by the address of the bitmap
+    ([Bmap2000] is bank 0, ...); the argument is the offset of the screen
+    matrix in the bank, [Scr0400] is [$0400].
 
-val bank2 : layout  (** bank 2: screen $8000, bitmap $A000. *)
+    {v
+      constructor  bank  bitmap (offset)  screens (offset in the bank)
+      Bmap2000      0    $2000 ($2000)    $0000 $0400 $0800 $0C00
+      Bmap4000      1    $4000 ($0000)    $2000 .. $3C00 (8, step $400)
+      Bmap6000      1    $6000 ($2000)    $0000 .. $1C00 (8, step $400)
+      BmapA000      2    $A000 ($2000)    $0000 $0400 $0800 $0C00
+      BmapE000      3    $E000 ($2000)    $0000 $0400 $0800 $0C00
+    v}
+
+    Bank 3 needs [-kernal-off] and [-mem 0xBFFF] (the heap stays below
+    $C000; do not combine with [-stack-hi]). Not all of them are usable in
+    practice: bank 0 is where the program lives. {!init} rejects the layouts
+    that overlap the memory of the program. *)
+type lo_scr = Scr0000 | Scr0400 | Scr0800 | Scr0C00
+type scr = Scr0000 | Scr0400 | Scr0800 | Scr0C00
+         | Scr1000 | Scr1400 | Scr1800 | Scr1C00
+(** [lo_scr] and [scr] have constructors of the same names: as the argument of a
+    layout the expected type tells which is meant; written alone, [Scr0400] is
+    the one of [scr]. *)
+type hi_scr = Scr2000 | Scr2400 | Scr2800 | Scr2C00
+            | Scr3000 | Scr3400 | Scr3800 | Scr3C00
+
+type layout =
+  | Bmap2000 of lo_scr
+  | Bmap4000 of hi_scr
+  | Bmap6000 of scr
+  | BmapA000 of lo_scr
+  | BmapE000 of lo_scr
+
+val bank : layout -> int
+(** VIC bank 0..3. *)
+
+val screen : layout -> int
+(** Offset of the screen matrix in the bank. *)
+
+val bitmap : layout -> int
+(** Offset of the bitmap in the bank ($0000 or $2000). *)
+
+val bank1 : layout
+[@@deprecated "use Bmap6000 Scr0000 (screen $4000, bitmap $6000; -mem 0x3FFF)"]
+val bank2 : layout
+[@@deprecated "use BmapA000 Scr0000 (screen $8000, bitmap $A000; -mem 0x7FFF)"]
 val bank3 : layout
-(** bank 3 (needs [-kernal-off], and [-mem 0xBFFF] so that the heap
-    stays below $C000): screen $C000, sprite pointers $C3F8, sprite data
-    $C400-$CFFF (blocks 16..63), bitmap $E000-$FF3F. The screen offset must be
-    < 0x1000 (the I/O window $D000-$DFFF is not RAM for the CPU); bitmap offset
-    0x2000. Do not combine with [-stack-hi] (the stack would overlap the
-    bitmap): use [-kernal-off -mem 0xBFFF]. *)
-val bank1 : layout  (** bank 1: screen $4000, bitmap $6000; needs [-mem 0x3FFF]. *)
+[@@deprecated "use BmapE000 Scr0000 (screen $C000, bitmap $E000; -kernal-off -mem 0xBFFF)"]
+(** The old names: [bank1] = [Bmap6000 Scr0000], [bank2] = [BmapA000 Scr0000],
+    [bank3] = [BmapE000 Scr0000]. *)
 
 val init : ?mode:mode -> layout -> unit
 (** Switches to bitmap mode (default [Hires]). Resets pen and window.

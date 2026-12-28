@@ -54,7 +54,7 @@ let () =
   ignore (cell, hook, petal)
 
 let () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;
   Gfx.clear (); Gfx.pen 1;
   let m = M.create () in

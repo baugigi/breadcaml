@@ -45,7 +45,7 @@ let () =
   ignore guide
 
 let () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;                     (* white on black *)
   Gfx.clear (); Gfx.pen 1;
   let m = M.create () in

@@ -63,7 +63,7 @@ let () =
   ignore (big, hole, c, r, arc, chord, r1, r2, hex, ring, u, seg)
 
 let () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;
   Gfx.clear (); Gfx.pen 1;
   let m = M.create () in

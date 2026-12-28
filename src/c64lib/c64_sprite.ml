@@ -24,14 +24,14 @@ let lay = ref Gfx.bank2
 let setup l = lay := l
 let layout () = !lay
 
-let ptr_page () = !lay.Gfx.bank * 64 + (!lay.Gfx.screen lsr 8) + 3
+let ptr_page () = Gfx.bank !lay * 64 + (Gfx.screen !lay lsr 8) + 3
 let sn n = clamp 0 7 n
 
 let setb reg n b =
   let v = Hw.Vic.peek reg in
   Hw.Vic.poke reg (if b then v lor (1 lsl n) else v land (lnot (1 lsl n)))
 
-let page blk = !lay.Gfx.bank * 64 + (blk lsr 2)
+let page blk = Gfx.bank !lay * 64 + (blk lsr 2)
 let off blk = (blk land 3) * 64
 
 let define blk data =

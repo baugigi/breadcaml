@@ -41,7 +41,7 @@ let () =
   ignore [%cad "SPLINE 250,110 270,150 210,190 170,160 150,110 190,80 CLOSE"]
 
 let () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;                     (* white on black *)
   Gfx.clear (); Gfx.pen 1;
   let m = M.create () in

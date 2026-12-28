@@ -511,7 +511,7 @@ tells which case applies. The poke protection of `Hw.Mem.poke` covers the memory
 of the program.
 
 **Third graphics layout.** With `-kernal-off` the VIC bank 3 can be used:
-`Gfx.bank3` has the screen at `$C000`, the sprite pointers at `$C3F8`, the sprite
+`Gfx.BmapE000 Gfx.Scr0000` has the screen at `$C000`, the sprite pointers at `$C3F8`, the sprite
 data in `$C400-$CFFF` (blocks 16..63) and the bitmap at `$E000-$FF3F`
 (see [5.4](#54-memory-screen-and-graphics-layouts)); build with `-kernal-off -mem 0xBFFF`, not with `-stack-hi`.
 
@@ -923,12 +923,17 @@ with `-kernal-off` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitive
 which case applies. Addresses are given as (page, offset) pairs where an `int`
 cannot hold them ([2.2](#22-integers)).
 
-The graphics module `Gfx` has the layouts of the VIC-II banks. The third one,
-**`Gfx.bank3`**, uses the VIC bank 3 (`$C000-$FFFF`): the screen at `$C000`, the
+The graphics module `Gfx` has the 28 layouts of the VIC-II banks as a variant, named
+by the address of the bitmap, with the position of the screen matrix as argument:
+`Bmap2000` (bank 0), `Bmap4000` and `Bmap6000` (bank 1, bitmap at offset 0 or at
+`$2000`), `BmapA000` (bank 2) and `BmapE000` (bank 3); for instance
+`Gfx.init (Gfx.BmapA000 Gfx.Scr0000)` is the screen at `$8000` and the bitmap at `$A000`.
+The old `Gfx.bank1`, `bank2` and `bank3` are deprecated aliases of `Bmap6000 Scr0000`,
+`BmapA000 Scr0000` and `BmapE000 Scr0000`. The layout of bank 3 has the screen at `$C000`, the
 sprite pointers at `$C3F8`, the sprite data in `$C400-$CFFF` (blocks 16 to 63)
 and the bitmap at `$E000-$FF3F`; the I/O area `$D000-$DFFF` is not touched.
 It is incompatible with `-stack-hi`, and the program must be built with
-`-kernal-off -mem 0xBFFF` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)). The other layouts are described in the
+`-kernal-off -mem 0xBFFF` ([3.9](#39-memory-layout-the-kernal-banked-out-user-primitives)). The table of the layouts is in the
 documentation of `Gfx` (`man 3bc C64`).
 
 ### 5.5 Bytes without conversions (`Smallint`)

@@ -45,7 +45,7 @@ let print_line s = print_string s; print_newline ()
 
 let () =
   (* graphics *)
-  G.init G.bank2;
+  G.init (G.BmapA000 G.Scr0000);
   Hw.Vic.poke 0x20 0;                   (* black border *)
   picture ();
   (* text: the Kernal prints into the matrix $8800 (cursor, scrolling, input) *)

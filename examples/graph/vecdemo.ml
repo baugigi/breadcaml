@@ -55,7 +55,7 @@ let report what reps t0 =
    ((ink lsl 4) lor paper): without [Gfx.colors] they are whatever was in
    RAM (the power-on pattern, typically). *)
 let graphics () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;                     (* white on black *)
   Gfx.clear (); Gfx.pen 1
 

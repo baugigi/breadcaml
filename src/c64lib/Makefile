@@ -66,7 +66,7 @@ lib:
 	$(MAKE) $(lib_tgt)
 
 %.cmi: %.mli
-	$(OCAMLC_UNSAFE) $(OCFLAGS) -c $<
+	$(OCAMLC_UNSAFE) $(PPX) $(OCFLAGS) -c $<
 
 %.cmo: %.ml %.cmi
 	$(OCAMLC_UNSAFE) $(PPX) $(OCFLAGS) -c $<

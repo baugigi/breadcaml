@@ -35,7 +35,7 @@ module Ui = C64_ui
 
     {b Memory.} The VIC sees 16 KB at a time ("bank"). The program must
     leave the bitmap area outside the OCaml stack: with the standard
-    [bank2] layout run with [-mem 0x7FFF] (stack below $8000):
+    [BmapA000 Scr0000] layout run with [-mem 0x7FFF] (stack below $8000):
     {v
       $8000-$83E7  screen matrix (colors)      $83F8-$83FF sprite pointers
       $8400-$8FFF  sprite data (pointers 16..63)
@@ -43,7 +43,7 @@ module Ui = C64_ui
       $A000-$BF3F  bitmap (RAM under the BASIC ROM, handled automatically)
       $BF40-$BFFF  3 more sprite blocks (pointers 253..255)
     v}
-    {b Bank 3} ([Gfx.bank3], only with [-kernal-off -mem 0xBFFF]):
+    {b Bank 3} ([Gfx.BmapE000 Gfx.Scr0000], only with [-kernal-off -mem 0xBFFF]):
     screen $C000, sprite pointers $C3F8, sprite data $C400-$CFFF (pointers
     16..63), bitmap $E000-$FF3F; the heap and stack get $0800-$BFFF.
     {b Interrupts.} Do not rely on the BASIC ROM while the bitmap is in
@@ -55,8 +55,8 @@ module Gfx = C64_gfx
     array or string can be discarded (it becomes garbage) right after
     [define]. A block is 64 bytes; [blk] is the block number in the VIC bank
     (address in the bank = [blk * 64]) and is also the sprite pointer value.
-    With [Gfx.bank2] blocks 16..63 are free ($8400-$8FFF; 253..255 too).
-    Call [setup] with the same layout given to [Gfx.init] (default [Gfx.bank2]).
+    With [Gfx.BmapA000 Gfx.Scr0000] blocks 16..63 are free ($8400-$8FFF; 253..255 too).
+    Call [setup] with the same layout given to [Gfx.init] (default [Gfx.BmapA000 Gfx.Scr0000]).
     Sprite numbers are 0..7. Sprite pixel (24,50) is the top left of the
     320x200 screen area. *)
 module Sprite = C64_sprite

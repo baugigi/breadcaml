@@ -15,11 +15,48 @@
 module Hw = C64_hw
 
 type mode = Hires | Multicolor
-type layout = { bank : int; screen : int; bitmap : int; sprites : int }
+(* The layouts are a finite set (28): see the .mli.  The constructors of lo_scr
+   are also in scr (the type of the second one wins when nothing says which one is
+   meant; as arguments of Bmap*, the expected type decides).  No polymorphic
+   variants: the compilers rename their tags program by program (PolyvarPPX), so
+   a library cannot show them in its interface. *)
+type lo_scr = Scr0000 | Scr0400 | Scr0800 | Scr0C00
+type scr = Scr0000 | Scr0400 | Scr0800 | Scr0C00
+         | Scr1000 | Scr1400 | Scr1800 | Scr1C00
+type hi_scr = Scr2000 | Scr2400 | Scr2800 | Scr2C00
+            | Scr3000 | Scr3400 | Scr3800 | Scr3C00
 
-let bank2 = { bank = 2; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
-let bank3 = { bank = 3; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
-let bank1 = { bank = 1; screen = 0; bitmap = 0x2000; sprites = 0x0400 }
+type layout =
+  | Bmap2000 of lo_scr
+  | Bmap4000 of hi_scr
+  | Bmap6000 of scr
+  | BmapA000 of lo_scr
+  | BmapE000 of lo_scr
+
+(* the offsets are the same numbers as the names: the first constructor of each
+   type is 0, and they go on by $400 *)
+let lo_off (s : lo_scr) = match s with
+  | Scr0000 -> 0x0000 | Scr0400 -> 0x0400 | Scr0800 -> 0x0800 | Scr0C00 -> 0x0C00
+let scr_off (s : scr) = match s with
+  | Scr0000 -> 0x0000 | Scr0400 -> 0x0400 | Scr0800 -> 0x0800 | Scr0C00 -> 0x0C00
+  | Scr1000 -> 0x1000 | Scr1400 -> 0x1400 | Scr1800 -> 0x1800 | Scr1C00 -> 0x1C00
+let hi_off = function
+  | Scr2000 -> 0x2000 | Scr2400 -> 0x2400 | Scr2800 -> 0x2800 | Scr2C00 -> 0x2C00
+  | Scr3000 -> 0x3000 | Scr3400 -> 0x3400 | Scr3800 -> 0x3800 | Scr3C00 -> 0x3C00
+
+let bank = function
+  | Bmap2000 _ -> 0 | Bmap4000 _ | Bmap6000 _ -> 1 | BmapA000 _ -> 2 | BmapE000 _ -> 3
+
+let screen = function
+  | Bmap2000 s | BmapA000 s | BmapE000 s -> lo_off s
+  | Bmap4000 s -> hi_off s
+  | Bmap6000 s -> scr_off s
+
+let bitmap = function Bmap4000 _ -> 0 | _ -> 0x2000
+
+let bank1 = Bmap6000 (Scr0000 : scr)
+let bank2 = BmapA000 (Scr0000 : lo_scr)
+let bank3 = BmapE000 (Scr0000 : lo_scr)
 
 external prim_init : int -> int -> int -> int -> unit = "caml_nonstd_gfx_init"
 external prim_exit : unit -> unit = "caml_nonstd_gfx_exit"
@@ -37,11 +74,11 @@ let active = ref false
 let width () = if !cur_mode = Hires then 320 else 160
 let height = 200
 
-let page l = l.bank * 64 + (l.screen lsr 8)
-let bitmap_page () = !cur.bank * 64 + (!cur.bitmap lsr 8)
+let page l = bank l * 64 + (screen l lsr 8)
+let bitmap_page () = bank !cur * 64 + (bitmap !cur lsr 8)
 
 let init ?(mode = Hires) l =
-  prim_init l.bank l.screen l.bitmap (if mode = Hires then 0 else 1);
+  prim_init (bank l) (screen l) (bitmap l) (if mode = Hires then 0 else 1);
   cur := l; cur_mode := mode; active := true
 
 let exit () = if !active then (prim_exit (); active := false)

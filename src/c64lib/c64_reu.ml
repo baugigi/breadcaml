@@ -239,8 +239,8 @@ module Gfx = struct
   let check s = if Store.slot_size s <> slot_size then bad "Gfx"
 
   (* page of the bitmap and of the screen matrix in the 64 KB of the C64 *)
-  let bm_page (l : C64_gfx.layout) = l.bank * 64 + l.bitmap / 256
-  let sc_page (l : C64_gfx.layout) = l.bank * 64 + l.screen / 256
+  let bm_page (l : C64_gfx.layout) = C64_gfx.bank l * 64 + C64_gfx.bitmap l / 256
+  let sc_page (l : C64_gfx.layout) = C64_gfx.bank l * 64 + C64_gfx.screen l / 256
 
   let save ?(color = true) l s i =
     check s;
@@ -271,7 +271,7 @@ module Sprite = struct
       bad "Sprite"
 
   (* page and offset of the block [blk] in the VIC bank of the sprites *)
-  let pg blk = (C64_sprite.layout ()).C64_gfx.bank * 64 + blk / 4
+  let pg blk = C64_gfx.bank (C64_sprite.layout ()) * 64 + blk / 4
   let off_ blk = (blk land 3) * 64
 
   let save s i ~blk ?(n = 1) () =

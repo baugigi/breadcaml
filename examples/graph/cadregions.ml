@@ -59,7 +59,7 @@ let () =
   ignore (c1, r1, c2, c3, c4, c5, arc, chord, c6, l1, l2)
 
 let () =
-  Gfx.init Gfx.bank2;
+  Gfx.init (Gfx.BmapA000 Gfx.Scr0000);
   Gfx.colors ~ink:1 ~paper:0;
   Gfx.clear (); Gfx.pen 1;
   let m = M.create () in
