@@ -988,8 +988,15 @@ let shake ?(verbose = false) ?prunable ?(icf = false) (texts : string list) (nam
              pair is known to hold that block); the textual `ldy #N / lda
              (zp),y` match would also count the reads through the same pair
              of the blocks it holds later (the destination blocks), keeping
-             fields alive for nothing. *)
-          if in_modsym s && (Some s = last_prefix || (entry && Some s = uprefix)) then begin
+             fields alive for nothing.
+             The same analysis now runs on the code of every unit, not only
+             the last one and the entries: a function of a library module
+             (C64.Vec.init, reading the `ref` cells of its module block) may
+             read a field with Y set long before the access, so the store of
+             that field in the entry code was taken for dead and removed
+             (the program then stored through a null pointer).  Being
+             conservative, the analysis can only keep more fields alive. *)
+          if in_modsym s then begin
             let re = Str.regexp ("\tldy #\\([0-9]+\\)\n\tlda (" ^ Str.quote (gs m 2) ^ "),y\n") in
             List.iter (fun (m2 : mt) ->
                 let f2 = (s, int_of_string (gs m2 1)) in
