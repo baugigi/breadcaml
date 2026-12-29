@@ -3,15 +3,25 @@
                           Progetto BreadCaml
 ----------------------------------------------------------------------
 
-Hereinafter,  "The BreadCaml  Project" refers  to all  files contained
-within this distribution.
+  This license is provided in English  and in Italian.  As regards the
+rights granted by  it for distribution or use within  the territory of
+the  Italian Republic,  including the  resolution of  disputes arising
+from such distribution or use, the Italian text (LICENZA-it) prevails.
+Appendix A (APP. A) is provided only in English and is not affected by
+this  rule.   In  every  other  case  the  English  text  (LICENSE-en)
+prevails.
 
                 LICENSES, COPYRIGHT, AND DISTRIBUTION
 
+  Hereinafter, "The  BreadCaml Project" refers to  all files contained
+within this distribution.
+
   "The  BreadCaml Project"  -  (C)  21 Apr  2026  Piero  Furiesi -  is
 distributed under  the terms of  the GNU GENERAL PUBLIC  LICENSE (GPL)
-version 2, the full text of which  is included at the end of this file
-(APP. A).
+version 2, the full text of  which, in the original English version by
+the  Free Software  Foundation, which  prevails in  every case  in the
+absence of  an official translation,  is included  at the end  of this
+file (APP. A).
 
   The  following license  terms  apply to  third-party components  and
 libraries:
@@ -25,14 +35,18 @@ libraries:
      aforementioned    bzip2-compressed    tar    archive,    in   the
      "docs/COPYING" file.
 
-  2. All files  in the "src/stdlib"  directory are a  modified work by
+  2. All  files in the "src/stdlib"  directory are a modified  work by
      Piero Furiesi of the standard library of the "OCaml Core System",
      (C) 1996 INRIA  - Institut National de  Recherche en Informatique
-     et en  Automatique (available at  https://ocaml.org). These files
-     are distributed under the terms of  the GNU LESSER GENERAL PUBLIC
+     et en  Automatique (available at https://ocaml.org).  These files
+     are distributed under the terms  of the GNU LESSER GENERAL PUBLIC
      LICENSE (LGPL) version 2.1 with the so-called "OCaml LGPL Linking
      Exception", whose text is available  in the "LICENSE" file within
-     the aforementioned directory.
+     the  aforementioned directory.   The files  in "src/stdlib/added"
+     that do not carry the notice "3RD PARTY SOFTWARE" are not part of
+     that  modified work:  they are  original and  fall under  the GNU
+     GENERAL PUBLIC LICENSE (GPL) version 2 with the RUNTIME EXCEPTION
+     below.
 
   3. All  files  in  the  "src/bcamlc/ocamlclean"  directory,  and the
      related patches  in the "src/bcamlc/patches"  directory, are part
@@ -77,42 +91,39 @@ libraries:
                           RUNTIME EXCEPTION
 
   As a special exception to the  GNU General Public License version 2,
-the files listed  in the following Schedule R may  be incorporated, in
+the files listed in the following  Schedule RT may be incorporated, in
 whole or in part, into an executable, bytecode or object file produced
 by the BreadCaml compilers (bcamlc,  bcamlnat, bcamlopt) from your own
 source code (a "Compiled Program").   The Compiled Program may then be
 distributed under  terms of  your choice,  whether or  not it  is free
 software, provided  that it is  not itself  a modified version  of the
-files  in Schedule  R. Source  code  that you  write and  pass to  the
+files  in Schedule  RT. Source  code that  you write  and pass  to the
 compilers (OCaml sources, assembly files, custom primitives) is yours.
 
   This  exception does  not apply  to the  compilers and  tools, which
-remain  under the  GPL version  2, nor  to the  third-party components
-listed above,  whose own  license terms continue  to apply  (the OCaml
-standard  library  files  carry  the   LGPL  with  the  OCaml  linking
-exception, which already covers Compiled  Programs). If you modify the
-files in Schedule R themselves, you  may extend this exception to your
-version, but you are not obliged to do so.
+remain under the GPL version 2,  nor to the third-party components and
+libraries listed above, whose own  license terms continue to apply. If
+you modify  the files in Schedule  RT themselves, you may  extend this
+exception to your version, but you are not obliged to do so.
 
-  Schedule R
+  Schedule RT
 
-  - All *.asm files in the folders:
-    src/asm
-    src/c64lib/asm
-    src/sqllib/asm
+  - All *.asm files in the folders
+      src/asm
+      src/c64lib/asm
+      src/sqllib/asm
 
-  - All *.ml and *.mli files in the folders:
-    src/c64lib
-    src/sqllib
-    src/stdlib/added
+  - All *.ml and *.mli files in the folders
+      src/c64lib
+      src/sqllib
 
-                              LANGUAGES
+  - All *.ml and *.mli files in the folder
+      src/stdlib/added
+    except the files  that carry the notice "3RD  PARTY SOFTWARE" (see
+    item 2).
 
-  This license is  provided in English and in Italian.  As regards the
-rights granted by  it for distribution or use within  the territory of
-the  Italian Republic,  including the  resolution of  disputes arising
-from such distribution or use, the Italian text (LICENZA-it) prevails.
-In every other case the English text (LICENSE-en) prevails.
+  The exception also covers the files generated from the files of this
+Schedule RT (for example *.cmi, *.cmo, *.cmx).
 
                  DISCLAIMER OF WARRANTY AND LIABILITY
 

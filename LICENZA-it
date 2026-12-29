@@ -3,10 +3,17 @@
 			  Progetto BreadCaml
 ----------------------------------------------------------------------
 
-Di seguito, "Progetto BreadCaml" si riferisce a tutti i file contenuti
-in questa distribuzione.
+  Questa licenza è redatta in inglese e in italiano.  Per i diritti da
+essa concessi per  la distribuzione o l'utilizzo  nel territorio della
+Repubblica Italiana, comprese le risoluzioni delle controversie che ne
+derivano, prevale il testo italiano  (LICENZA-it).  In ogni altro caso
+prevale  il  testo inglese  (LICENSE-en).   L'Allegato  A (ALL.  A)  è
+disponibile solo in inglese e non è interessato da questa regola.
 
 	      LICENZE, DIRITTO D'AUTORE E DISTRIBUZIONE
+
+  Di  seguito,  "Progetto  BreadCaml"  si riferisce  a  tutti  i  file
+contenuti in questa distribuzione.
 
   Il  "Progetto  BreadCaml" -  (C)  21  Apr  2026  Piero Furiesi  -  è
 distribuito secondo i  termini della GNU GENERAL  PUBLIC LICENSE (GPL)
@@ -25,18 +32,22 @@ di licenza di seguito specificati:
      termini della  GNU GENERAL  PUBLIC LICENSE  (GPL) versione  2 (si
      veda "docs/COPYING", in inglese, in detto archivio).
 
-  2. Tutti  i  file nella  cartella "src/stdlib"  sono il  prodotto di
-     modifiche  effettuate  da  Piero Furiesi  alla  libreria standard
+  2. Tutti  i file  nella cartella  "src/stdlib" sono  il prodotto  di
+     modifiche  effettuate da  Piero  Furiesi  alla libreria  standard
      dell'"OCaml Core System",  (C) 1996 INRIA -  Institut National de
-     Recherche   en   Informatique   et   en   Automatique   (si  veda
-     https://ocaml.org)  e  sono  distribuiti  nei  termini  della GNU
-     LESSER  GENERAL  PUBLIC  LICENSE  (LGPL)   versione  2.1  con  la
+     Recherche   en   Informatique   et  en   Automatique   (si   veda
+     https://ocaml.org)  e  sono  distribuiti nei  termini  della  GNU
+     LESSER  GENERAL  PUBLIC  LICENSE   (LGPL)  versione  2.1  con  la
      cosiddetta  "OCaml  LGPL  Linking  Exception",  il  cui  testo  è
-     disponibile nel file "LICENSE" (in inglese) in detta cartella.
+     disponibile nel file "LICENSE" (in inglese) in detta cartella.  I
+     file in "src/stdlib/added" privi  dell'avviso "SOFTWARE DI TERZI"
+     non  fanno  parte di  tale  opera  modificata: sono  originali  e
+     rientrano nella GNU  GENERAL PUBLIC LICENSE (GPL)  versione 2 con
+     l'ECCEZIONE PER IL SUPPORTO A TEMPO DI ESECUZIONE qui di seguito.
 
-  3. Tutti i file  nella cartella "src/bcamlc/ocamlclean", e  le patch
+  3. Tutti i  file nella cartella "src/bcamlc/ocamlclean",  e le patch
      ad essi relative nella cartella "src/bcamlc/patches", fanno parte
-     del    progetto    OCamlclean    di    Benoît    Vaugon   (vedere
+     del progetto OCamlclean di Benoît Vaugon (vedere
      https://github.com/bvaugon/ocamlclean),  distribuito  in  origine
      con il  "Contrat de licence  de logiciel libre  CeCILL" / "CeCILL
      free   software   license   agreement"   versione   2.0   (vedere
@@ -74,47 +85,45 @@ di licenza di seguito specificati:
      cui  testo  è   disponibile  nel  file  "LICENSE"   (in  inglese)
      nell'archivio "src/ocaml/ocaml-4.14.5.tar.gz" citato al punto 5.
 
-		       ECCEZIONE PER LA RUNTIME
+	   ECCEZIONE PER IL SUPPORTO A TEMPO DI ESECUZIONE
 
   In  deroga  alla GNU  General  Public  License  versione 2,  i  file
-dell'Elenco R qui di seguito possono essere incorporati, in tutto o in
-parte, in un eseguibile, file di  bytecode o file oggetto prodotto dai
-compilatori  BreadCaml  (bcamlc,  bcamlnat, bcamlopt)  a  partire  dal
+dell'Elenco RT qui  di seguito possono essere incorporati,  in tutto o
+in parte, in  un eseguibile, file di bytecode o  file oggetto prodotto
+dai compilatori  BreadCaml (bcamlc, bcamlnat, bcamlopt)  a partire dal
 codice sorgente dell'utente (un  "Programma Compilato").  Il Programma
 Compilato  può  essere  distribuito   secondo  i  termini  scelti  dal
 distributore, anche qualora  non si tratti di  software libero, purché
 non  costituisca   esso  stesso  una  versione   modificata  dei  file
-dell'Elenco R.  Il  codice scritto e passato  ai compilatori (sorgenti
+dell'Elenco RT.  Il codice scritto  e passato ai compilatori (sorgenti
 OCaml,  file  assembly,  primitive  proprie) resta  di  proprietà  del
 rispettivo autore.
 
   Questa eccezione non si applica ai compilatori e agli strumenti, che
-restano sotto  la GPL versione 2,  né ai componenti di  terzi elencati
-sopra, i cui  termini continuano ad applicarsi (i  file della libreria
-standard di OCaml  sono sotto LGPL con la linking  exception di OCaml,
-che già  copre i Programmi Compilati).   In caso di modifica  dei file
-dell'Elenco  R,  è  possibile   estendere  l'eccezione  alla  versione
-modificata, senza alcun obbligo in tal senso.
+restano sotto la  GPL versione 2, né ai componenti  e alle librerie di
+terze parti  elencati sopra, i  cui termini continuano  ad applicarsi.
+In caso  di modifica  dei file dell'Elenco  RT, è  possibile estendere
+l'eccezione  alla  versione modificata,  senza  alcun  obbligo in  tal
+senso.
 
-  Elenco R
+  Elenco RT
 
-  - Tutti i file *.asm nelle cartelle:
-    src/asm
-    src/c64lib/asm
-    src/sqllib/asm
+  - Tutti i file *.asm nelle cartelle
+      src/asm
+      src/c64lib/asm
+      src/sqllib/asm
 
-  - Tutti i file *.ml e *.mli nelle cartelle:
-    src/c64lib
-    src/sqllib
-    src/stdlib/added
+  - Tutti i file *.ml e *.mli nelle cartelle
+      src/c64lib
+      src/sqllib
 
-				LINGUE
+  - Tutti i file *.ml e *.mli nella cartella
+      src/stdlib/added
+    esclusi i file  che portano l'avviso "SOFTWARE DI  TERZI" (si veda
+    il punto 2).
 
-  Questa licenza è redatta in inglese e in italiano.  Per i diritti da
-essa concessi per  la distribuzione o l'utilizzo  nel territorio della
-Repubblica Italiana, comprese le risoluzioni delle controversie che ne
-derivano, prevale il testo italiano  (LICENZA-it).  In ogni altro caso
-prevale il testo inglese (LICENSE-en).
+  L'eccezione copre anche i file generati dai file dell'Elenco RT (per
+esempio, *.cmi, *.cmo, *.cmx).
 
 	       ESCLUSIONE DI RESPONSABILITÀ E GARANZIA
 
