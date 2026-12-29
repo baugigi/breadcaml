@@ -44,14 +44,14 @@ external random_set_state : bytes -> unit = "caml_nonstd_random_set_state"
 external random_get_state : unit -> bytes = "caml_nonstd_random_get_state"
 
 let bytes_of_seed seed =
-  let xabc = Bytes.make 4 '\000' in
+  let s0123 = Bytes.make 4 '\000' in
   let char n = char_of_int (n land 0xFF) in
   for i = 0 to Array.length seed - 1 do
     let j = i mod 4 in
-    let new_char = char (seed.(i) lxor (Bytes.get_uint8 xabc j)) in
-    Bytes.set xabc j new_char
+    let new_char = char (seed.(i) lxor (Bytes.get_uint8 s0123 j)) in
+    Bytes.set s0123 j new_char
   done;
-  xabc
+  s0123
 
 (* Basic random functions.
    They are faster than the advanced ones, but the latter permit to use

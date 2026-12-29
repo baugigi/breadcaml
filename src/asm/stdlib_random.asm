@@ -16,84 +16,74 @@
 ;;                                   RANDOM
 ;; -----------------------------------------------------------------------------
 
-;; X ABC Algorithm Pseudo-Random Number Generator for 8-Bit Devices.
-;; Quite fast, but not good for cryptographic/security purposes.
-;; From EternityForest (1), with modifications by Stix (2).
-;; (1) https://www.electro-tech-online.com/threads/ultra-fast-pseudorandom-
-;;                                            number-generator-for-8-bit.124249/
-;; (2) https://www.stix.id.au/wiki/Fast_8-bit_pseudorandom_number_generator
-;; Links are also on archive.org
-
-;; NUMBER OF CYCLES AND THEIR LENGTHS:
-;;     Length   Count   Seeds (a,b,c,x)
-;; 2826386176    1      00,00,00,00
-;;  653676288    1      10,00,00,00
-;;  630179072    1      11,00,00,00
-;;  136099072    1      2A,00,00,00
-;;   19772672    2      7B,00,00,00  41,02,00,00
-;;    3474944    2      5E,02,00,00  BC,04,00,00
-;;     647936    1      E2,34,00,00
-;;     401152    1      52,27,00,00
-;;     224512    1      3E,19,00,00
-;;     196864    1      2B,38,00,00
-;;     156160    2      70,27,00,00  03,83,01,00
-;;      90112    2      FE,3A,00,00  D1,CE,00,00
-;;      66048    2      1A,0B,01,00  EA,8D,01,00
-;;       9472    2      65,1D,06,00  53,7E,15,00
-;;       5376    2      E8,19,01,00  5D,9D,0C,00
-;;       2048    2      F0,D3,0D,00  7A,F9,54,00
-;;        512    4      4C,95,3A,00  CF,EC,55,00  97,F6,70,00  E6,26,D3,00
-;;        256    2      00,02,01,00  7A,9D,21,00
-;; ----------   --
-;; 4294967296   30
-
-;; DIEHARDER RESULT: (dieharder ver. 3.31.1 (C) 2003 Robert G. Brown)
-;;         test_name   |ntup| tsamples |psamples|  p-value |Assessment
-;; -- 8< --         108 lines of PASSED TESTS snipped         -- 8< --
-;;         diehard_opso|   0|   2097152|     100|0.00000000|  FAILED  
-;;         diehard_oqso|   0|   2097152|     100|0.00000008|  FAILED  
-;;           sts_serial|   4|    100000|     100|0.99564586|   WEAK   
-;;          rgb_bitdist|   4|    100000|     100|0.99890820|   WEAK   
-;; rgb_minimum_distance|   2|     10000|    1000|0.00429146|   WEAK   
-;;         dab_monobit2|  12|  65000000|       1|1.00000000|  FAILED
-
-;; Note that  all above data refer  to the original 8-bit  PRNG algorithm, whose
-;; result  is  stored  in   `caml_nonstd_random_int__a`;  for  the  purposes  of
-;; BreadCaml, the  result is a 15-bit  OCaml integer, whose least  significant 8
-;; bits are taken from `caml_nonstd_random_int__a` and the remaining 7 bits from
-;; `caml_nonstd_random_int__b (discarding the most  significant bit): this could
-;; affect the strength of the algorithm as a whole.
-
-
+;; Fast 16-bit Xorshift, based on the algorithm published by George Marsaglia
+;; "Xorshift RNGs", Journal of Statistical Software 8(14), 2003.
+;;
+;; Original implementation; the triplet (7, 9, 8) has a full period, verified by
+;; enumeration. Since GCD(2^16 - 1, 2^16) = 1, the total guaranteed period is
+;; 2^32 - 2^16 (~4.29E9).
+;;
+;; The result is a 15-bit OCaml integer, whose least significant 8 bits are
+;; taken from the low byte of s2:s1 + s3:s0 and the remaining 7 bits from its high
+;; byte (discarding the most significant bit).
 
 !zone caml_RANDOM {
-
+	
 !ifdef caml_PRIM__caml_nonstd_random_int {
 caml_nonstd_random_int
-        INC caml_nonstd_random_int__x
-caml_nonstd_random_int__x = * + 1
-        LDA # $00                       ;SMC: LDA x
-        EOR caml_nonstd_random_int__c
-caml_nonstd_random_int__a = * + 1
-        EOR # $00                       ;SMC: EOR a
-        STA caml_nonstd_random_int__a
+        ;; 1) Advance 16-bit Weyl sequence: s3:s0 += $9E37
         CLC
-caml_nonstd_random_int__b = * + 1
-        ADC # $00                       ;SMC: ADC b
-        STA caml_nonstd_random_int__b
-        LSR
-        BCC +                           ;Stix's mod: LSR changed with
-        ORA # $80                       ;8-bit right rotate
-+       EOR caml_nonstd_random_int__a
-caml_nonstd_random_int__c = * + 1
-        ADC # $00                       ;SMC: ADC c
-        STA caml_nonstd_random_int__c
-        LDA caml_nonstd_random_int__a   ;a is the 8-bit random number
-        ;; Original PRNG algo ends here.
+caml_nonstd_random_int__s0 = * + 1
+        LDA # $00                       ;SMC: LDA s0 (Weyl low byte)
+        ADC # $37
+        STA caml_nonstd_random_int__s0
+        STA TMP                         ;scratch: new s0
+caml_nonstd_random_int__s3 = * + 1
+        LDA # $00                       ;SMC: LDA s3 (Weyl high byte)
+        ADC # $9E
+        STA caml_nonstd_random_int__s3
+        STA TMP + 1                     ;scratch: new s3
+        ;; 2) Advance 16-bit Xorshift (7, 9, 8) on s2:s1 [non-0 default: (0:1)]
+        ;; 2a) s2:s1 ^= s2:s1 << 7  (computed as (s2:s1 << 8) >> 1)
+caml_nonstd_random_int__s2 = * + 1
+        LDA # $00                       ;SMC: LDA s2 (Xorshift hi byte)
+        LSR                             ;C = bit 0 of s2
+caml_nonstd_random_int__s1 = * + 1
+        LDA # $01                       ;SMC: LDA s1 (Xorshift lo byte, non-0)
+        TAX                             ;save old s1
+        ROR                             ;A = (s1 >> 1) | (bit 0 of s2 << 7)
+        EOR caml_nonstd_random_int__s2
+        STA caml_nonstd_random_int__s2   ;s2 ^= (s1 >> 1) | (bit 0 of s2 << 7)
+
+        TXA                             ;restore old s1
+        LSR                             ;C = bit 0 of s1
+        LDA # $00
+        ROR                             ;A = (bit 0 of s1 << 7)
+        EOR caml_nonstd_random_int__s1
+        STA caml_nonstd_random_int__s1   ;s1 ^= (bit 0 of s1 << 7)
+        ;; 2b) s2:s1 ^= s2:s1 >> 9  (computed as (s2:s1 >> 8) >> 1)
+        LDA caml_nonstd_random_int__s2
+        LSR                             ;A = s2 >> 1
+        EOR caml_nonstd_random_int__s1
+        STA caml_nonstd_random_int__s1   ;s1 ^= (s2 >> 1)
+        ;; 2c) s2:s1 ^= s2:s1 << 8
+        EOR caml_nonstd_random_int__s2
+        STA caml_nonstd_random_int__s2   ;s2 ^= new s1
+        TAX                             ;X = new s2
+        ;; 3) Non-linear output mix: s2:s1 + s3:s0
+        LDA caml_nonstd_random_int__s1
+        CLC
+        ADC TMP
+        STA TMP
+        TXA
+        ADC TMP + 1
+        TAX                             ;sum = X:TMP
+        ;; 4) The 15-bit OCaml integer is X6..X0:TMP:1
+        LDA TMP
         SEC
-        ROL                             ;Return a 15-bit OCaml integer
-        STA ACCU                        ;from a and b, discarding
-        LDA caml_nonstd_random_int__b   ;bit #7 of b.
+        ROL
+        STA ACCU
+        TXA
         ROL
         STA ACCU + 1
         RTS
@@ -103,37 +93,47 @@ caml_nonstd_random_int__c = * + 1
 caml_nonstd_random_self_init
         ;; ARG0 is (), returned as is
         LDA C64_TIME + 2                ;Use the jiffy clock and the
-        STA caml_nonstd_random_int__x   ;current raster line no. to
+        STA caml_nonstd_random_int__s0   ;current raster line no. to
         EOR C64_VIC_RASTER              ;generate a "random" seed
-        STA caml_nonstd_random_int__a
+        STA caml_nonstd_random_int__s1
 -       ASL                             ;"random" delay
         BNE -
-        LDA caml_nonstd_random_int__x
+        LDA caml_nonstd_random_int__s0
         EOR C64_VIC_RASTER
-        STA caml_nonstd_random_int__b
+        STA caml_nonstd_random_int__s2
 -       LSR                             ;"random" delay
         BNE -
         LDA C64_VIC_RASTER
-        STA caml_nonstd_random_int__c
-        RTS
+        STA caml_nonstd_random_int__s3
+        ;; Ensure 16-bit Xorshift state s2:s1 is never all-zero
+        LDA caml_nonstd_random_int__s1
+        ORA caml_nonstd_random_int__s2
+        BNE +
+        INC caml_nonstd_random_int__s1
++       RTS
 }
 
 !ifdef caml_PRIM__caml_nonstd_random_set_state {
 caml_nonstd_random_set_state
-        ;; ARG0 is a 4-char string "xabc"
+        ;; ARG0 is a 4-char string: the bytes s0, s1, s2, s3
         LDY #3
         LDA (ACCU),Y
-        STA caml_nonstd_random_int__c
+        STA caml_nonstd_random_int__s3
         DEY
         LDA (ACCU),Y
-        STA caml_nonstd_random_int__b
+        STA caml_nonstd_random_int__s2
         DEY
         LDA (ACCU),Y
-        STA caml_nonstd_random_int__a
+        STA caml_nonstd_random_int__s1
         DEY
         LDA (ACCU),Y
-        STA caml_nonstd_random_int__x
-        STY ACCU + 1
+        STA caml_nonstd_random_int__s0
+        ;; Ensure 16-bit Xorshift state s2:s1 is never all-zero
+        LDA caml_nonstd_random_int__s1
+        ORA caml_nonstd_random_int__s2
+        BNE +
+        INC caml_nonstd_random_int__s1
++       STY ACCU + 1                    ;Y is 0 here
         LDA #<Val_unit
         STA ACCU
         RTS
@@ -141,7 +141,7 @@ caml_nonstd_random_set_state
 
 !ifdef caml_PRIM__caml_nonstd_random_get_state {
 caml_nonstd_random_get_state
-        ;; return a 4-char string "xabc"
+        ;; return a 4-char string: the bytes s0, s1, s2, s3
         LDX # 3
         LDA # String_tag
         JSR caml_alloc
@@ -152,16 +152,16 @@ caml_nonstd_random_get_state
         LDA # 0                         ;OCaml string padding \000
         STA (BLK),Y
         DEY
-        LDA caml_nonstd_random_int__c
+        LDA caml_nonstd_random_int__s3
         STA (BLK),Y
         DEY
-        LDA caml_nonstd_random_int__b
+        LDA caml_nonstd_random_int__s2
         STA (BLK),Y
         DEY
-        LDA caml_nonstd_random_int__a
+        LDA caml_nonstd_random_int__s1
         STA (BLK),Y
         DEY
-        LDA caml_nonstd_random_int__x
+        LDA caml_nonstd_random_int__s0
         STA (BLK),Y
         JMP caml_load_newblk   
 }
