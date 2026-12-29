@@ -10,8 +10,9 @@ in questa distribuzione.
 
   Il  "Progetto  BreadCaml" -  (C)  21  Apr  2026  Piero Furiesi  -  è
 distribuito secondo i  termini della GNU GENERAL  PUBLIC LICENSE (GPL)
-versione 2, il cui testo integrale è incluso in calce al presente file
-(ALL. A).
+versione  2, il  cui testo  originale in  inglese della  Free Software
+Foundation,  che  fa  fede  in  ogni caso  in  assenza  di  traduzione
+ufficiale, è incluso in calce al presente file (ALL. A).
 
   Per le componenti e le librerie di terze parti si applicano i regimi
 di licenza di seguito specificati:
@@ -73,6 +74,47 @@ di licenza di seguito specificati:
      cui  testo  è   disponibile  nel  file  "LICENSE"   (in  inglese)
      nell'archivio "src/ocaml/ocaml-4.14.5.tar.gz" citato al punto 5.
 
+		       ECCEZIONE PER LA RUNTIME
+
+  In  deroga  alla GNU  General  Public  License  versione 2,  i  file
+dell'Elenco R qui di seguito possono essere incorporati, in tutto o in
+parte, in un eseguibile, file di  bytecode o file oggetto prodotto dai
+compilatori  BreadCaml  (bcamlc,  bcamlnat, bcamlopt)  a  partire  dal
+codice sorgente dell'utente (un  "Programma Compilato").  Il Programma
+Compilato  può  essere  distribuito   secondo  i  termini  scelti  dal
+distributore, anche qualora  non si tratti di  software libero, purché
+non  costituisca   esso  stesso  una  versione   modificata  dei  file
+dell'Elenco R.  Il  codice scritto e passato  ai compilatori (sorgenti
+OCaml,  file  assembly,  primitive  proprie) resta  di  proprietà  del
+rispettivo autore.
+
+  Questa eccezione non si applica ai compilatori e agli strumenti, che
+restano sotto  la GPL versione 2,  né ai componenti di  terzi elencati
+sopra, i cui  termini continuano ad applicarsi (i  file della libreria
+standard di OCaml  sono sotto LGPL con la linking  exception di OCaml,
+che già  copre i Programmi Compilati).   In caso di modifica  dei file
+dell'Elenco  R,  è  possibile   estendere  l'eccezione  alla  versione
+modificata, senza alcun obbligo in tal senso.
+
+  Elenco R
+
+  - Tutti i file *.asm nelle cartelle:
+    src/asm
+    src/c64lib/asm
+    src/sqllib/asm
+
+  - Tutti i file *.ml e *.mli nelle cartelle:
+    src/c64lib
+    src/sqllib
+    src/stdlib/added
+
+				LINGUE
+
+  Questa licenza è redatta in inglese e in italiano.  Per i diritti da
+essa concessi per  la distribuzione o l'utilizzo  nel territorio della
+Repubblica Italiana, comprese le risoluzioni delle controversie che ne
+derivano, prevale il testo italiano  (LICENZA-it).  In ogni altro caso
+prevale il testo inglese (LICENSE-en).
 
 	       ESCLUSIONE DI RESPONSABILITÀ E GARANZIA
 
@@ -83,8 +125,8 @@ bytecode di OCaml  e della relativa macchina  virtuale astratta, della
 possibilità  di sperimentare  la portabilità  del linguaggio  OCaml su
 computer  Commodore  64 e,  più  in  generale, di  divertimento  nella
 programmazione in  OCaml e in  linguaggio Assembly per  processori MOS
-6502/6510. Ogni  utilizzo del Progetto  BreadCaml che esuli  da queste
-finalità è da ritenersi improprio.
+6502/6510. L'utilizzo del Progetto BreadCaml  non è previsto per scopi
+diversi da questi, per cui l'Autore non ne risponde.
 
   Quanto   sopra  deve   essere  considerato   anche  ai   fini  delle
 responsabilità  dell'Autore nei  casi  di negligenza  e/o colpa  grave

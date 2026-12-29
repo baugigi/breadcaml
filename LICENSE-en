@@ -1,12 +1,12 @@
 ----------------------------------------------------------------------
-			The BreadCaml Project
-			  Progetto BreadCaml
+                        The BreadCaml Project
+                          Progetto BreadCaml
 ----------------------------------------------------------------------
 
 Hereinafter,  "The BreadCaml  Project" refers  to all  files contained
 within this distribution.
 
-		LICENSES, COPYRIGHT, AND DISTRIBUTION
+                LICENSES, COPYRIGHT, AND DISTRIBUTION
 
   "The  BreadCaml Project"  -  (C)  21 Apr  2026  Piero  Furiesi -  is
 distributed under  the terms of  the GNU GENERAL PUBLIC  LICENSE (GPL)
@@ -74,8 +74,47 @@ libraries:
      is  available  in  the  "LICENSE" file  (in  English)  within the
      "src/ocaml/ocaml-4.14.5.tar.gz" archive mentioned in item 5.
 
+                          RUNTIME EXCEPTION
 
-		 DISCLAIMER OF WARRANTY AND LIABILITY
+  As a special exception to the  GNU General Public License version 2,
+the files listed  in the following Schedule R may  be incorporated, in
+whole or in part, into an executable, bytecode or object file produced
+by the BreadCaml compilers (bcamlc,  bcamlnat, bcamlopt) from your own
+source code (a "Compiled Program").   The Compiled Program may then be
+distributed under  terms of  your choice,  whether or  not it  is free
+software, provided  that it is  not itself  a modified version  of the
+files  in Schedule  R. Source  code  that you  write and  pass to  the
+compilers (OCaml sources, assembly files, custom primitives) is yours.
+
+  This  exception does  not apply  to the  compilers and  tools, which
+remain  under the  GPL version  2, nor  to the  third-party components
+listed above,  whose own  license terms continue  to apply  (the OCaml
+standard  library  files  carry  the   LGPL  with  the  OCaml  linking
+exception, which already covers Compiled  Programs). If you modify the
+files in Schedule R themselves, you  may extend this exception to your
+version, but you are not obliged to do so.
+
+  Schedule R
+
+  - All *.asm files in the folders:
+    src/asm
+    src/c64lib/asm
+    src/sqllib/asm
+
+  - All *.ml and *.mli files in the folders:
+    src/c64lib
+    src/sqllib
+    src/stdlib/added
+
+                              LANGUAGES
+
+  This license is  provided in English and in Italian.  As regards the
+rights granted by  it for distribution or use within  the territory of
+the  Italian Republic,  including the  resolution of  disputes arising
+from such distribution or use, the Italian text (LICENZA-it) prevails.
+In every other case the English text (LICENSE-en) prevails.
+
+                 DISCLAIMER OF WARRANTY AND LIABILITY
 
   It should be noted that the  BreadCaml Project is a work produced in
 a purely amateur (non-professional) context and is intended solely for
@@ -83,8 +122,9 @@ entertainment, hobbyist, and self-taught exploration of OCaml bytecode
 and its  abstract virtual machine,  as well as for  experimenting with
 the portability of  the OCaml language on Commodore  64 computers and,
 more  generally, to  have fun  programming  in OCaml  and in  assembly
-language  for  MOS 6502/6510  processors.  Any  use of  The  BreadCaml
-Project that goes beyond these purposes is to be considered improper.
+language  for MOS  6502/6510  processors.  The  use  of The  BreadCaml
+Project for purposes other than these  is not intended, and the Author
+accepts no liability for it.
 
   The foregoing  must also be  taken into  account with regard  to the
 Author’s liability in  cases of negligence and/or  gross negligence as
