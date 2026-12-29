@@ -11,477 +11,504 @@
 ;; 2, come specificato nel file  LICENZA-it nella cartella principale del
 ;; progetto.
 ;; ——————————————————————————————————————————————————————————————————————
-;; Unsigned 8-bit division by a constant, 2..32 by Omegamatrix (caml_div_by_2 ...
-;; caml_div_by_32), then the decision trees caml_div_tree1..7 for k in 33..255 and
-;; caml_rem_bits for the remainder (restoring method, comparisons with k * 2^i).
+;; The macros caml_div_by_2 ... caml_div_by_32 below are obtained from the generator
+;; tools/div6502gen.ml (exhaustive search, each routine verified for all 256
+;; dividends and both carry values); it is not part of the build.
+;; Then the decision trees caml_div_tree1..7 for k in 33..255 and caml_rem_bits for
+;; the remainder (restoring method, comparisons with k * 2^i).
 ;; Included by the compiler right after nooverlap.asm: only macros, no code.
 ;; Input: .A = dividend; output: .A = quotient (caml_rem_bits: the remainder).
-;; They use the zero-page byte `temp` (defined in codegen.asm) and require
-;; Y = 0. Used by SMDIVK and SMREMK (-O kdiv-smint), see caml_div_k in
-;; codegen.asm for the choice of the fastest combination for each k.
+;; caml_div_by_k: X is free (any value in, any value out), Y = 0 is kept, the flags
+;; are not significant, the decimal flag must be clear; they use the zero-page byte
+;; `temp` (defined in codegen.asm). The trees and caml_rem_bits require Y = 0.
+;; Used by SMDIVK and SMREMK (-O kdiv-smint), see caml_div_k in codegen.asm for the
+;; choice of the fastest combination for each k.
 ;; ------------------------------------------------------------------------------
-; Unsigned Integer Division Routines
-; by Omegamatrix
 
-
-!macro	caml_div_by_2 {			;Divide by 2	;1 byte, 2 cycles
-	lsr
+; div by 2: 2 cycles, 1 bytes
+!macro	caml_div_by_2 {
+	LSR
 }
 
-!macro	caml_div_by_3 {			;Divide by 3	;18 bytes, 30 cycles
-	sta temp
-	lsr
-	adc #21
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
+; div by 3: 30 cycles, 18 bytes
+!macro	caml_div_by_3 {
+	STA temp
+	LSR
+	ADC #$15
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
 }
 
-!macro	caml_div_by_4 {			;Divide by 4	;2 bytes, 4 cycles
-	lsr
-	lsr
+; div by 4: 4 cycles, 2 bytes
+!macro	caml_div_by_4 {
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_5 {			;Divide by 5	;18 bytes, 30 cycles
-	sta temp
-	lsr
-	adc #13
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
+; div by 5: 30 cycles, 18 bytes
+!macro	caml_div_by_5 {
+	STA temp
+	LSR
+	ADC temp
+	ROR
+	ADC #$06
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_6 {			;Divide by 6	;17 bytes, 30 cycles
-	lsr
-	sta temp
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-}
-	
-!macro	caml_div_by_7 {			;Divide by 7	;15 bytes, 27 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
+; div by 6: 30 cycles, 17 bytes
+!macro	caml_div_by_6 {
+	LSR
+	STA temp
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
 }
 
-!macro	caml_div_by_8 {			;Divide by 8	;3 bytes, 6 cycles
-	lsr
-	lsr
-	lsr
+; div by 7: 27 cycles, 15 bytes
+!macro	caml_div_by_7 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_9 {			;Divide by 9	;17 bytes, 30 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 8: 6 cycles, 3 bytes
+!macro	caml_div_by_8 {
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_10 {			;Divide by 10	;17 bytes, 30 cycles
-	lsr
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
+; div by 9: 29 cycles, 17 bytes
+!macro	caml_div_by_9 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	SBC temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ADC #$E0
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_11 {			;Divide by 11	;20 bytes, 35 cycles
-	sta temp
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 10: 30 cycles, 17 bytes
+!macro	caml_div_by_10 {
+	LSR
+	STA temp
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_12 {			;Divide by 12	;17 bytes, 30 cycles
-	lsr
-	lsr
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
+; div by 11: 35 cycles, 20 bytes
+!macro	caml_div_by_11 {
+	STA temp
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_13 {			; Divide by 13	;21 bytes, 37 cycles
-	sta temp
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	clc
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 12: 27 cycles, 16 bytes
+!macro	caml_div_by_12 {
+	LSR
+	LSR
+	STA temp
+	LSR
+	ADC #$05
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
 }
 
-!macro	caml_div_by_14 {			;Divide by 14	;16 bytes, 29 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 13: 33 cycles, 19 bytes
+!macro	caml_div_by_13 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	LSR
+	SBC temp
+	LSR
+	LSR
+	EOR #$3F
+	CLC
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_15 {			;Divide by 15	;14 bytes, 24 cycles
-	sta temp
-	lsr
-	adc #4
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 14: 29 cycles, 16 bytes
+!macro	caml_div_by_14 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_16 {			;Divide by 16	;4 bytes, 8 cycles
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 15: 24 cycles, 14 bytes
+!macro	caml_div_by_15 {
+	STA temp
+	LSR
+	ADC #$04
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_17 {			;Divide by 17	;18 bytes, 30 cycles
-	sta temp
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	adc #0
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 16: 8 cycles, 4 bytes
+!macro	caml_div_by_16 {
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_18 {			;Divide by 18	;18 bytes, 32 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 17: 29 cycles, 17 bytes
+!macro	caml_div_by_17 {
+	STA temp
+	LSR
+	SBC temp
+	LSR
+	LSR
+	LSR
+	CLC
+	ADC temp
+	ROR
+	ADC #$F0
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_19 {			;Divide by 19	;17 bytes, 30 cycles
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 18: 31 cycles, 18 bytes
+!macro	caml_div_by_18 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	SBC temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ADC #$E0
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_20 {			;Divide by 20	;18 bytes, 32 cycles
-	lsr
-	lsr
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
+; div by 19: 30 cycles, 17 bytes
+!macro	caml_div_by_19 {
+	STA temp
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_21 {			;Divide by 21	;20 bytes, 36 cycles
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 20: 29 cycles, 16 bytes
+!macro	caml_div_by_20 {
+	LSR
+	LSR
+	STA temp
+	LSR
+	LSR
+	CLC
+	ADC temp
+	ROR
+	CLC
+	ADC temp
+	ROR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_22 {			;Divide by 22	;21 bytes, 34 cycles
-	lsr
-	cmp #33
-	adc #0
-	sta temp
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 21: 36 cycles, 20 bytes
+!macro	caml_div_by_21 {
+	STA temp
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_23 {			;Divide by 23	;19 bytes, 34 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 22: 33 cycles, 20 bytes
+!macro	caml_div_by_22 {
+	LSR
+	STA temp
+	LSR
+	LSR
+	LSR
+	SBC temp
+	LSR
+	CLC
+	EOR #$BF
+	ADC temp
+	ADC #$41
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_24 {			;Divide by 24	;15 bytes, 27 cycles
-	lsr
-	lsr
-	lsr
-	sta  temp
-	lsr
-	lsr
-	adc  temp
-	ror
-	lsr
-	adc  temp
-	ror
-	lsr
+; div by 23: 34 cycles, 19 bytes
+!macro	caml_div_by_23 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_25 {			;Divide by 25	;16 bytes, 29 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 24: 27 cycles, 15 bytes
+!macro	caml_div_by_24 {
+	LSR
+	LSR
+	LSR
+	STA temp
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
 }
 
-!macro	caml_div_by_26 {			;Divide by 26	;21 bytes, 37 cycles
-	lsr
-	sta temp
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 25: 29 cycles, 16 bytes
+!macro	caml_div_by_25 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_27 {			;Divide by 27	;15 bytes, 27 cycles
-	sta temp
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 26: 35 cycles, 20 bytes
+!macro	caml_div_by_26 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	LSR
+	SBC temp
+	LSR
+	LSR
+	EOR #$3F
+	CLC
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_28 {			;Divide by 28	;14 bytes, 24 cycles
-	lsr
-	lsr
-	sta temp
-	lsr
-	adc #2
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
+; div by 27: 27 cycles, 15 bytes
+!macro	caml_div_by_27 {
+	STA temp
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_29 {			;Divide by 29	;20 bytes, 36 cycles
-	sta temp
-	lsr
-	lsr
-	adc temp
-	ror
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 28: 24 cycles, 14 bytes
+!macro	caml_div_by_28 {
+	LSR
+	LSR
+	STA temp
+	LSR
+	ADC #$02
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_30 {			;Divide by 30	;13 bytes, 24 cycles
-	lsr				;(by brute-force search, not Omegamatrix's)
-	sta temp
-	lsr
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
+; div by 29: 36 cycles, 20 bytes
+!macro	caml_div_by_29 {
+	STA temp
+	LSR
+	LSR
+	ADC temp
+	ROR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_31 {			;Divide by 31	;14 bytes, 26 cycles
-	sta temp
-	lsr
-	lsr
-	lsr
-	lsr
-	lsr
-	adc temp
-	ror
-	lsr
-	lsr
-	lsr
-	lsr
+; div by 30: 24 cycles, 13 bytes
+!macro	caml_div_by_30 {
+	LSR
+	STA temp
+	LSR
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
 }
 
-!macro	caml_div_by_32 {			;Divide by 32	;5 bytes, 10 cycles
-	lsr
-	lsr
-	lsr
-	lsr
-	lsr
-}	
+; div by 31: 26 cycles, 14 bytes
+!macro	caml_div_by_31 {
+	STA temp
+	LSR
+	LSR
+	LSR
+	LSR
+	LSR
+	ADC temp
+	ROR
+	LSR
+	LSR
+	LSR
+	LSR
+}
 
+; div by 32: 10 cycles, 5 bytes
+!macro	caml_div_by_32 {
+	LSR
+	LSR
+	LSR
+	LSR
+	LSR
+}
 
-	
 
 ;; ------------------------------------------------------------------------------
 ;; Division and remainder by any constant k, 2 <= k <= 255, by the restoring
