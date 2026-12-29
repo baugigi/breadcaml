@@ -141,7 +141,7 @@ others (see [3.8](#38-limits-of-bcamlopt)). The options of each compiler are lis
 ### 1.3 Building a program
 
 `bcamlc` and `bcamlnat` take the source files and produce the `.prg` (with
-`-keep-asm` the assembly given to the ACME cross-assembler is kept). They also
+`-keep` the assembly given to the ACME cross-assembler is kept). They also
 write a database of polymorphic variant tags, `<output>.db`, used by the
 preprocessor (see [7.4](#74-polymorphic-variants)). `bcamlopt` compiles each unit with the 6502 `ocamlopt`,
 shakes the library units that the program does not use, and assembles
@@ -356,8 +356,6 @@ has set it (that is not valid OCaml) finds the value anyway.
   (−32 bytes); `cmn-frame` loops to move the return frame and the trap frame
   (−20 bytes). The closure entry sequence (`APPLY`, `APPTRM1`, `RETURN`) is
   always shared (−36 bytes).
-* **`-keep-asm`** (`-keep` in `bcamlopt`) keeps the temporary assembly file given
-  to `acme` (also if it fails) and prints its name.
 
 ### 3.5 Garbage collection and runtime facilities
 
@@ -373,6 +371,8 @@ has set it (that is not valid OCaml) finds the value anyway.
 * **`-showmem`** prints the memory map of the program: code, globals, heap,
   stack, and the tables of the primitives (`Prim.jumptbl` is the table of the
   external primitives, two bytes per entry).
+* **`-keep`** (the same option in `bcamlc`, `bcamlnat` and `bcamlopt`) keeps the
+  temporary assembly file given to `acme` (also if it fails) and prints its name.
 
 ### 3.6 The `ocamlopt` back end: `bcamlopt`
 
@@ -2426,7 +2426,7 @@ the modified files carry the markers of [4.1](#41-reference-version-and-compatib
 * `tools/mkdepends` computes the dependencies among the assembly files.
 * `tools/sync_stdlib_docs` brings the documentation of the standard library in
   line with the reference OCaml release.
-* `-keep-asm` (`-keep`) and `-showmem` (3.4, 3.5) show the generated assembly and the
+* `-keep` and `-showmem` (3.5) show the generated assembly and the
   memory map; they are the first tools for reducing the size of a program.
 
 ### 12.3 Editors and Merlin

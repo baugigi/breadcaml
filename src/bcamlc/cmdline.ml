@@ -16,7 +16,7 @@
    command [-o outfile] [OPTIONS] [OCAMLC_OPTIONS] FILE... [-- [ACME_OPTIONS]]
    command -c [OCAMLC_OPTIONS] FILE...
    command (-where|-ocamlc|-acme|-version|-help|--help)
-   OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep-asm]
+   OPTIONS: [-db dbfile] [-mem address] [-stack npages] [-showmem] [-keep]
             [-kernal-off] [-stack-hi] [-no-exn-msg] [-fix-fmul]
             [-gc mark_and_compact | stop_and_copy]
             [-O time | size | [no-]OPT]...
@@ -228,7 +228,7 @@ let speclist = Arg.(
        ^+ "(FMULT, which has a bug when a byte of the multiplier is zero) and of"
        ^+ "the ROM routines that use it (EXP, LOG, SIN, COS, TAN, ATN, SQR, ^)."
        ^+ "About 520 bytes more. As in bcamlopt.");
-      ("-keep-asm", Set keep_asm,
+      ("-keep", Set keep_asm,
        " Do not delete the temporary assembly file for acme; print its name.");
       ("-where", Unit (show Where),
        " Show the location of the BreadCaml standard library and exit.");
