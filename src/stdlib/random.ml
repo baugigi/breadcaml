@@ -61,7 +61,10 @@ let bytes_of_seed seed =
 let full_init seed = random_set_state (bytes_of_seed seed)
 let init n = random_set_state (bytes_of_seed [| n land 0xFF; n lsr 8|])
 let self_init () = random_self_init ()
-let bits () = abs (random_int ())
+(* random_int () is a signed 15-bit integer (min_int .. max_int): abs min_int is min_int,
+   and abs makes 0 half as likely as the other values. land max_int keeps the 14 low bits:
+   uniform in 0 .. max_int, never negative. *)
+let bits () = random_int () land max_int
 let int bound =
   if bound <= 0 then invalid_arg "Random.int"
   else bits () mod bound
